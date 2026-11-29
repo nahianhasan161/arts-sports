@@ -6,6 +6,8 @@ import { useT } from "@/i18n/client";
 import { taka } from "@/lib/pos/types";
 import { toInternational } from "@/lib/phone";
 import { api, btnGhost, btnPrimary, card, dateTime, field } from "@/components/admin/pos/api";
+import { PointsCard, type PointMove } from "@/components/admin/customers/PointsCard";
+import type { LoyaltyRules } from "@/lib/loyalty";
 
 const SEGMENTS = ["all", "inactive_90", "new_30", "shop", "online", "team", "vip", "consented", "blacklisted"] as const;
 type Segment = (typeof SEGMENTS)[number];
@@ -27,12 +29,16 @@ interface Row {
   total_spent: number;
   last_purchase_at: string | null;
   created_at: string;
+  points_balance?: number;
 }
 
 interface Detail {
   customer: Row;
   stats: { online_orders: number; shop_sales: number; custom_orders: number; total_spent: number } | null;
   history: { kind: "online" | "shop" | "custom"; id: string; ref: string; amount: number; status: string; at: string; items: string }[];
+  /** Loyalty points (20261129120000). */
+  loyalty?: LoyaltyRules;
+  points?: PointMove[];
 }
 
 /** Customers from the site, the shop and custom orders in one list (roadmap 4.6). Needs `customers.view`. */
@@ -264,6 +270,23 @@ export default function CustomersPage() {
                 {saved && <span className="text-xs text-green-700">{t("shop.crm.saved")}</span>}
               </div>
             </div>
+
+            <PointsCard
+              balance={c.points_balance ?? 0}
+              rules={detail.loyalty ?? null}
+              moves={detail.points ?? []}
+              canEdit
+              onAdjust={async (points, note) => {
+                const res = await api(`/api/admin/customers/${c.id}`, { points_adjust: points, points_note: note }, "PATCH");
+                if (!res.ok) {
+                  setError(res.error);
+                  return false;
+                }
+                setError(null);
+                await open(c.id);
+                return true;
+              }}
+            />
 
             <h4 className="text-sm font-semibold">{t("shop.crm.history")}</h4>
             <ul className={`${card} divide-y divide-border-light`}>

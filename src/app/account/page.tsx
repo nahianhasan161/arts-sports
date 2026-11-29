@@ -9,6 +9,7 @@ import { UserAvatar } from "@/components/auth/UserAvatar";
 import { MyOrders } from "@/components/account/MyOrders";
 import { MyCustomOrders } from "@/components/account/MyCustomOrders";
 import { DeliveryDetails } from "@/components/account/DeliveryDetails";
+import { MyPoints } from "@/components/account/MyPoints";
 
 const AccountPage = () => {
   const { user, isAdmin, signOut } = useAuth();
@@ -214,6 +215,8 @@ const AccountPage = () => {
 
             </div>
           </div>
+
+          <MyPoints />
 
           <DeliveryDetails />
 

@@ -925,6 +925,8 @@ export interface CheckoutRequest {
   shipping_fee: number;
   payment_method: "cod" | "bkash" | "nagad" | "univapayment";
   coupon_code?: string;
+  /** Loyalty points to spend (signed-in owner of the phone only; checked by create_order_with_points). */
+  points?: number;
   /** Delivery instructions for the rider. Stored on the order. */
   notes?: string;
   /**
@@ -972,6 +974,9 @@ export interface CheckoutResponse {
   coupon_code: string | null;
   shipping_fee: number;
   total_amount: number;
+  /** Loyalty points spent on this order and the ৳ they took off. */
+  points_used?: number;
+  points_discount?: number;
   /** Online payment: where to send the customer to pay. */
   checkout_url?: string;
   /** Online payment: our payments.id for this attempt. */

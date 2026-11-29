@@ -100,11 +100,13 @@ export default function ReceiptPage({ params }: { params: Promise<{ id: string }
             [t("shop.pos.subtotal"), taka(sale.subtotal), false],
             ...(Number(sale.coupon_discount) > 0 ? [[`${t("shop.pos.coupon")} ${sale.coupon_code ?? ""}`, `−${taka(sale.coupon_discount)}`, false]] : []),
             ...(Number(sale.discount_total) > 0 ? [[t("shop.receipt.discount"), `−${taka(sale.discount_total)}`, false]] : []),
+            ...(Number(sale.points_discount ?? 0) > 0 ? [[t("shop.points.receiptUsed", { points: sale.points_used ?? 0 }), `−${taka(sale.points_discount ?? 0)}`, false]] : []),
             [t("shop.common.total"), taka(sale.total), true],
             ...charges.map((p) => [`${t("shop.sales.paidBy")} ${t(`shop.method.${p.method as PayMethod}`)}`, taka(p.method === "cash" ? Number(p.amount) + Number(sale.change_due) : p.amount), false]),
             ...(Number(sale.change_due) > 0 ? [[t("shop.receipt.change"), taka(sale.change_due), false]] : []),
             [t("shop.receipt.due"), taka(0), false],
             ...(Number(sale.refunded_total) > 0 ? [[t("shop.sales.refund"), `−${taka(sale.refunded_total)}`, false]] : []),
+            ...(Number(sale.points_earned ?? 0) > 0 ? [[t("shop.points.receiptEarned"), String(sale.points_earned), false]] : []),
           ].map(([label, value, strong], n) => (
             <div key={n} className={`flex justify-between gap-3 ${strong ? "font-bold text-[14px] border-t border-black mt-0.5 pt-0.5" : ""}`}>
               <dt>{label}</dt>
@@ -202,11 +204,13 @@ export default function ReceiptPage({ params }: { params: Promise<{ id: string }
             [t("shop.pos.subtotal"), taka(sale.subtotal), false],
             ...(Number(sale.coupon_discount) > 0 ? [[`${t("shop.pos.coupon")} ${sale.coupon_code ?? ""}`, `−${taka(sale.coupon_discount)}`, false]] : []),
             ...(Number(sale.discount_total) > 0 ? [[t("shop.receipt.discount"), `−${taka(sale.discount_total)}`, false]] : []),
+            ...(Number(sale.points_discount ?? 0) > 0 ? [[t("shop.points.receiptUsed", { points: sale.points_used ?? 0 }), `−${taka(sale.points_discount ?? 0)}`, false]] : []),
             [t("shop.invoice.grandTotal"), taka(sale.total), true],
             [t("shop.invoice.paidAmount"), taka(paid), false],
             ...(Number(sale.change_due) > 0 ? [[t("shop.receipt.change"), taka(sale.change_due), false]] : []),
             [t("shop.receipt.due"), taka(Math.max(0, Number(sale.total) - paid)), false],
             ...(Number(sale.refunded_total) > 0 ? [[t("shop.sales.refund"), `−${taka(sale.refunded_total)}`, false]] : []),
+            ...(Number(sale.points_earned ?? 0) > 0 ? [[t("shop.points.receiptEarned"), String(sale.points_earned), false]] : []),
           ].map(([label, value, strong], n) => (
             <div key={n} className={`flex justify-between gap-3 py-0.5 ${strong ? "font-bold text-[14px] border-y border-black my-0.5" : ""}`}>
               <dt>{label}</dt>

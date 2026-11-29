@@ -13,6 +13,8 @@ export interface SessionInfo {
   history: { id: string; staff: string; opened_at: string; closed_at: string; expected_cash: number; counted_cash: number; difference: number; note: string | null }[];
   can_manage: boolean;
   max_discount_percent: number;
+  /** Loyalty points rules (off before the points migration). */
+  loyalty?: import("@/lib/loyalty").LoyaltyRules;
 }
 
 /** The cash drawer: open it with a float, note cash in/out, and count it at the end of the day. */

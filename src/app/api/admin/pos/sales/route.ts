@@ -135,6 +135,8 @@ export async function POST(request: Request) {
         coupon_code: typeof b.coupon_code === "string" ? b.coupon_code.trim().slice(0, 40) : "",
         bill_discount: Math.max(0, Number(b.bill_discount) || 0),
         any_discount: anyDiscount === true,
+        // Loyalty points to spend (checked and valued by pos_create_sale, 20261129120000).
+        points: Math.max(0, Math.floor(Number(b.points) || 0)),
         items,
         payments,
     });

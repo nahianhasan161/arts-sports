@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { POINTS_NOT_SET_UP, explainPointsError, pointsNotSetUp } from "@/lib/loyalty";
 
 /**
  * Shared by the POS, stock and customer API routes (Phase 4).
@@ -60,6 +61,9 @@ export function explainPosError(message: string): string {
   if (/does not exist|schema cache|Could not find/i.test(message) && /pos_|supplier|stock_apply|stock_receipt|inventory_(receive|adjust|transfer)|customer_stats|low_stock|cost_price|marketing_opt_out/.test(message)) {
     return "The shop system is not set up yet: the Phase 4 migration (20261114100000_pos_stock_crm.sql) has not been applied.";
   }
+  if (pointsNotSetUp(message)) return POINTS_NOT_SET_UP;
+  const points = explainPointsError(message);
+  if (points) return points;
   const [code, detail] = message.split(":");
   if (code === "insufficient_stock") return `Not enough stock: ${detail ?? ""}. Count it in Stock, then sell.`.replace(": .", ".");
   if (code === "unit_scan_required") return `Scan the label of every piece of ${detail ?? "this item"} (it is tracked piece by piece).`;

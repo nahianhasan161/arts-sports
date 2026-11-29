@@ -21,6 +21,8 @@ import { CustomRegister } from "./CustomRegister";
 import { useUrlState } from "@/lib/url-state";
 import { Dialog, OrderPad, SwipeRow, applyKey, type OrderMode, type PadKey } from "./parts";
 import { PaymentScreen, type Pay } from "./PaymentScreen";
+import { PointsPanel } from "./PointsPanel";
+import { DEFAULT_LOYALTY_RULES, maxRedeemable, pointsValue, type LoyaltyRules } from "@/lib/loyalty";
 import { OrdersView } from "./OrdersView";
 import { QuickAdd, type QuickAddTab } from "./QuickAdd";
 import { ProductEditor } from "@/components/admin/purchases/QuickAdd";
@@ -33,12 +35,17 @@ interface Held {
   payload: { lines: CartLine[]; phone: string; name: string; address?: string; billDiscount: string; coupon: string };
 }
 
+/** Before the session info arrives (or before the points migration): no points. */
+const NO_POINTS: LoyaltyRules = { ...DEFAULT_LOYALTY_RULES, enabled: false };
+
 interface KnownCustomer {
   id: string;
   name: string | null;
   marketing_consent: boolean;
   address?: string | null;
   is_blacklisted: boolean;
+  /** Loyalty points (from 20261129120000). */
+  points_balance?: number;
   stats: { total_spent: number; last_purchase_at: string | null } | null;
 }
 
@@ -56,6 +63,9 @@ interface Done {
   receipt_no: string;
   total: number;
   change_due: number;
+  points_used?: number;
+  points_earned?: number;
+  points_balance?: number | null;
 }
 
 interface Listing {
@@ -166,6 +176,8 @@ export function Register() {
   const [coupon, setCoupon] = useState("");
   const [couponOff, setCouponOff] = useState<{ code: string; amount: number } | null>(null);
   const [billDiscount, setBillDiscount] = useState("");
+  // Loyalty points the customer spends on this bill (0 = none).
+  const [pointsUse, setPointsUse] = useState(0);
   const [note, setNote] = useState("");
 
   const [held, setHeld] = useState<Held[]>([]);
@@ -245,6 +257,7 @@ export function Register() {
   const shopName = info?.showrooms.find((s) => s.id === showroomId)?.name ?? "";
   const maxDiscount = info?.max_discount_percent ?? 0;
   const canManage = info?.can_manage ?? false;
+  const loyalty = info?.loyalty ?? NO_POINTS;
 
   // The catalogue kept on this device (lib/pos/catalog-store.ts). Once it and
   // this shop's stock are here, the grid, categories and scans run locally;
@@ -569,8 +582,13 @@ export function Register() {
     const couponAmount = couponOff?.amount ?? 0;
     const afterLines = Math.max(0, subtotal - lineDiscounts - couponAmount);
     const bill = Math.min(Math.max(0, Number(billDiscount) || 0), afterLines);
-    return { subtotal, manual: lineDiscounts + bill, total: Math.round((afterLines - bill) * 100) / 100, pieces: lines.reduce((s, l) => s + l.quantity, 0) };
-  }, [lines, couponOff, billDiscount]);
+    const beforePoints = Math.round((afterLines - bill) * 100) / 100;
+    // Points come off last and don't count against the discount limit (pos_create_sale).
+    const pointsMax = known ? maxRedeemable(beforePoints, known.points_balance ?? 0, loyalty) : 0;
+    const points = pointsUse > 0 && pointsUse <= pointsMax ? pointsUse : 0;
+    const pointsOff = Math.min(pointsValue(points, loyalty), beforePoints);
+    return { subtotal, manual: lineDiscounts + bill, beforePoints, points, pointsMax, pointsOff, total: Math.round((beforePoints - pointsOff) * 100) / 100, pieces: lines.reduce((s, l) => s + l.quantity, 0) };
+  }, [lines, couponOff, billDiscount, known, pointsUse, loyalty]);
   const overLimit = !canManage && totals.manual > (totals.subtotal * maxDiscount) / 100 + 0.001;
 
   // Stock: the newest count on this device (refreshed after each sale), else what it was when added.
@@ -594,6 +612,7 @@ export function Register() {
     setCoupon("");
     setCouponOff(null);
     setBillDiscount("");
+    setPointsUse(0);
     setNote("");
     setPays([]);
     setHeldId(null);
@@ -879,6 +898,7 @@ export function Register() {
       customer_address: address,
       coupon_code: couponOff ? couponOff.code : "",
       bill_discount: Number(billDiscount) || 0,
+      points: totals.points,
       note,
       held_id: heldId,
     });
@@ -969,7 +989,7 @@ export function Register() {
                 known?.is_blacklisted ? "bg-badge-discount/10 text-badge-discount font-semibold" : known ? "bg-emerald-600/10 text-emerald-700 dark:text-emerald-400" : "bg-surface-subtle text-text-muted"
               }`}
             >
-              {known ? (known.is_blacklisted ? t("shop.pos.blacklisted") : t("shop.pos.returning", { amount: taka(known.stats?.total_spent ?? 0) })) : t("shop.pos.newCustomer")}
+              {known ? (known.is_blacklisted ? t("shop.pos.blacklisted") : t("shop.pos.returning", { amount: taka(known.stats?.total_spent ?? 0) }) + (loyalty.enabled && known.points_balance ? ` · ${t("shop.points.customerHas", { points: known.points_balance })}` : "")) : t("shop.pos.newCustomer")}
             </p>
           )}
           <p className="text-xs text-text-muted">{t("shop.register.customerShared")}</p>
@@ -1128,6 +1148,15 @@ export function Register() {
             <h2 className="font-display text-xl font-bold text-primary">{t("shop.pos.saleDone", { no: done.receipt_no })}</h2>
             <p className="text-4xl font-bold tabular-nums">{taka(done.total)}</p>
             {done.change_due > 0 && <p className="text-lg font-semibold text-badge-discount">{t("shop.pos.changeToGive", { amount: taka(done.change_due) })}</p>}
+            {(done.points_earned ?? 0) + (done.points_used ?? 0) > 0 && (
+              <p className="text-sm text-text-muted">
+                {[
+                  done.points_used ? t("shop.points.usedLine", { points: done.points_used }) : "",
+                  done.points_earned ? t("shop.points.earnedLine", { points: done.points_earned }) : "",
+                  done.points_balance != null ? t("shop.points.balanceLine", { points: done.points_balance }) : "",
+                ].filter(Boolean).join(" · ")}
+              </p>
+            )}
             <div className="grid grid-cols-2 gap-2">
               <a className={btnGhost} href={`${REGISTER}/receipt/${done.sale_id}?size=thermal`} target="_blank" rel="noreferrer">
                 <Printer className="w-4 h-4" /> {t("shop.pos.printThermal")}
@@ -1150,7 +1179,35 @@ export function Register() {
           </div>
         </div>
       ) : screen === "pay" ? (
-        <PaymentScreen total={totals.total} pays={pays} setPays={setPays} customerLabel={customerLabel} onCustomer={() => setPopup("customer")} onBack={() => setScreen("bill")} onValidate={complete} busy={busy} error={error} blocked={stockBlock ?? (overLimit ? t("shop.pos.discountLimit", { percent: maxDiscount }) : null)} />
+        <PaymentScreen
+          total={totals.total}
+          pays={pays}
+          setPays={setPays}
+          customerLabel={customerLabel}
+          onCustomer={() => setPopup("customer")}
+          onBack={() => setScreen("bill")}
+          onValidate={complete}
+          busy={busy}
+          error={error}
+          blocked={stockBlock ?? (overLimit ? t("shop.pos.discountLimit", { percent: maxDiscount }) : null)}
+          extra={
+            known && loyalty.enabled ? (
+              <PointsPanel
+                balance={known.points_balance ?? 0}
+                max={totals.pointsMax}
+                used={totals.points}
+                off={totals.pointsOff}
+                rules={loyalty}
+                onUse={(n) => {
+                  setPointsUse(n);
+                  // The amount to pay changes: start the payment lines again.
+                  const nextTotal = Math.round((totals.beforePoints - Math.min(pointsValue(n, loyalty), totals.beforePoints)) * 100) / 100;
+                  setPays([{ method: "cash", amount: String(nextTotal), reference: "" }]);
+                }}
+              />
+            ) : null
+          }
+        />
       ) : (
         <div className="flex-1 min-h-0 flex">
           {/* The bill */}

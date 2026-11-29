@@ -61,3 +61,5 @@
 5. **Migrations can be re-run safely** (drop-if-exists before create) and are applied to the live DB only after the user says yes.
 6. **Features turn on through env keys**: a feature with missing keys switches itself off, it never crashes (see `.env.example`).
 7. Business logic lives in SQL functions + APIs so that the future Flutter app can reuse it.
+8. **Loyalty points move only through `loyalty_move()`** (every change is a `loyalty_moves` row; `customers.points_balance` refuses direct writes).
+   Points spent are a discount (they lower the bill/order total), never a payment method.

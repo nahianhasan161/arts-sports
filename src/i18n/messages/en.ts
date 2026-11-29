@@ -247,6 +247,7 @@ export const en = {
       estimated: "Estimated price",
       finalPrice: "Final price",
       deliveryCharge: "Delivery charge",
+      pointsOff: "Points ({points})",
       total: "Total",
       paid: "Paid",
       due: "Left to pay",

@@ -23,6 +23,11 @@ const RULES: Record<string, Rule> = {
   courier_dhaka: { kind: "courier" },
   courier_outside: { kind: "courier" },
   dhaka_inside_thanas: { kind: "thanas" },
+  loyalty_enabled: { kind: "number", min: 0, max: 1 },
+  loyalty_points_per_100: { kind: "number", min: 0, max: 100 },
+  loyalty_point_value: { kind: "number", min: 0, max: 100 },
+  loyalty_min_redeem: { kind: "number", min: 1, max: 1_000_000 },
+  loyalty_max_redeem_percent: { kind: "number", min: 0, max: 100 },
 };
 
 export async function GET() {

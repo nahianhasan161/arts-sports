@@ -7,6 +7,7 @@ import { JerseyPreview } from "@/components/custom-jersey/JerseyPreview";
 import { measureText, sizeLabel, sizeSummary } from "@/lib/custom-jersey/pricing";
 import { BEFORE_APPROVAL, STAFF_TRANSITIONS, isOverdue, logoTypeOf, type LogoType, type CustomOrderDetail, type CustomOrderStatus, type Pattern } from "@/lib/custom-jersey/types";
 import { STATUS_LABEL, taka } from "./labels";
+import { maxRedeemable, pointsValue, type LoyaltyRules } from "@/lib/loyalty";
 
 const LOGO_LABEL: Record<LogoType, string> = { print: "printed", dtf: "DTF print", silicon: "silicon", embroidery: "embroidery" };
 
@@ -16,6 +17,9 @@ interface Payload {
   customer_link: string;
   preview_url: string | null;
   logo_url: string | null;
+  /** Loyalty points: rules and the customer's balance (off before 20261129120000). */
+  loyalty?: LoyaltyRules;
+  points_balance?: number;
 }
 
 const field = "px-2.5 py-1.5 text-sm bg-surface-subtle rounded border border-border-light";
@@ -449,6 +453,29 @@ export function OrderDrawer({
                   Total {taka(data.due.total)} · Advance {o.advance_amount === null ? "after the customer confirms" : taka(o.advance_amount)} · Paid <strong>{taka(data.due.paid)}</strong> · Left <strong>{taka(Math.max(0, data.due.total - data.due.paid))}</strong>
                 </p>
               )}
+              {o.final_price !== null && data.loyalty?.enabled && !["delivered", "rejected", "cancelled"].includes(o.status) && (() => {
+                const rules = data.loyalty;
+                const used = o.points_used ?? 0;
+                // Balance as if this order's points were given back, so they can be changed.
+                const max = maxRedeemable(o.final_price ?? 0, (data.points_balance ?? 0) + used, rules);
+                if (!used && !max && !(data.points_balance ?? 0)) return null;
+                return (
+                  <div className="flex flex-wrap items-center gap-2 text-sm rounded-lg bg-surface-subtle px-3 py-2">
+                    <span className="font-semibold">Points</span>
+                    <span className="text-text-muted">customer has {data.points_balance ?? 0}</span>
+                    {used > 0 ? (
+                      <>
+                        <span className="text-emerald-700 dark:text-emerald-400 font-semibold">{used} used: −{taka(o.points_discount ?? 0)}</span>
+                        <button type="button" className={outline} disabled={busy !== null} onClick={() => act("points", { points: 0 })}>Give back</button>
+                      </>
+                    ) : max > 0 ? (
+                      <button type="button" className={primary} disabled={busy !== null} onClick={() => act("points", { points: max })}>Use {max} points (−{taka(pointsValue(max, rules))})</button>
+                    ) : (
+                      <span className="text-xs text-text-muted">needs {rules.min_redeem}+ points; up to {rules.max_redeem_percent}% of the price</span>
+                    )}
+                  </div>
+                );
+              })()}
               {o.final_price !== null && (BEFORE_APPROVAL.includes(o.status) || o.status === "approved") && (
                 <AdvancePicker total={data.due.total} current={o.advance_amount} busy={busy !== null} onSave={(n) => act("update", { advance_amount: n })} />
               )}

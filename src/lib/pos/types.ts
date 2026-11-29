@@ -63,6 +63,10 @@ export interface SaleDetail {
     discount_total: number;
     coupon_code: string | null;
     coupon_discount: number;
+    /** Loyalty points (20261129120000); missing before it. */
+    points_used?: number;
+    points_discount?: number;
+    points_earned?: number;
     total: number;
     cash_tendered: number;
     change_due: number;

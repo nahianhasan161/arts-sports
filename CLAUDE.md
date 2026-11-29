@@ -114,6 +114,9 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
 - Business report (owner): `/admin/{online,offline}/reports` (perm `reports.financial`), sums in `lib/admin/report.ts` (rules at the top),
   API `api/admin/reports`; spendings `lib/admin/expenses.ts` + API `api/admin/expenses` + table `expenses` (SQL `20261128100000_expenses.sql`, applied live 2026-11-28);
   UI `components/admin/reports/` (print + CSV), text `admin.report.*`.
+- Loyalty points (Phase 5): `lib/loyalty.ts` (rules mirror + error text), `lib/loyalty-server.ts`, SQL `20261129120000_loyalty_points.sql` (applied live 2026-11-29):
+  ledger `loyalty_moves`, `customers.points_balance`, settings `loyalty_*`. Shop = `pos_create_sale` `points`; website = `create_order_with_points`;
+  custom = `custom_order_use_points`. UI: `register/PointsPanel.tsx`, `account/MyPoints.tsx`, `admin/customers/PointsCard.tsx`, API `api/account/points`.
 - Stores: `lib/store/` (cart, wishlist)
 - DB schema: `supabase/migrations/*.sql` is the truth. `supabase/schema.sql` is old/legacy.
 - `scripts/` = one-off diag/test scripts; ignore unless relevant.

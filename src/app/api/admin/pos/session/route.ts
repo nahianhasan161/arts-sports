@@ -3,6 +3,7 @@ import { handleAdminError } from "@/lib/admin/auth";
 import { requirePermission } from "@/lib/auth/permissions";
 import { getServiceSupabase } from "@/lib/supabase/service";
 import { explainPosError, listShowrooms, numericSetting, staffNames } from "@/lib/pos/server";
+import { loadLoyaltyRules } from "@/lib/loyalty-server";
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
@@ -19,10 +20,11 @@ export async function GET() {
     const db = getServiceSupabase(user);
     const { data: canManage } = await supabase.rpc("has_permission", { p_code: "pos.manage" });
 
-    const [showrooms, open, maxDiscount] = await Promise.all([
+    const [showrooms, open, maxDiscount, loyalty] = await Promise.all([
       listShowrooms(db),
       db.from("pos_sessions").select("*").eq("opened_by", user.id).eq("status", "open").maybeSingle(),
       numericSetting(db, "pos_max_discount_percent", 10),
+      loadLoyaltyRules(db),
     ]);
     if (open.error) return bad(explainPosError(open.error.message), 500);
 
@@ -50,6 +52,7 @@ export async function GET() {
       history: (closed ?? []).map((c) => ({ ...c, staff: names.get(c.opened_by) ?? "Staff" })),
       can_manage: canManage === true,
       max_discount_percent: maxDiscount,
+      loyalty,
     });
   } catch (error) {
     return handleAdminError(error);

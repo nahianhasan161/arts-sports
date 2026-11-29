@@ -19,6 +19,8 @@ import {
 import { parseAdvance } from "@/lib/custom-jersey/pricing";
 import { BEFORE_APPROVAL, orderTotal, STAFF_TRANSITIONS, STATUSES, type CustomOrderStatus } from "@/lib/custom-jersey/types";
 import { formatMoney, resolveLocale } from "@/i18n";
+import { loadLoyaltyRules } from "@/lib/loyalty-server";
+import { POINTS_NOT_SET_UP, explainPointsError, pointsNotSetUp } from "@/lib/loyalty";
 
 /**
  * GET   /api/admin/custom-orders/<id>   everything about one order
@@ -30,6 +32,7 @@ import { formatMoney, resolveLocale } from "@/i18n";
  *         message       { body }
  *         payment       { amount, method, kind?, trx_id?, note? }   cash/card/wallet taken by staff
  *         gallery_add   { image: path, caption? }       needs the customer's consent
+ *         points        { points }                      loyalty points off the price (0 = give them back)
  */
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
@@ -37,8 +40,15 @@ const PAY_METHODS = ["cash", "card", "bkash", "nagad", "bank", "cod"];
 
 async function respond(order: OrderRow) {
   const fresh = (await findOrder({ id: order.id })) ?? order;
-  const detail = await loadDetail(fresh, "staff");
+  const db = getServiceSupabase();
+  const [detail, loyalty, customer] = await Promise.all([
+    loadDetail(fresh, "staff"),
+    loadLoyaltyRules(db),
+    fresh.customer_id ? db.from("customers").select("points_balance").eq("id", fresh.customer_id).maybeSingle() : Promise.resolve({ data: null }),
+  ]);
   return NextResponse.json({
+    loyalty,
+    points_balance: Number((customer.data as { points_balance?: number } | null)?.points_balance ?? 0),
     order: detail,
     due: dueFor(fresh, detail.paid_total),
     customer_link: customerLink(fresh.access_token),
@@ -153,6 +163,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
           const total = orderTotal({
             final_price: (patch.final_price as number | undefined) ?? order.final_price,
             delivery_charge: (patch.delivery_charge as number | undefined) ?? order.delivery_charge,
+            points_discount: order.points_discount,
           });
           const n = parseAdvance(b.advance_amount, total);
           if (n === undefined || Number.isNaN(n)) return bad("The advance must be between ৳0 and the order total");
@@ -217,6 +228,16 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
           sport: order.sport,
         });
         if (error) return bad(error.message, 500);
+        break;
+      }
+
+      case "points": {
+        const points = Math.max(0, Math.floor(Number(b.points) || 0));
+        const { error } = await db.rpc("custom_order_use_points", { p: { actor: user.id, order_id: order.id, points } });
+        if (error) {
+          if (pointsNotSetUp(error.message)) return bad(POINTS_NOT_SET_UP, 500);
+          return bad(explainPointsError(error.message) ?? (error.message === "not_payable" ? "Set the price first; points can't be used on a finished or cancelled order." : error.message));
+        }
         break;
       }
 

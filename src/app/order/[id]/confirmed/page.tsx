@@ -118,6 +118,9 @@ interface OrderExtras {
   payment_plan: string;
   advance_amount: number;
   items: { product_id: string; title: string; quantity: number; unit_price: number }[];
+  /** Loyalty points spent on the order (20261129120000; 0 before it). */
+  points_used: number;
+  points_discount: number;
 }
 
 /** Phase 1 fields the confirmation RPC does not return. */
@@ -129,7 +132,11 @@ async function loadExtras(orderId: string): Promise<OrderExtras | null> {
     .eq("id", orderId)
     .maybeSingle();
   if (!data) return null;
+  // Separate read: before the points migration these columns are missing, and that must not lose the rest.
+  const { data: pts } = await getServiceSupabase().from("orders").select("points_used, points_discount").eq("id", orderId).maybeSingle();
   return {
+    points_used: Number(pts?.points_used ?? 0),
+    points_discount: Number(pts?.points_discount ?? 0),
     confirmation_status: data.confirmation_status,
     payment_plan: data.payment_plan,
     advance_amount: Number(data.advance_amount ?? 0),
@@ -409,6 +416,12 @@ export default async function OrderConfirmedPage(
               <div className="flex justify-between text-emerald-700 font-semibold">
                 <span>Coupon{order.coupon_code ? ` (${order.coupon_code})` : ""} discount</span>
                 <span>-{formatTaka(order.coupon_discount_total)}</span>
+              </div>
+            )}
+            {(extras?.points_discount ?? 0) > 0 && (
+              <div className="flex justify-between text-emerald-700 font-semibold">
+                <span>Points ({extras?.points_used})</span>
+                <span>-{formatTaka(extras?.points_discount ?? 0)}</span>
               </div>
             )}
             <div className="flex justify-between text-text-muted">

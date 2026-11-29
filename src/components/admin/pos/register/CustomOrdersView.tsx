@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ExternalLink, Link2, PackageCheck, Printer, Search, X } from "lucide-react";
+import { Check, Coins, ExternalLink, Link2, PackageCheck, Printer, Search, X } from "lucide-react";
 import { useT } from "@/i18n/client";
 import { taka } from "@/lib/pos/types";
 import { COUNTER_STEPS, STATUSES, type CustomOrderStatus } from "@/lib/custom-jersey/types";
@@ -318,6 +318,26 @@ export function CustomOrdersView() {
               <dd className={`font-bold tabular-nums ${left > 0 ? "text-badge-discount" : ""}`}>{order.total ? taka(left) : "—"}</dd>
             </div>
           </dl>
+
+          {/* Loyalty points off the price (custom_order_use_points). */}
+          {order.can_pay && ((order.points_used ?? 0) > 0 || (order.points_max ?? 0) > 0) && (
+            <div className="mx-3 mb-2 flex items-center gap-2 rounded-md bg-surface-subtle px-3 py-2 text-sm">
+              <Coins className="w-4 h-4 text-accent-gold flex-shrink-0" />
+              <span className="text-text-muted">{t("shop.points.balance", { points: order.points_balance ?? 0 })}</span>
+              {(order.points_used ?? 0) > 0 ? (
+                <>
+                  <span className="font-semibold text-emerald-700 dark:text-emerald-400">{t("shop.points.used", { points: order.points_used ?? 0, amount: taka(order.points_discount ?? 0) })}</span>
+                  <button type="button" disabled={busy} onClick={() => void act({ action: "points", points: 0 }, t("shop.points.useNone"))} className="ml-auto h-9 px-3 rounded-md border border-border-light text-xs font-semibold disabled:opacity-40">
+                    {t("shop.points.useNone")}
+                  </button>
+                </>
+              ) : (
+                <button type="button" disabled={busy} onClick={() => void act({ action: "points", points: order.points_max ?? 0 }, t("shop.points.usedLine", { points: order.points_max ?? 0 }))} className="ml-auto h-9 px-3 rounded-md bg-accent-gold/15 border border-accent-gold text-xs font-bold text-primary disabled:opacity-40">
+                  {t("shop.points.useMax", { points: order.points_max ?? 0, amount: taka(order.points_max_value ?? 0) })}
+                </button>
+              )}
+            </div>
+          )}
 
           <div className="px-2 pb-2 grid grid-cols-3 gap-1.5">
             <a className={action} href={order.link} target="_blank" rel="noreferrer" title={t("shop.custom.openLinkHint")}>

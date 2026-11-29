@@ -28,6 +28,13 @@ export interface CounterOrder {
   payable: number;
   kind: "advance" | "balance";
   can_pay: boolean;
+  /** Loyalty points spent on the order, the customer's balance, and the most usable now (0 = can't). */
+  points_used?: number;
+  points_discount?: number;
+  points_balance?: number;
+  points_max?: number;
+  /** ৳ the points_max would take off. */
+  points_max_value?: number;
   /** One line per design ("Design 1 · 6 pcs · Mesh · pants 4"); empty on one-design orders. */
   designs?: { title: string; pieces: number; pants: number; fabric: string | null; jersey: boolean }[];
 }

@@ -241,6 +241,7 @@ export const bn: SiteMessages = {
       estimated: "আনুমানিক দাম",
       finalPrice: "চূড়ান্ত দাম",
       deliveryCharge: "Delivery charge",
+      pointsOff: "পয়েন্ট ছাড় ({points})",
       total: "মোট",
       paid: "দেওয়া হয়েছে",
       due: "বাকি",

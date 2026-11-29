@@ -304,6 +304,10 @@ export interface CustomOrderDetail {
   estimate_breakdown: Record<string, unknown>;
   final_price: number | null;
   advance_amount: number | null;
+  /** Loyalty points spent on this order and the ৳ they took off the price (20261129120000). */
+  points_used?: number;
+  points_discount?: number;
+  points_earned?: number;
   status: CustomOrderStatus;
   status_reason: string | null;
   revision_count: number;
@@ -348,9 +352,9 @@ export function logoTypeOf(o: { with_logo?: boolean; estimate_breakdown?: Record
 /** "polo" for a polo collar, else "round" (T-shirt; old V-neck orders count as T-shirt). */
 export const jerseyTypeOf = (collar: Collar | string | null | undefined): (typeof JERSEY_TYPES)[number] => (collar === "polo" ? "polo" : "round");
 
-/** Total the customer owes: the final price plus delivery. */
-export function orderTotal(o: Pick<CustomOrderDetail, "final_price" | "delivery_charge">): number {
-  return Number(o.final_price ?? 0) + Number(o.delivery_charge ?? 0);
+/** Total the customer owes: the final price plus delivery, less any points spent. */
+export function orderTotal(o: Pick<CustomOrderDetail, "final_price" | "delivery_charge"> & { points_discount?: number | null }): number {
+  return Math.max(0, Number(o.final_price ?? 0) + Number(o.delivery_charge ?? 0) - Number(o.points_discount ?? 0));
 }
 
 export function isOverdue(o: Pick<CustomOrderDetail, "due_date" | "status">, today = new Date()): boolean {

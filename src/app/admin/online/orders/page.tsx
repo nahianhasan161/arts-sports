@@ -32,6 +32,10 @@ interface AdminOrder {
   subtotal: number;
   shipping_fee: number;
   total_amount: number;
+  /** Loyalty points spent / earned (20261129120000). */
+  points_used?: number;
+  points_discount?: number;
+  points_earned?: number;
   payment_method: "cod" | "bkash" | "nagad";
   status: "pending" | "processing" | "shipped" | "delivered";
   order_items?: OrderItem[];
@@ -347,6 +351,14 @@ export default function AdminOrders() {
                       </td>
                       <td className="px-4 py-3 text-sm text-on-surface text-right">
                         ৳ {Number(order.total_amount || 0).toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                        {Number(order.points_discount ?? 0) > 0 && (
+                          <span className="block text-[10px] text-emerald-700 dark:text-emerald-400">
+                            −৳{Number(order.points_discount)} ({order.points_used} pts)
+                          </span>
+                        )}
+                        {Number(order.points_earned ?? 0) > 0 && (
+                          <span className="block text-[10px] text-text-muted">+{order.points_earned} pts earned</span>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-sm text-on-surface capitalize">
                         {order.payment_method}

@@ -298,6 +298,12 @@ export function CustomOrderView({ token }: { token: string }) {
                     <dd className="tabular-nums text-right">{money(o.delivery_charge)}</dd>
                   </>
                 )}
+                {(o.points_discount ?? 0) > 0 && (
+                  <>
+                    <dt className="text-text-muted">{t("customJersey.order.pointsOff", { points: o.points_used ?? 0 })}</dt>
+                    <dd className="tabular-nums text-right">−{money(o.points_discount ?? 0)}</dd>
+                  </>
+                )}
                 <dt className="font-semibold">{t("customJersey.order.total")}</dt>
                 <dd className="tabular-nums text-right font-bold">{money(due.total)}</dd>
               </dl>
@@ -358,6 +364,12 @@ export function CustomOrderView({ token }: { token: string }) {
         <section className={card}>
           <h2 className={heading}>{t("customJersey.order.payTitle")}</h2>
           <dl className="text-sm grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 max-w-xs">
+            {(o.points_discount ?? 0) > 0 && (
+              <>
+                <dt className="text-text-muted">{t("customJersey.order.pointsOff", { points: o.points_used ?? 0 })}</dt>
+                <dd className="tabular-nums text-right">−{money(o.points_discount ?? 0)}</dd>
+              </>
+            )}
             <dt className="text-text-muted">{t("customJersey.order.total")}</dt>
             <dd className="tabular-nums text-right">{money(due.total)}</dd>
             <dt className="text-text-muted">{t("customJersey.order.paid")}</dt>

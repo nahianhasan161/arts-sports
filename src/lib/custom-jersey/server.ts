@@ -127,7 +127,9 @@ export async function findOrder(by: { id: string } | { token: string }): Promise
     return ("id" in by ? query.eq("id", by.id) : query.eq("access_token", by.token)).maybeSingle();
   };
   // `items` comes with migration 20261121100000; before it, orders read as one design.
-  let { data, error } = await run(`${ORDER_COLUMNS}, items`);
+  // Points columns come with 20261129120000; before it they read as 0.
+  let { data, error } = await run(`${ORDER_COLUMNS}, items, points_used, points_discount, points_earned`);
+  if (missingColumn(error)) ({ data, error } = await run(`${ORDER_COLUMNS}, items`));
   if (missingColumn(error)) ({ data, error } = await run(ORDER_COLUMNS));
   if (error) throw new Error(explainDbError(error.message));
   if (!data) return null;
@@ -139,6 +141,9 @@ export async function findOrder(by: { id: string } | { token: string }): Promise
     estimated_price: Number(row.estimated_price),
     final_price: row.final_price === null ? null : Number(row.final_price),
     advance_amount: row.advance_amount === null ? null : Number(row.advance_amount),
+    points_used: Number(row.points_used ?? 0),
+    points_discount: Number(row.points_discount ?? 0),
+    points_earned: Number(row.points_earned ?? 0),
   };
 }
 
@@ -287,7 +292,7 @@ export interface Due {
   kind: "advance" | "balance";
 }
 
-export function dueFor(order: Pick<OrderRow, "final_price" | "delivery_charge" | "advance_amount" | "status">, paid: number): Due {
+export function dueFor(order: Pick<OrderRow, "final_price" | "delivery_charge" | "advance_amount" | "status" | "points_discount">, paid: number): Due {
   const total = orderTotal(order);
   const advance = Number(order.advance_amount ?? 0);
   const advanceLeft = Math.max(0, advance - paid);

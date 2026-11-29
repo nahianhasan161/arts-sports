@@ -81,6 +81,13 @@ const REJECTIONS: Record<string, { status: number; message: string }> = {
     message: "This item is temporarily unavailable. Please try again shortly or call us to place your order.",
   },
   product_not_found: { status: 422, message: "An item in your bag no longer exists." },
+  // Loyalty points (create_order_with_points).
+  points_off: { status: 409, message: "Points can't be used right now." },
+  points_min: { status: 400, message: "You need more points to use them." },
+  points_over_balance: { status: 409, message: "You don't have that many points." },
+  points_over_limit: { status: 400, message: "That is more points than this order allows." },
+  points_login_required: { status: 401, message: "Sign in to use your points." },
+  points_not_yours: { status: 403, message: "Points can only be used with the mobile number on your account." },
 };
 
 function reasonOf(message: string): string {
@@ -128,6 +135,7 @@ export async function POST(request: Request) {
   const notes = str(payload?.notes, 500);
   const providerTxn = str(payload?.provider_txn_id, 100);
   const couponCode = str(payload?.coupon_code, 60);
+  const points = Math.max(0, Math.floor(Number(payload?.points) || 0));
   const rawItems = Array.isArray(payload?.items) ? payload.items : [];
 
   // Structured address (division / district / thana + house and road), or
@@ -279,8 +287,9 @@ export async function POST(request: Request) {
     }
     const rpcItems = items.map((it, i) => ({ ...it, variant_id: resolved[i] as string }));
 
-    // Money is computed by the RPC only (prices, coupon, delivery charge).
-    const { data, error } = await supabase.rpc("create_order_with_reservations", {
+    // Money is computed by the RPC only (prices, coupon, delivery charge, points).
+    // create_order_with_points (20261129120000) wraps the order RPC; without points the plain one is used.
+    const { data, error } = await supabase.rpc(points > 0 ? "create_order_with_points" : "create_order_with_reservations", {
       payload: {
         customer_name: name,
         customer_phone: phone,
@@ -291,6 +300,7 @@ export async function POST(request: Request) {
         shipping_fee: 0,
         payment_method: paymentMethod,
         coupon_code: couponCode || null,
+        ...(points > 0 ? { points } : {}),
         items: rpcItems,
       },
     });
@@ -309,6 +319,8 @@ export async function POST(request: Request) {
       coupon_code: string | null;
       shipping_fee: number;
       total_amount: number;
+      points_used?: number;
+      points_discount?: number;
     };
     const total = Number(result.total_amount);
     const shipping = Number(result.shipping_fee);
@@ -321,6 +333,8 @@ export async function POST(request: Request) {
       coupon_code: result.coupon_code ?? null,
       shipping_fee: shipping,
       total_amount: total,
+      points_used: Number(result.points_used ?? 0),
+      points_discount: Number(result.points_discount ?? 0),
     };
 
     // Re-score with the real total: the browser's estimate is not trusted

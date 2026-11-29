@@ -12,6 +12,12 @@ const NUMBER_FIELDS: { key: string; label: string; help: string }[] = [
   { key: "cod_high_value", label: "New-customer COD limit (৳)", help: "Above this, a first-time customer must pay the delivery charge first." },
   { key: "risk_low_max", label: "Low risk: score up to", help: "COD orders at or below this are confirmed automatically." },
   { key: "risk_high_min", label: "High risk: score from", help: "COD orders at or above this must pay the delivery charge first." },
+  // Loyalty points (20261129120000): shop, website and custom jersey.
+  { key: "loyalty_enabled", label: "Loyalty points on (1 = on, 0 = off)", help: "Off: no points are earned or spent anywhere. Balances are kept." },
+  { key: "loyalty_points_per_100", label: "Points per ৳100 paid", help: "Earned on what was paid for the goods, not the delivery charge. Website and custom orders earn when delivered." },
+  { key: "loyalty_point_value", label: "৳ off per point", help: "1 = each point takes ৳1 off." },
+  { key: "loyalty_min_redeem", label: "Fewest points to use at once", help: "A customer needs at least this many points before they can spend them." },
+  { key: "loyalty_max_redeem_percent", label: "Most of a bill paid with points (%)", help: "Of the goods total, after other discounts." },
 ];
 
 export default function SettingsPage() {

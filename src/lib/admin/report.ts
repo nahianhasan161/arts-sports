@@ -21,8 +21,8 @@ import { staffNames } from "@/lib/pos/server";
  *  - Shop: `pos_sales` by bill date. Refunds = refunded_total. Cost = buying price
  *    stored on the bill line (else today's product price) × pieces not returned.
  *  - Custom jersey: `custom_orders` from "approved" on (approved, in production,
- *    ready, delivered), by approval date. Sales = final price (else the estimate),
- *    delivery not included. Cost = making cost from production batches
+ *    ready, delivered), by approval date. Sales = final price (else the estimate)
+ *    less loyalty points spent on it, delivery not included. Cost = making cost from production batches
  *    (`production_line_costs`); orders not in a batch yet have no cost.
  *    channel 'shop' = made at the counter, the rest = online.
  *  - Spendings: `expenses` (not voided). Missing table = `ready: false`.
@@ -359,10 +359,13 @@ export async function buildReport(db: SupabaseClient, from: string, to: string, 
   // ---- Custom jerseys ------------------------------------------------
   const customRows = must(customs, "custom orders");
   const customIds = customRows.map((c) => c.id);
-  const [customPays, customCosts] = await Promise.all([
+  const [customPays, customCosts, customPoints] = await Promise.all([
     inChunks<{ custom_order_id: string; amount: number }>(customIds, (chunk) => db.from("custom_order_payments").select("custom_order_id, amount").eq("status", "successful").in("custom_order_id", chunk) as unknown as PromiseLike<{ data: { custom_order_id: string; amount: number }[] | null; error: Err }>),
     inChunks<{ custom_order_id: string; total_cost: number }>(customIds, (chunk) => db.from("production_line_costs").select("custom_order_id, total_cost").in("custom_order_id", chunk) as unknown as PromiseLike<{ data: { custom_order_id: string; total_cost: number }[] | null; error: Err }>),
+    // Points off the price (20261129120000); none before that migration.
+    inChunks<{ id: string; points_discount: number }>(customIds, (chunk) => db.from("custom_orders").select("id, points_discount").in("id", chunk) as unknown as PromiseLike<{ data: { id: string; points_discount: number }[] | null; error: Err }>).catch(() => []),
   ]);
+  const pointsOff = new Map(customPoints.map((p) => [p.id, n(p.points_discount)]));
   const paidFor = new Map<string, number>();
   for (const p of customPays) paidFor.set(p.custom_order_id, (paidFor.get(p.custom_order_id) ?? 0) + n(p.amount));
   const madeFor = new Map<string, number>();
@@ -373,7 +376,7 @@ export async function buildReport(db: SupabaseClient, from: string, to: string, 
     const cost = madeFor.get(c.id);
     add(c.channel === "shop" ? "customShop" : "customOnline", day, {
       count: 1,
-      sales: n(c.final_price ?? c.estimated_price),
+      sales: Math.max(0, n(c.final_price ?? c.estimated_price) - (pointsOff.get(c.id) ?? 0)),
       cost: cost ?? 0,
       missingCost: cost === undefined ? 1 : 0,
       delivery: n(c.delivery_charge),

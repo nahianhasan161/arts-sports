@@ -4,7 +4,7 @@ import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } fr
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AlertCircle, ArrowLeft, Check, Loader2, Lock, MapPin, ShieldCheck, Tag, Truck } from "lucide-react";
+import { AlertCircle, ArrowLeft, Check, Coins, Loader2, Lock, MapPin, ShieldCheck, Tag, Truck } from "lucide-react";
 import { useCartStore } from "@/lib/store/cart-store";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
@@ -22,6 +22,8 @@ import { getAttribution, getDeviceId } from "@/lib/tracking/attribution";
 import { trackEvent } from "@/lib/tracking/events";
 import { openPaymentPopup } from "@/lib/payments/popup";
 import type { CartItem, PaymentPlan } from "@/types";
+import { maxRedeemable, pointsValue, type LoyaltyRules } from "@/lib/loyalty";
+import { normalizeBdPhone } from "@/lib/phone";
 
 /**
  * One-page checkout (roadmap Phase 1.1).
@@ -96,6 +98,9 @@ function CheckoutInner() {
   const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
   const [couponDiscount, setCouponDiscount] = useState(0);
   const [couponError, setCouponError] = useState<string | null>(null);
+  // Loyalty points of the signed-in customer (/api/account/points), and whether to spend them here.
+  const [myPoints, setMyPoints] = useState<{ rules: LoyaltyRules | null; balance: number; phone: string | null } | null>(null);
+  const [usePoints, setUsePoints] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [turnstileReset, setTurnstileReset] = useState(0);
   const [placing, setPlacing] = useState(false);
@@ -160,6 +165,21 @@ function CheckoutInner() {
       });
   }, [user]);
 
+  // The signed-in customer's points, for the "use points" box.
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    fetch("/api/account/points")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!cancelled && d) setMyPoints({ rules: d.rules ?? null, balance: Number(d.balance ?? 0), phone: d.phone ?? null });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
   const subtotal = mounted ? items.reduce((s, i) => s + i.price * i.quantity, 0) : 0;
   const discountedSubtotal = Math.max(0, subtotal - couponDiscount);
   const override = parseDhakaOverride(settings.dhaka_inside_thanas);
@@ -167,7 +187,13 @@ function CheckoutInner() {
   const insideDhaka = zoneKnown ? isInsideDhaka(address.district, address.thana, override) : true;
   const freeDelivery = discountedSubtotal >= settings.free_delivery_over || subtotal === 0;
   const shippingFee = freeDelivery ? 0 : insideDhaka ? settings.delivery_fee_dhaka : settings.delivery_fee_outside;
-  const grandTotal = discountedSubtotal + shippingFee;
+  // Points only from the account that owns the number on this order (create_order_with_points checks it again).
+  const pointsRules = myPoints?.rules?.enabled ? myPoints.rules : null;
+  const pointsPhoneOk = Boolean(myPoints?.phone && normalizeBdPhone(phone) === myPoints.phone);
+  const pointsMax = pointsRules && pointsPhoneOk ? maxRedeemable(discountedSubtotal, myPoints?.balance ?? 0, pointsRules) : 0;
+  const pointsUsed = usePoints && pointsMax > 0 ? pointsMax : 0;
+  const pointsOff = pointsRules ? Math.min(pointsValue(pointsUsed, pointsRules), discountedSubtotal) : 0;
+  const grandTotal = discountedSubtotal - pointsOff + shippingFee;
   const advance = Math.min(grandTotal, shippingFee > 0 ? shippingFee : settings.cod_min_advance);
   const window_ = zoneKnown ? deliveryWindow(insideDhaka) : null;
   const taka = useCallback((n: number) => formatMoney(n, locale), [locale]);
@@ -307,6 +333,7 @@ function CheckoutInner() {
           provider_txn_id: !ONLINE_ENABLED && manualMethod !== "cod" ? transactionId.trim() : undefined,
           notes: notes.trim() || undefined,
           coupon_code: appliedCoupon ?? undefined,
+          points: pointsUsed || undefined,
           expected_total: grandTotal,
           turnstile_token: turnstileToken ?? undefined,
           device_id: getDeviceId(),
@@ -341,7 +368,7 @@ function CheckoutInner() {
         }
         const reason = typeof json?.reason === "string" ? json.reason : "";
         const key: MessageKey =
-          REASON_TEXT[reason] ?? (reason.startsWith("coupon_") ? "buy.checkout.err.coupon" : res.status === 429 ? "buy.checkout.err.rate" : "buy.checkout.err.failed");
+          REASON_TEXT[reason] ?? (reason.startsWith("coupon_") ? "buy.checkout.err.coupon" : reason.startsWith("points_") ? "buy.points.err" : res.status === 429 ? "buy.checkout.err.rate" : "buy.checkout.err.failed");
         // English keeps the server's own sentence, which can name the product.
         setOrderError(locale === "en" && json?.error ? json.error : t(key));
         setBagError(BAG_REASONS.includes(reason));
@@ -644,6 +671,26 @@ function CheckoutInner() {
               {couponError && <p className="text-xs text-badge-discount">{couponError}</p>}
             </div>
 
+            {pointsRules && (myPoints?.balance ?? 0) > 0 && (
+              <div className="pt-3 border-t border-border-light flex flex-col gap-1.5">
+                <p className="text-xs font-semibold flex items-center gap-1.5">
+                  <Coins className="w-3.5 h-3.5 text-gold-ink" /> {t("buy.points.have", { points: myPoints?.balance ?? 0 })}
+                </p>
+                {pointsMax > 0 ? (
+                  <label className="flex items-center gap-2 text-sm cursor-pointer">
+                    <input type="checkbox" checked={usePoints} onChange={(e) => setUsePoints(e.target.checked)} className="w-4 h-4 accent-primary" />
+                    <span>{t("buy.points.use", { points: pointsMax, amount: taka(pointsValue(pointsMax, pointsRules)) })}</span>
+                  </label>
+                ) : pointsPhoneOk ? (
+                  <p className="text-xs text-text-muted">
+                    {(myPoints?.balance ?? 0) < pointsRules.min_redeem
+                      ? t("buy.points.notEnough", { min: pointsRules.min_redeem })
+                      : t("buy.points.tooSmall", { percent: pointsRules.max_redeem_percent })}
+                  </p>
+                ) : null}
+              </div>
+            )}
+
             <div className="pt-3 border-t border-border-light flex flex-col gap-2 text-xs">
               <div className="flex justify-between text-text-muted">
                 <span>{t("buy.checkout.subtotal")}</span>
@@ -653,6 +700,12 @@ function CheckoutInner() {
                 <div className="flex justify-between text-emerald-700 dark:text-emerald-400 font-semibold">
                   <span>{t("buy.checkout.couponRow")}</span>
                   <span>−{taka(couponDiscount)}</span>
+                </div>
+              )}
+              {pointsOff > 0 && (
+                <div className="flex justify-between text-emerald-700 dark:text-emerald-400 font-semibold">
+                  <span>{t("buy.points.line")} ({pointsUsed})</span>
+                  <span>−{taka(pointsOff)}</span>
                 </div>
               )}
               <div className="flex justify-between text-text-muted">

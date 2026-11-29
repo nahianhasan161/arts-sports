@@ -11,6 +11,8 @@ import { COUNTER_STEPS, SPORTS, STATUSES, orderTotal, type Collar, type OrderIte
 import { estimateOrder, MAX_ITEMS } from "@/lib/custom-jersey/items";
 import { bad, failed } from "@/lib/pos/http";
 import type { CounterOrder } from "@/components/admin/pos/CustomTab";
+import { loadLoyaltyRules } from "@/lib/loyalty-server";
+import { POINTS_NOT_SET_UP, explainPointsError, maxRedeemable, pointsNotSetUp, pointsValue } from "@/lib/loyalty";
 
 /** Latest orders per page when the search box is empty. */
 const PAGE = 12;
@@ -84,12 +86,42 @@ export async function GET(request: Request) {
       for (const p of pays ?? []) paidOf.set(p.custom_order_id, (paidOf.get(p.custom_order_id) ?? 0) + Number(p.amount));
     }
 
+    // Loyalty points (20261129120000): what each order used and what its customer has. Skipped before it.
+    const pointsOf = new Map<string, { used: number; off: number; balance: number }>();
+    const loyalty = ids.length ? await loadLoyaltyRules(db) : null;
+    if (ids.length && loyalty?.enabled) {
+      const { data: pts } = await db.from("custom_orders").select("id, points_used, points_discount, customer_id").in("id", ids);
+      const customerIds = [...new Set((pts ?? []).map((p) => p.customer_id).filter(Boolean))] as string[];
+      const { data: bal } = customerIds.length ? await db.from("customers").select("id, points_balance").in("id", customerIds) : { data: [] };
+      const balanceOf = new Map((bal ?? []).map((c) => [c.id as string, Number(c.points_balance ?? 0)]));
+      for (const p of pts ?? []) pointsOf.set(p.id, { used: Number(p.points_used ?? 0), off: Number(p.points_discount ?? 0), balance: p.customer_id ? balanceOf.get(p.customer_id) ?? 0 : 0 });
+    }
+
     const orders = [];
     for (const o of data ?? []) {
       const paid = paidOf.get(o.id) ?? 0;
-      const due = dueFor({ ...o, final_price: o.final_price === null ? null : Number(o.final_price), delivery_charge: Number(o.delivery_charge), advance_amount: o.advance_amount === null ? null : Number(o.advance_amount) }, paid);
+      const pts = pointsOf.get(o.id);
+      const due = dueFor({ ...o, final_price: o.final_price === null ? null : Number(o.final_price), delivery_charge: Number(o.delivery_charge), advance_amount: o.advance_amount === null ? null : Number(o.advance_amount), points_discount: pts?.off ?? 0 }, paid);
       const { access_token, ...rest } = o;
-      orders.push({ ...rest, designs: designsOf.get(o.id) ?? [], link: customerLink(access_token), paid: due.paid, total: due.total, payable: due.payable, kind: due.kind, can_pay: !NOT_PAYABLE.includes(o.status) && o.final_price !== null });
+      const canPay = !NOT_PAYABLE.includes(o.status) && o.final_price !== null;
+      // Points can't take the total below what is already paid.
+      const room = Math.max(0, Number(o.final_price ?? 0) + Number(o.delivery_charge) - paid + (pts?.off ?? 0));
+      const pointsMax = pts && loyalty && canPay ? Math.min(maxRedeemable(Number(o.final_price ?? 0), pts.balance + pts.used, loyalty), Math.floor(room / (loyalty.point_value || 1))) : 0;
+      orders.push({
+        ...rest,
+        designs: designsOf.get(o.id) ?? [],
+        link: customerLink(access_token),
+        paid: due.paid,
+        total: due.total,
+        payable: due.payable,
+        kind: due.kind,
+        can_pay: canPay,
+        points_used: pts?.used ?? 0,
+        points_discount: pts?.off ?? 0,
+        points_balance: pts?.balance ?? 0,
+        points_max: loyalty && pointsMax >= loyalty.min_redeem ? pointsMax : 0,
+        points_max_value: loyalty ? pointsValue(pointsMax, loyalty) : 0,
+      });
     }
     return NextResponse.json({ orders, more });
   } catch (error) {
@@ -118,6 +150,16 @@ export async function POST(request: Request) {
         await recordManualPayment({ order, amount, method, kind: due.kind, trxId: typeof b.trx_id === "string" ? b.trx_id.trim().slice(0, 60) : null, note: "Taken at the shop counter", staffId: user.id, atCounter: true });
       } catch (err) {
         return bad(err instanceof Error ? err.message : "Could not record the payment");
+      }
+      return NextResponse.json({ ok: true });
+    }
+
+    if (b.action === "points") {
+      const points = Math.max(0, Math.floor(Number(b.points) || 0));
+      const { error } = await getServiceSupabase(user).rpc("custom_order_use_points", { p: { actor: user.id, order_id: order.id, points } });
+      if (error) {
+        if (pointsNotSetUp(error.message)) return bad(POINTS_NOT_SET_UP, 500);
+        return bad(explainPointsError(error.message) ?? (error.message === "not_payable" ? "Points can be used once the price is set, before the order is handed over." : error.message));
       }
       return NextResponse.json({ ok: true });
     }

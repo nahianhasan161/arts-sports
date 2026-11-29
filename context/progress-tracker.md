@@ -20,13 +20,35 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 - **Phase 4**: POS register, receipts, returns, cash drawer, stock + history, staff permissions, CRM, branches
 - Supplier purchases, supplier payments, corrections with reason; audit actor tracking
 - Admin split into `/admin/online` and `/admin/offline`; lazy-loaded POS, thumbnails, skeletons
-- Migrations live: everything up to `20261117130000`, plus `20261118100000` (roster fit/measurements)
+- Migrations live: every file in `supabase/migrations` up to `20261130100000` (2026-11-30). Never record/run `20261007230000_test_delete_fixed.sql` (one-off test, creates a fake admin). October files `20261011*`–`20261013*` are live but missing from the ledger, so a plain `apply-sql.mjs` run stops at them: use `--only <ts>` for new files.
 
 ## In Progress (uncommitted)
-- **Deployed live 2026-11-29** (Cloudflare version `ab7ebafe`): everything below, including stock lots / trace, buying-price peeks, no custom-jersey quantity discount and the "Edit products" toggle, is on the live site. Still not committed to git. `20261128110000` (part refund) still not applied.
+- **Loyalty points 2026-11-29** (Phase 5, migration `20261129120000_loyalty_points.sql`, **applied live 2026-11-29**. Before that it ran on the live DB
+  with a smoke test in one rolled-back request: rules, ledger guard, shop sale with points + full return, website earn/return + sign-in check,
+  custom spend/change/price cut/cancel/delivered, payment guard, manual adjust; all passed. Existing customers start at 0 points (no backfill of past purchases).
+  Code not deployed yet and screens not clicked through.)
+  Owner rules: ৳100 paid = 1 point, 1 point = ৳1, spend from 100 points, at most 20% of a bill (goods, not delivery), no expiry,
+  shop + website + custom jersey. All five in `app_settings` (`loyalty_*`, editable on /admin/online/settings).
+  SQL: `customers.points_balance` + ledger `loyalty_moves` (only `loyalty_move()` changes the balance; trigger `customers_points_guard` refuses direct writes),
+  `loyalty_rules()`, `loyalty_redeem_value()` (errors `points_min/over_balance/over_limit/off`), `loyalty_unwind()`, `loyalty_adjust()` (staff, reason required).
+  Shop: `pos_create_sale` re-created with `points` (after line/bill discounts, outside the cashier's discount limit; earned on the total paid);
+  `pos_sales.points_used/points_discount/points_earned`; a return (trigger on `refunded_total`) takes back the same share of earned points and gives back spent ones.
+  Website: `create_order_with_points(payload)` wraps the order RPC (signed-in owner of the phone only; free-delivery rule still on the pre-points subtotal),
+  earned when `orders.status` → delivered, undone on cancelled/returned. Custom: `custom_order_use_points()` (staff; drawer on the board and the counter view),
+  `custom_order_take_payment` re-created with points in the amount due, earned on delivered, undone on rejected/cancelled; `orderTotal()` subtracts `points_discount`.
+  UI: register payment screen `PointsPanel` (one tap = most allowed), receipt lines, checkout "use N points" box (`/api/account/points`), account "My points" card,
+  customer page `PointsCard` (moves + manual change), order confirmation line, custom order pages, report (custom sales less points).
+  Before the migration: points are hidden everywhere (rules come back `enabled: false`), and nothing else changes.
+  Also: admin online order list shows points used/earned; trigger `custom_orders_points_on_price` gives back points over the cap when a custom price drops;
+  custom cancel gives back what the row says (not a running total, since staff can change points several times).
+  Not done: levels (Bronze/Silver/Gold: needs the owner's thresholds).
+  Fix 2026-11-30 (`20261130100000_order_points_reopen.sql`, **applied live 2026-11-30**): reopening a cancelled/returned website order takes the spent
+  points again; if the customer already spent them, the order loses the discount (`total_amount` += `points_discount`). The trigger now works from
+  per-order ledger sums (`loyalty_net()`), so cancel → reopen → cancel, and re-delivery after a return, earn/refund the right amount.
+- **Deployed live 2026-11-29** (Cloudflare version `ab7ebafe`): everything below, including stock lots / trace, buying-price peeks, no custom-jersey quantity discount and the "Edit products" toggle, is on the live site. Committed + pushed as `5ce649d`. `20261128110000` (part refund) applied live 2026-11-30.
 - 2026-11-29: "Edit products" toggle (পণ্য বদলান) on the POS register and purchase screen product grids: tap a tile → full product form (`ProductEditor` in `components/admin/purchases/QuickAdd.tsx`, loads via new `GET /api/admin/products?id=`). Hidden for staff accounts (admin API).
 
-- **Deployed live 2026-11-28** (Cloudflare version `37a5cf60`): everything listed below is on the live site. Still not committed to git. Migration `20261128110000` (part refund) is NOT applied yet, so part refunds stay blocked.
+- **Deployed live 2026-11-28** (Cloudflare version `37a5cf60`): everything listed below is on the live site. Still not committed to git. Migration `20261128110000` (part refund) applied live 2026-11-30.
 
 - **No quantity discount on custom jerseys 2026-11-29** (owner asked; no migration): `normalizePricing()` now always returns one step `{min 1, 0%}`, so the saved `custom_jersey_pricing.tiers` are ignored everywhere (POS custom register, website form, server `estimate()`, `/llms.txt`). Removed: POS "quantity price" button + dialog entry, the steps editor on `/admin/online/custom-jersey`, the "5+ pcs x% off" chips on the website form. Fabric own price tiers untouched (none set). Checked: tsc, eslint.
 
@@ -39,7 +61,7 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 
 - **POS custom order: pick any status 2026-11-28** (no migration): the custom-order panel on the offline register (`components/admin/pos/register/CustomOrdersView.tsx`) shows all production steps (queued, cutting, printing, sewing, QC, ready) as buttons; staff tap the one it is at. `api/admin/pos/custom` `move` now allows any counter step to any other (was one step forward/back); the customer gets a message only when it moves forward. Review/mockup/delivered unchanged (online board / handover). Checked: tsc, eslint. Not clicked through.
 - **POS customer: address search + saved on Done 2026-11-28** (no migration; `customers.address` live since 2026-11-21): register customer popup (`components/admin/pos/register/Register.tsx`) has a search box (name, mobile or address; empty = follows the typed fields), suggestions show the address and picking one fills it. `GET api/admin/pos/customer?q=` matches name/phone/address word by word ("mirpur 10" finds "Mirpur-10, Dhaka"). New `POST api/admin/pos/customer {phone,name,address}` (perm `pos.use`/`orders.manage`, `upsert_customer` channel shop, typed address replaces the stored one): "Done" saves a new number right away instead of only with a sale; skipped when nothing changed. Custom-jersey register customer fields unchanged. Checked: tsc, eslint. Not clicked through.
-- **POS returns: part refund 2026-11-28** (migration `20261128110000_pos_partial_refund.sql`, NOT applied live yet): on `/admin/offline/pos?type=orders` after picking items, an "Amount to give back" box (empty = full value, 0..full allowed) plus a reason when less. `pos_return_sale` takes optional `refund_amount`, stores `pos_returns.full_amount`; cash drawer needed only when money goes out. API `api/admin/pos/sales/[id]` refuses a part amount until the migration is live (old function would pay in full). Checked: tsc, eslint. Not clicked through.
+- **POS returns: part refund 2026-11-28** (migration `20261128110000_pos_partial_refund.sql`, applied live 2026-11-30): on `/admin/offline/pos?type=orders` after picking items, an "Amount to give back" box (empty = full value, 0..full allowed) plus a reason when less. `pos_return_sale` takes optional `refund_amount`, stores `pos_returns.full_amount`; cash drawer needed only when money goes out. API `api/admin/pos/sales/[id]` refuses a part amount until the migration is live (old function would pay in full). Checked: tsc, eslint. Not clicked through.
 - **POS custom-jersey orders = register "Orders" layout + status moves 2026-11-28** (no migration): `/admin/offline/pos?type=custom-jersey&tab=orders` now uses `components/admin/pos/register/CustomOrdersView.tsx` (list left with search + status filter incl. "not delivered yet", order right with status progress bar, next/back step buttons, amount numpad + method, hand-over). API `api/admin/pos/custom`: GET `?status=<status>|open`; POST `{ action: "move", to, from }` (perm `pos.use`) only between `COUNTER_STEPS` (queued→cutting→printing→sewing→qc→ready, and back; `lib/custom-jersey/types.ts`), same customer messages as the board. Review/mockup/reject stay on the online board. Old `CustomTab` card list still used elsewhere. Checked: tsc, eslint. Not clicked through.
 - **POS custom-jersey orders tab: skeleton + lazy loading 2026-11-28** (no migration): `/admin/offline/pos?type=custom-jersey&tab=orders` loads the list code only when the tab opens (`next/dynamic` in `CustomRegister.tsx`), shows skeleton cards (`components/admin/pos/OrderCardsSkeleton.tsx`) while loading/searching, and the latest-orders list loads 12 at a time as you scroll (IntersectionObserver + "Show older orders" button). API `api/admin/pos/custom` GET takes `?offset=`, returns `more`, and reads payments in one query instead of one per order. Checked: tsc, eslint. Not clicked through.
 - **POS custom-jersey order list easier to find 2026-11-28** (no migration): the register's custom-jersey screen opened on "New order"; the list of orders sat behind the second sub-tab. That tab is now "অর্ডারগুলো / টাকা নিন" and is kept in the URL (`/admin/offline/pos?type=custom-jersey&tab=orders`). Checked: tsc, eslint.
@@ -172,6 +194,20 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 
 ## Next Up
 
+- **Owner brief 2026-11-29** (written into `context/project-overview.md` → "How the business works"). Gaps it names:
+  return to supplier (required, not built); buying price automatic from purchases (product-form cost edit only for
+  opening stock/fixes; careful: the form must keep sending `cost_price`, see Session Notes 2026-11-28); a "lowest price"
+  hint for bargaining at the POS; courier charge on a shop home-delivery bill; manual bKash verify screen for online
+  orders (check); custom-jersey cost/profit report on its own incl. fabric kg × price, rejects, delivery; late flag on
+  custom orders. Owner's next ask: a full gap + admin UI-flow analysis of the project, then fixes.
+- **Gap analysis 2026-11-29** (from code, nothing clicked through). Extra findings beyond the list above:
+  custom status order is `queued → cutting → printing → sewing` but the shop prints first, then cuts + sews (owner to confirm);
+  production batches have no rejected-pieces count (only accessory wastage), so reject loss is missing from cost;
+  batch lines carry shorts only (no trouser rate); custom orders have `delivery_charge` but no courier booking/tracking;
+  website report cost = today's `products.cost_price` (order lines store no cost, not lot-tracked);
+  manual bKash/Nagad + TrxID at checkout only exists when the gateway is off; no "check these payments" queue;
+  scanning an already-sold piece is refused only when the bill is saved (SQL), not at scan;
+  offline top menu has 19 items with "Buy" last; custom making is spread over 4 pages (board, fabric, accessories, production).
 - Finish and commit the gallery categories work (migration `20261118120000` applied live 2026-11-18); click through /admin/online/designs
 - Click through the Phase 4 screens with real data (so far only the SQL was smoke-tested)
 - Phase 2b: 2.2 variant picker, 2.4 kit/bundle
@@ -198,6 +234,13 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 - Product share images (1.6): separate Worker or paid plan (Worker is near the 3 MiB limit)
 
 ## Architecture Decisions
+
+- **Buying price in the product form stays editable, with a warning** once the product has purchases (owner 2026-11-29).
+  Cost normally comes from purchase lots; a hand edit is for opening stock or fixing a mistake.
+- **POS "lowest price" = a minimum selling price the owner types per product** (owner 2026-11-29), not derived from cost.
+  Shown to allowed staff while bargaining. Not built yet (needs a new product field).
+- **Custom jersey delivery time has no fixed upper limit** (owner 2026-11-29): usually ~4–6 days, can be much longer;
+  each order keeps its own promised date (`custom_orders.due_date`).
 
 - **Delivery fee: Dhaka ৳70, outside ৳120** (confirmed by owner 2026-11-18). Live values are the admin settings
   `delivery_fee_dhaka`/`delivery_fee_outside`; code fallbacks and the manual-order form use the same numbers.
