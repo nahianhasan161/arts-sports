@@ -23,6 +23,7 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 - Migrations live: every file in `supabase/migrations` up to `20261130100000` (2026-11-30). Never record/run `20261007230000_test_delete_fixed.sql` (one-off test, creates a fake admin). October files `20261011*`–`20261013*` are live but missing from the ledger, so a plain `apply-sql.mjs` run stops at them: use `--only <ts>` for new files.
 
 ## In Progress (uncommitted)
+- **Deployed live 2026-11-30** (Cloudflare version `15e66a07`, commit `5dcd5e5`): loyalty points, order points reopen fix, part refunds. Migrations `20261128110000` + `20261130100000` applied live.
 - **Loyalty points 2026-11-29** (Phase 5, migration `20261129120000_loyalty_points.sql`, **applied live 2026-11-29**. Before that it ran on the live DB
   with a smoke test in one rolled-back request: rules, ledger guard, shop sale with points + full return, website earn/return + sign-in check,
   custom spend/change/price cut/cancel/delivered, payment guard, manual adjust; all passed. Existing customers start at 0 points (no backfill of past purchases).
