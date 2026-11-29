@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, History, Search } from "lucide-react";
+import { AlertTriangle, History, ScanSearch, Search } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useT } from "@/i18n/client";
 import { taka } from "@/lib/pos/types";
 import { api, btnGhost, btnPrimary, card, dateTime, field } from "@/components/admin/pos/api";
@@ -33,6 +35,10 @@ const KNOWN_REASONS = ["pos_sale", "pos_return", "stock_in", "stock_in_fix", "ad
 /** Stock (roadmap 4.4). Needs the `inventory.manage` permission. */
 export default function InventoryPage() {
   const { t } = useT();
+  const pathname = usePathname();
+  const traceBase = `${pathname.startsWith("/admin/offline") ? "/admin/offline" : "/admin/online"}/trace`;
+  // Lots and numbered pieces of one item (the "Find a piece" screen).
+  const traceHref = (r: StockRow) => `${traceBase}?q=${encodeURIComponent(r.barcode ?? r.sku ?? `variant:${r.variant_id}`)}`;
   const [tab, setTab] = useState<Tab>("stock");
   const [rows, setRows] = useState<StockRow[]>([]);
   const [showrooms, setShowrooms] = useState<Showroom[]>([]);
@@ -124,6 +130,9 @@ export default function InventoryPage() {
             {t(`shop.stock.tabs.${id}`)}
           </button>
         ))}
+        <Link href={traceBase} className="px-3 py-2 rounded-lg text-sm font-semibold bg-surface-card border border-border-light inline-flex items-center gap-1.5">
+          <ScanSearch className="w-4 h-4" /> {t("shop.trace.title")}
+        </Link>
         {picked.size > 0 && (
           <span className="text-xs text-text-muted ml-2">
             {t("shop.stock.selected", { n: picked.size })}{" "}
@@ -189,6 +198,9 @@ export default function InventoryPage() {
                       <div className="p-2.5 flex flex-col gap-2 flex-1">
                         <div className="flex items-start gap-1">
                           <span className="text-sm font-medium text-on-surface line-clamp-2 flex-1">{first.title}</span>
+                          <Link href={traceHref(first)} className="text-text-muted hover:text-primary shrink-0 p-0.5" title={t("shop.tracking.open")} aria-label={t("shop.tracking.open")}>
+                            <ScanSearch className="w-4 h-4" />
+                          </Link>
                           <button className="text-text-muted hover:text-primary shrink-0 p-0.5" onClick={() => setHistoryOf(first.variant_id)} title={t("shop.history.item")} aria-label={t("shop.history.item")}>
                             <History className="w-4 h-4" />
                           </button>
@@ -266,7 +278,10 @@ export default function InventoryPage() {
                     <td className="p-2">
                       <input defaultValue={r.low_stock_threshold ?? ""} placeholder={String(r.threshold)} onBlur={(e) => saveThreshold(r, e.target.value.trim())} className="w-16 border border-border-light rounded px-1.5 py-1 bg-surface-subtle text-xs" inputMode="numeric" />
                     </td>
-                    <td className="p-2">
+                    <td className="p-2 whitespace-nowrap">
+                      <Link href={traceHref(r)} className="inline-block text-text-muted hover:text-primary mr-2" title={t("shop.tracking.open")} aria-label={t("shop.tracking.open")}>
+                        <ScanSearch className="w-4 h-4" />
+                      </Link>
                       <button className="text-text-muted hover:text-primary" onClick={() => setHistoryOf(r.variant_id)} title={t("shop.history.item")} aria-label={t("shop.history.item")}>
                         <History className="w-4 h-4" />
                       </button>

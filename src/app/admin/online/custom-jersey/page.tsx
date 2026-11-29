@@ -203,24 +203,7 @@ export default function CustomJerseySetupPage() {
         <h2 className={h2}>Price table</h2>
         <div className="bg-surface-card rounded-xl border border-border-light p-4 grid md:grid-cols-2 gap-6">
           <div>
-            <h3 className="text-sm font-semibold mb-2">Quantity discount on the fabric price</h3>
-            <div className="flex flex-col gap-1.5">
-              {pricing.tiers.map((tier, i) => (
-                <div key={i} className="flex items-center gap-2 text-sm">
-                  from
-                  <input type="number" min={1} className={`${field} w-20`} value={tier.min} disabled={i === 0} onChange={(e) => setPricing({ ...pricing, tiers: pricing.tiers.map((x, n) => (n === i ? { ...x, min: num(e.target.value) } : x)) })} aria-label="From quantity" />
-                  pieces:
-                  <input type="number" min={0} max={90} className={`${field} w-20`} value={tier.discount_percent} onChange={(e) => setPricing({ ...pricing, tiers: pricing.tiers.map((x, n) => (n === i ? { ...x, discount_percent: num(e.target.value) } : x)) })} aria-label="Discount percent" />
-                  % off
-                  {i > 0 && <button aria-label="Remove step" className="text-text-muted hover:text-badge-discount" onClick={() => setPricing({ ...pricing, tiers: pricing.tiers.filter((_, n) => n !== i) })}><Trash2 className="w-4 h-4" /></button>}
-                </div>
-              ))}
-              <button className={`${outline} self-start mt-1`} onClick={() => setPricing({ ...pricing, tiers: [...pricing.tiers, { min: (pricing.tiers.at(-1)?.min ?? 1) + 10, discount_percent: pricing.tiers.at(-1)?.discount_percent ?? 0 }] })}><Plus className="w-3.5 h-3.5" /> Add a step</button>
-            </div>
-            <p className="text-xs text-text-muted mt-2">Orders with several designs (shop counter) count all designs together and take the % off the whole price, except fabric that has its own price by quantity.</p>
-            <label className="flex items-center gap-2 text-sm mt-2">Lowest price per piece <input type="number" min={0} className={`${field} w-24`} value={pricing.min_per_piece} onChange={(e) => setPricing({ ...pricing, min_per_piece: num(e.target.value) })} /> ৳ (0 = no limit)</label>
-
-            <h3 className="text-sm font-semibold mt-5 mb-2">Time and advance</h3>
+            <h3 className="text-sm font-semibold mb-2">Time and advance</h3>
             <div className="flex flex-col gap-1.5 text-sm">
               <label className="flex items-center gap-2">Normal time <input type="number" min={1} className={`${field} w-20`} value={pricing.rush.normal_days} onChange={(e) => setPricing({ ...pricing, rush: { ...pricing.rush, normal_days: num(e.target.value) } })} /> days</label>
               <label className="flex items-center gap-2">Fastest possible <input type="number" min={0} className={`${field} w-20`} value={pricing.rush.min_days} onChange={(e) => setPricing({ ...pricing, rush: { ...pricing.rush, min_days: num(e.target.value) } })} /> days</label>

@@ -74,7 +74,7 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
   that person). A bare `getServiceSupabase()` write is logged as "system". SQL fns can also `set_config('app.actor_id')`
   and `app.audit_reason`. History UI: `components/admin/purchases/History.tsx`, Stock row history `inventory/ItemHistory.tsx`.
 - Storefront menu, shop phone, social links: `lib/nav.ts`. No root/shop `loading.tsx` (it hides server HTML and breaks redirects). Gold text on the storefront = `text-gold-ink` (readable), not `text-accent-gold`.
-- Quantity discount = one percentage rule (`custom_jersey_pricing.tiers`); fabrics have no own tiers.
+- No quantity discount on custom jerseys (owner, 2026-11-29): `normalizePricing()` forces `tiers` to 0%; fabrics have no own tiers.
 - Client i18n: `useT()` from `src/i18n/client.ts` (reads the `lang` cookie). **Bangla is the default locale**; English is the switch.
   Header/footer text: `i18n/messages/site.{en,bn}.ts`. Admin menu, dashboards, branches: `admin.{en,bn}.ts`.
 - Theme: light/dark via the `dark` class on `<html>` (`lib/theme.ts`, toggles in `components/layout/Preferences.tsx`).
@@ -103,6 +103,14 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
 - Colour media: `products.color_images` (colour → list of pictures / `video:<key>`) + `products.default_variant` (shown first); paste hook `lib/media/paste.ts`, `lib/products/color-images.ts`, admin `ColorPhotos.tsx` (`VariationsPanel`: variation list + per-colour pictures in one, Variations tab), API `api/admin/products/[productId]/color-images`; SQL `20261127100000_product_color_images.sql` (applied live 2026-11-27).
 - Product variations: admin `components/admin/products/VariantEditor.tsx` (WooCommerce-style list, add on purpose) + model `variants.ts`.
   Storage is still colour × size (`admin_save_product` stores every pair; pairs not added = off, 0 stock). Product page reads on-pairs via `getVariantCombos()`.
+- Stock lots + numbered pieces (not custom jersey): every supplier purchase line = a lot (`stock_lots`, shelf per shop `stock_lot_stock`,
+  history `stock_lot_moves`); products with `track_units` get one `stock_units` row per piece. A trigger on `inventory_movements` moves lots
+  for every `stock_apply()` (sale FIFO unless a lot/piece is scanned, return back to its lot, transfer keeps lots); `stock_lot_sync()` lines
+  lots up with `product_stock`. Hints from scans: `*_lots` wrappers (`pos_create_sale_lots`, `pos_return_sale_lots`, `inventory_adjust_lots`),
+  API helper `lib/pos/lots.ts` (`rpcLots` falls back before the migration). Bill line `cost_price` = the lots' real cost (purchase discount/transport
+  shared). Label number's last 7 digits = "1"+lot no / "2"+piece no (`labelRef` in `lib/pos/label-code.ts`). Trace page `/admin/{online,offline}/trace`
+  (`components/admin/inventory/Trace.tsx`, `lib/pos/trace.ts`, API `api/admin/stock/{trace,lots}`), purchase label sheet `/admin/offline/pos/purchase-labels/[id]`,
+  toggle `api/admin/products/[productId]/track-units`. SQL `20261129100000_stock_lots_units.sql` (applied live 2026-11-29). Plain products (no colour/size) and online orders are not lot-tracked.
 - Business report (owner): `/admin/{online,offline}/reports` (perm `reports.financial`), sums in `lib/admin/report.ts` (rules at the top),
   API `api/admin/reports`; spendings `lib/admin/expenses.ts` + API `api/admin/expenses` + table `expenses` (SQL `20261128100000_expenses.sql`, applied live 2026-11-28);
   UI `components/admin/reports/` (print + CSV), text `admin.report.*`.

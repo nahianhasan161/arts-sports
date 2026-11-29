@@ -84,19 +84,14 @@ export function normalizePricing(raw: unknown): PricingConfig {
     const n = Number(v);
     return Number.isFinite(n) && n >= 0 && n <= max ? n : fallback;
   };
-  const tiers = Array.isArray(r.tiers)
-    ? r.tiers
-        .map((t) => ({ min: Math.floor(num(t?.min, 0, 100000)), discount_percent: num(t?.discount_percent, 0, 90) }))
-        .filter((t) => t.min >= 1)
-        .sort((a, b) => a.min - b.min)
-    : [];
   const d = DEFAULT_PRICING;
   const e = (r.extras ?? {}) as Partial<PricingConfig["extras"]> & { logo?: unknown };
   const rush = (r.rush ?? {}) as Partial<PricingConfig["rush"]>;
   // Price tables saved before logo types had one "logo" price: the paid types start from it.
   const oldLogo = e.logo === undefined ? null : num(e.logo, d.extras.logo_dtf);
   const base: Omit<PricingConfig, "options"> = {
-    tiers: tiers.length ? tiers : d.tiers,
+    // No quantity discount (owner, 2026-11-29): saved steps are ignored, every quantity pays the full price.
+    tiers: [{ min: 1, discount_percent: 0 }],
     extras: {
       name: num(e.name, d.extras.name),
       number: num(e.number, d.extras.number),

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, ChevronLeft, ChevronRight, EyeOff, ImagePlus, Images, Loader2, Maximize, Pencil, Plus, Search, Shirt, Star, Trash2, X } from "lucide-react";
+import { ScrollRow } from "@/components/ui/ScrollRow";
 import { useT } from "@/i18n/client";
 import { usePasteDrop } from "@/components/custom-jersey/usePasteDrop";
 import { MAX_DESIGN_IMAGES, OTHER_CATEGORY, categoryName, designImages, type DesignCategoryRow, type DesignRow } from "@/lib/custom-jersey/designs";
@@ -211,7 +212,7 @@ export function DesignCatalog() {
       {error && <p className="text-sm text-badge-discount bg-badge-discount/10 rounded px-3 py-2">{error}</p>}
 
       {/* Category tiles */}
-      <div className="flex flex-nowrap gap-2 overflow-x-auto no-scrollbar snap-x pb-1">
+      <ScrollRow>
         <button type="button" onClick={() => setCat("")} className={tile(cat === "")}>
           <span className="flex-1 text-center">{t("shop.designs.all")} <span className="text-xs text-text-muted">({total})</span></span>
         </button>
@@ -234,7 +235,7 @@ export function DesignCatalog() {
         <button type="button" onClick={() => setCatForm({ isNew: true, is_active: true, display_order: (cats.filter((c) => c.slug !== OTHER_CATEGORY).at(-1)?.display_order ?? 0) + 10 })} className="shrink-0 snap-start min-w-[6rem] h-16 rounded-md border-2 border-dashed border-accent-gold/60 text-accent-gold hover:bg-accent-gold/10 flex items-center justify-center" title={t("shop.designs.addCategory")} aria-label={t("shop.designs.addCategory")}>
           <Plus className="w-6 h-6" />
         </button>
-      </div>
+      </ScrollRow>
 
       {/* Bulk move bar */}
       {picked.size > 0 && (

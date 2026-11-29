@@ -1,4 +1,5 @@
 import { labelToBarcode } from "@/lib/pos/label-code";
+import { rpcLots } from "@/lib/pos/lots";
 import { NextResponse } from "next/server";
 import { requirePermission } from "@/lib/auth/permissions";
 import { getServiceSupabase } from "@/lib/supabase/service";
@@ -158,7 +159,7 @@ export async function POST(request: Request) {
           .filter((i) => i.variant_id && Number.isFinite(i.counted) && i.counted >= 0);
         if (!lines.length) return bad("Enter what you counted");
         if (b.reason !== "count" && !note.trim()) return bad("Write a short note about what happened");
-        const { data, error } = await db.rpc("inventory_adjust", { p: { actor: user.id, showroom_id: showroomId, reason: String(b.reason ?? "count"), note, items: lines } });
+        const { data, error } = await rpcLots(db, "inventory_adjust_lots", "inventory_adjust", { actor: user.id, showroom_id: showroomId, reason: String(b.reason ?? "count"), note, items: lines });
         if (error) return bad(explainPosError(error.message), 400);
         return NextResponse.json({ ok: true, changed: data });
       }

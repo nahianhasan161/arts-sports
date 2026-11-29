@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
-import { CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, ImageIcon, LayoutGrid, Palette, Pencil, Percent, Plus, Printer, Search, Shirt, Trash2, UserRound } from "lucide-react";
+import { CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, ImageIcon, LayoutGrid, Palette, Pencil, Plus, Printer, Search, Shirt, Trash2, UserRound } from "lucide-react";
 import { useT } from "@/i18n/client";
 import { taka, type PayMethod } from "@/lib/pos/types";
 import { advanceFor, advancePresets, optionName } from "@/lib/custom-jersey/pricing";
@@ -19,7 +19,7 @@ import { GalleryStrip } from "./GalleryStrip";
 import { CustomerInput } from "@/components/admin/pickers";
 import { useUrlState } from "@/lib/url-state";
 import { Skeleton } from "@/components/ui/skeleton";
-import { FabricDialog, OptionDialog, QtyDialog, type QtyPricing } from "./OptionEditor";
+import { FabricDialog, OptionDialog, type QtyPricing } from "./OptionEditor";
 
 // The order list is only needed on the "Orders" tab: load its code when that tab opens.
 const CustomOrdersView = dynamic(() => import("./CustomOrdersView").then((m) => m.CustomOrdersView), {
@@ -438,6 +438,11 @@ export function CustomRegister() {
       openDesign(empty);
       return setError(`${titleOf(empty)}: ${t("shop.customReg.listHint")}`);
     }
+    // The server needs a design picture or a note (any design); ask here, before the payment screen.
+    if (!designs.some((x) => x.files.length > 0 || x.notes.trim())) {
+      setPopup("design");
+      return setError(t("shop.customReg.needDesign"));
+    }
     if (delivery === "delivery" && !address.trim()) return setPopup("delivery");
     if (est?.tooSoon) return setError(t("shop.customNew.tooSoon", { days: String(config?.pricing.rush.min_days ?? "") }));
     if (confirm === "later") return void save([]);
@@ -554,13 +559,21 @@ export function CustomRegister() {
   }
 
   if (screen === "pay") {
-    const advChip = (on: boolean) => `h-9 px-3 rounded-md border text-sm font-semibold ${on ? "border-accent-gold ring-1 ring-accent-gold bg-accent-gold/10" : "border-border-light bg-surface-card hover:border-accent-gold"}`;
-    const choice = (k: "advance" | "full", label: string, amount: number) => (
-      <button type="button" onClick={() => { setTake(k); setPays([]); }} className={`h-12 px-3 rounded-lg border flex items-center justify-between gap-2 text-sm font-semibold ${take === k ? "border-accent-gold ring-1 ring-accent-gold bg-accent-gold/10" : "border-border-light bg-surface-card hover:border-accent-gold"}`}>
-        <span>{label}</span>
-        <span className="tabular-nums">{taka(amount)}</span>
-      </button>
-    );
+    // Segmented control: one track, the picked segment lifts out of it.
+    const advChip = (on: boolean) => `flex-1 min-w-[3.5rem] h-8 px-2 rounded-md text-xs font-bold whitespace-nowrap transition ${on ? "bg-surface-card text-primary shadow-sm" : "text-text-muted hover:text-on-surface"}`;
+    // Radio rows: advance vs full amount.
+    const choice = (k: "advance" | "full", label: string, amount: number) => {
+      const on = take === k;
+      return (
+        <button type="button" role="radio" aria-checked={on} onClick={() => { setTake(k); setPays([]); }} className={`w-full px-3 py-2.5 flex items-center gap-2.5 text-left text-sm ${on ? "bg-accent-gold/10" : "hover:bg-surface-subtle"}`}>
+          <span className={`w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${on ? "border-accent-gold" : "border-border-light"}`}>
+            {on && <span className="w-2 h-2 rounded-full bg-accent-gold" />}
+          </span>
+          <span className={`flex-1 ${on ? "font-bold" : "font-medium text-text-muted"}`}>{label}</span>
+          <span className={`tabular-nums ${on ? "text-base font-bold text-primary" : "font-semibold text-text-muted"}`}>{taka(amount)}</span>
+        </button>
+      );
+    };
     return (
       <div className="flex-1 min-h-0 flex flex-col">
         {subTabs}
@@ -577,9 +590,9 @@ export function CustomRegister() {
           blocked={null}
           methods={METHODS}
           extra={
-            <div className="mt-2 flex flex-col gap-2">
+            <div className="rounded-xl border border-accent-gold/40 bg-surface-card p-3 flex flex-col gap-2.5">
               <p className="text-xs font-semibold text-text-muted">{t("shop.customReg.takeNow")}</p>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-0.5 p-1 rounded-lg bg-surface-subtle">
                 {advancePresets(config?.pricing ?? { advance_percent: 30 }).map((p) => (
                   <button key={p} type="button" onClick={() => { setTake("advance"); setAdvPct(p); setAdvOwn(null); setPays([]); }} className={advChip(take === "advance" && advOwn === null && pct === p)}>
                     {p}%
@@ -595,8 +608,10 @@ export function CustomRegister() {
               {take === "advance" && advOwn !== null && advOwn !== "0" && (
                 <input autoFocus type="number" inputMode="numeric" min={0} max={total} value={advOwn} placeholder={t("shop.customReg.advanceOwnHint")} onChange={(e) => { setAdvOwn(e.target.value.replace(/[^\d]/g, "")); setPays([]); }} className={`${field} h-11 text-base tabular-nums`} />
               )}
-              {choice("advance", advanceLabel, advance)}
-              {choice("full", t("shop.customNew.fillFull"), total)}
+              <div role="radiogroup" className="rounded-lg border border-border-light divide-y divide-border-light overflow-hidden">
+                {choice("advance", advanceLabel, advance)}
+                {choice("full", t("shop.customNew.fillFull"), total)}
+              </div>
               {take === "advance" && advance === 0 && <p className="text-xs text-text-muted">{t("shop.customReg.noAdvanceNote")}</p>}
               <p className="text-xs text-text-muted">{t("shop.customReg.orderTotal", { amount: taka(total) })}</p>
             </div>
@@ -822,11 +837,6 @@ export function CustomRegister() {
             <span className="flex-1" />
             {canEdit && (
               <>
-                {editMode && (
-                  <button type="button" onClick={() => setEditing({ group: "quantity" })} className="shrink-0 h-8 px-3 rounded-md border border-accent-gold text-xs font-semibold flex items-center gap-1.5 hover:bg-accent-gold/10">
-                    <Percent className="w-3.5 h-3.5" /> {t("shop.customReg.qtyPrice")}
-                  </button>
-                )}
                 <button type="button" onClick={() => setEditMode((v) => !v)} aria-pressed={editMode} className={`shrink-0 h-8 px-3 rounded-md border text-xs font-semibold flex items-center gap-1.5 ${editMode ? "border-accent-gold bg-accent-gold/15 text-on-surface" : "border-border-light text-on-surface-variant hover:bg-surface-subtle"}`}>
                   <Pencil className="w-3.5 h-3.5" /> {editMode ? t("shop.customOpt.doneEditing") : t("shop.customOpt.editLists")}
                 </button>
@@ -1053,7 +1063,6 @@ export function CustomRegister() {
       <Lightbox items={viewItems} index={big} setIndex={setBig} />
 
       {editing?.group === "fabric" && <FabricDialog item={editing.item} onSaved={loadConfig} onClose={() => setEditing(null)} />}
-      {editing?.group === "quantity" && qty && <QtyDialog value={qty} onSaved={setQty} onClose={() => setEditing(null)} />}
       {editing && editing.group !== "fabric" && editing.group !== "quantity" && options && (
         <OptionDialog group={editing.group} item={editing.item} options={options} jerseyType={d.jerseyType} onSaved={setOptions} onClose={() => setEditing(null)} />
       )}

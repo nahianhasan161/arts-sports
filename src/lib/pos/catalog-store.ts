@@ -145,6 +145,7 @@ export function buildIndex(catalog: PosCatalog, stock: PosStock): LocalIndex {
       variants: c.variants.length
         ? c.variants.map((v) => ({ variant_id: v.variant_id, label: v.label, sku: v.sku, barcode: v.barcode, available: stock.variants[v.variant_id] ?? 0 }))
         : [{ variant_id: null, label: "", sku: null, barcode: null, available: stock.plain[c.product_id] ?? 0 }],
+      ...(c.track_units ? { track_units: true } : {}),
     };
     all.push(p);
     meta.set(p.product_id, c);
@@ -155,6 +156,8 @@ export function buildIndex(catalog: PosCatalog, stock: PosStock): LocalIndex {
       const code = v.barcode ?? v.sku;
       if (code) addCode(`label:${labelHead(code)}`, p, i);
     });
+    // A product without colour/size: its label is made from the product id (see purchaseLabels).
+    if (!c.variants.length) addCode(`label:${labelHead(c.product_id)}`, p, 0);
     text.set(p.product_id, [c.title, c.sku ?? "", ...c.variants.map((v) => v.sku ?? "")].join("\n").toLowerCase());
   }
   return { all, meta, codes, text };

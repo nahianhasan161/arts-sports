@@ -17,6 +17,8 @@ export interface PosProduct {
   price: number;
   base_price: number;
   variants: PosVariant[];
+  /** Every piece has its own number: sold by scanning each piece's label (20261129100000). */
+  track_units?: boolean;
 }
 
 export const PAY_METHODS = ["cash", "card", "bkash", "nagad", "other"] as const;
@@ -35,6 +37,11 @@ export interface CartLine {
   /** Register only: a % off the line, or a new unit price (sent as a discount). */
   pct?: number;
   unit?: number;
+  /** Lot numbers read off scanned labels (the sale takes from these lots first). */
+  lot_nos?: number[];
+  /** Numbered pieces scanned into this line; set for products sold piece by piece. */
+  unit_nos?: number[];
+  track?: boolean;
 }
 
 /** The ৳ off one bill line, from a fixed amount, a % or a lowered unit price. */
@@ -108,6 +115,8 @@ export interface CatalogProduct {
   sku: string | null;
   /** Active variants. Empty = the product is sold as one item (stock on the product). */
   variants: CatalogVariant[];
+  /** Sold piece by piece (scan each label). */
+  track_units?: boolean;
 }
 
 export interface CatalogCategory {

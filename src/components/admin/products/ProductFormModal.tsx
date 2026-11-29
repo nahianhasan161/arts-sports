@@ -37,6 +37,7 @@ import { VariationsPanel, type DefaultChoice, type MediaChoice } from "@/compone
 import { entryKey, readColorMedia, readDefaultVariant, videoEntry } from "@/lib/products/color-images";
 import { readVideos, videoPoster, VIDEO_HOST_LABEL, type ProductVideo } from "@/lib/media/video";
 import { SeoPanel, sendSeoDraft, type SeoDraft } from "@/components/admin/products/SeoPanel";
+import { StockTracking } from "@/components/admin/products/StockTracking";
 import {
   cellKey,
   emptyCell,
@@ -1736,6 +1737,8 @@ export function ProductFormModal({
                 )}
               </p>
             </div>
+
+            <StockTracking productId={product?.id} />
 
             <Dropdown
               id="pf-status"

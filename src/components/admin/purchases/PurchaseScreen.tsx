@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Camera, CheckCircle2, ChevronDown, FolderPlus, LayoutGrid, List, Menu, Monitor, Moon, PackagePlus, Plus, RotateCw, Search, Sun, Truck, UserRound, X } from "lucide-react";
+import { ArrowLeft, Camera, CheckCircle2, ChevronDown, FolderPlus, LayoutGrid, List, Menu, Monitor, Moon, PackagePlus, Pencil, Plus, Printer, RotateCw, Search, Sun, Truck, UserRound, X } from "lucide-react";
+import { ScrollRow } from "@/components/ui/ScrollRow";
 import { useTheme } from "@/lib/theme";
 import { useAdminAccess } from "@/components/admin/access";
 import { LanguageToggle } from "@/components/layout/Preferences";
@@ -15,13 +16,13 @@ import PageSkeleton, { SkeletonRows, SkeletonTiles } from "@/components/ui/PageS
 import { useToast } from "@/components/ui/toast";
 import { useConfirm } from "@/components/ui/confirm";
 import { api, btnGhost, btnPrimary, field } from "@/components/admin/pos/api";
-import { Dialog, OrderPad, applyKey, type OrderMode, type PadKey } from "@/components/admin/pos/register/parts";
+import { Dialog, OrderPad, SwipeRow, applyKey, type OrderMode, type PadKey } from "@/components/admin/pos/register/parts";
 import type { Showroom, StockRow } from "@/components/admin/inventory/types";
 import { methodKey, plainItemId, purchaseNo, SUPPLIER_PAY_METHODS, type PurchaseRow, type SupplierBalance, type SupplierFull, type SupplierPayMethod } from "@/lib/pos/purchase-types";
 import { SupplierForm } from "./SupplierForm";
 import { CameraScan } from "@/components/admin/pos/CameraScan";
 import { PurchaseList } from "./PurchaseList";
-import { NewCategory, NewProduct } from "./QuickAdd";
+import { NewCategory, NewProduct, ProductEditor } from "./QuickAdd";
 import { searchLocal, useCatalogIndex } from "@/lib/pos/catalog-store";
 
 interface Line {
@@ -56,7 +57,11 @@ export function PurchaseScreen() {
   const { t } = useT();
   const router = useRouter();
   const { theme, toggle: toggleTheme } = useTheme();
-  const { offlineItems, userName } = useAdminAccess();
+  const { offlineItems, userName, isStaff } = useAdminAccess();
+  // "Edit products" mode: tapping a tile opens the full product form (admin API, so not for staff accounts).
+  const canEditProducts = !isStaff;
+  const [editProducts, setEditProducts] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
   const [ready, setReady] = useState(false);
@@ -93,6 +98,8 @@ export function PurchaseScreen() {
 
   const [lines, setLines] = useState<Line[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
+  // The bill line swiped open (shows + / − / delete).
+  const [swiped, setSwiped] = useState<string | null>(null);
   const [mode, setMode] = useState<OrderMode>("qty");
   const [typed, setTyped] = useState<{ key: string; mode: OrderMode; text: string } | null>(null);
 
@@ -183,6 +190,19 @@ export function PurchaseScreen() {
       return next;
     });
     setTyped(null);
+  };
+
+  /** Swipe +1 / −1; reaching 0 removes the line. */
+  const bump = (id: string, by: number) => {
+    const line = lines.find((l) => l.variant_id === id);
+    if (!line) return;
+    const qty = line.qty + by;
+    if (qty <= 0) {
+      setSwiped(null);
+      return removeLine(id);
+    }
+    setTyped(null);
+    setLines((c) => c.map((l) => (l.variant_id === id ? { ...l, qty } : l)));
   };
 
   const selectedLine = lines.find((l) => l.variant_id === selected) ?? null;
@@ -351,6 +371,7 @@ export function PurchaseScreen() {
     setScreen("bill");
     setLines([]);
     setSelected(null);
+    setSwiped(null);
     setTyped(null);
     setReference("");
     setDiscount("");
@@ -522,6 +543,9 @@ export function PurchaseScreen() {
             <CheckCircle2 className="w-10 h-10 text-green-600 mx-auto" />
             <h2 className="font-display text-xl font-bold text-primary">{t("shop.purchase.saved", { no: done.no })}</h2>
             <p className="text-4xl font-bold tabular-nums">{taka(done.total)}</p>
+            <Link href={`/admin/offline/pos/purchase-labels/${done.id}`} target="_blank" className={btnGhost}>
+              <Printer className="w-4 h-4" /> {t("shop.purchaseLabels.button")}
+            </Link>
             <Link href={`${SUPPLIERS}/${done.supplierId}`} className={btnGhost}>
               <Truck className="w-4 h-4" /> {t("shop.purchase.openSupplier")}
             </Link>
@@ -628,19 +652,27 @@ export function PurchaseScreen() {
                     const active = l.variant_id === selected;
                     const noCost = l.cost.trim() === "";
                     return (
-                      <li key={l.variant_id}>
-                        <button
-                          type="button"
-                          className={`w-full text-left px-3 py-2 text-sm ${active ? "bg-primary/10" : "hover:bg-surface-subtle"}`}
-                          onClick={() => {
-                            setSelected(l.variant_id);
-                            setTyped(null);
-                          }}
-                        >
+                      <SwipeRow
+                        key={l.variant_id}
+                        open={swiped === l.variant_id}
+                        setOpen={(on) => setSwiped(on ? l.variant_id : null)}
+                        onSelect={() => {
+                          setSelected(l.variant_id);
+                          setTyped(null);
+                        }}
+                        onPlus={() => bump(l.variant_id, 1)}
+                        onMinus={() => bump(l.variant_id, -1)}
+                        onRemove={() => {
+                          setSwiped(null);
+                          removeLine(l.variant_id);
+                        }}
+                      >
+                        {/* Tint on an inner layer so the row stays opaque over the swipe buttons. */}
+                        <span className={`block px-3 py-2 ${active ? "bg-primary/10" : "hover:bg-surface-subtle"}`}>
                           <span className="flex items-baseline gap-3">
                             <b className="tabular-nums text-on-surface">{l.qty}</b>
                             <span className="flex-1 min-w-0 truncate text-on-surface">{l.title}</span>
-                            <b className="whitespace-nowrap tabular-nums text-on-surface">{noCost ? "—" : taka(l.qty * n(l.cost))}</b>
+                            <b className={`whitespace-nowrap tabular-nums ${noCost ? "text-amber-700 dark:text-amber-400" : "text-on-surface"}`}>{noCost ? "৳ ?" : taka(l.qty * n(l.cost))}</b>
                           </span>
                           <span className="block text-xs text-text-muted mt-0.5 pl-6">
                             {l.label && `${l.label} · `}
@@ -650,8 +682,8 @@ export function PurchaseScreen() {
                             {" · "}
                             {t("shop.purchase.inShop", { n: l.in_shop })}
                           </span>
-                        </button>
-                      </li>
+                        </span>
+                      </SwipeRow>
                     );
                   })}
                 </ul>
@@ -709,9 +741,18 @@ export function PurchaseScreen() {
 
           {/* Products */}
           <section className={`${pane === "products" ? "flex" : "hidden"} lg:flex flex-1 min-w-0 flex-col bg-surface`}>
+            {canEditProducts && (
+              <div className="flex items-center gap-2 px-2 pt-2 flex-shrink-0">
+                {editProducts && <span className="text-xs text-text-muted truncate">{t("shop.common.editProductsHint")}</span>}
+                <span className="flex-1" />
+                <button type="button" onClick={() => setEditProducts((v) => !v)} aria-pressed={editProducts} className={`shrink-0 h-8 px-3 rounded-md border text-xs font-semibold flex items-center gap-1.5 ${editProducts ? "border-accent-gold bg-accent-gold/15 text-on-surface" : "border-border-light text-on-surface-variant hover:bg-surface-subtle"}`}>
+                  <Pencil className="w-3.5 h-3.5" /> {editProducts ? t("shop.common.doneEditing") : t("shop.common.editProducts")}
+                </button>
+              </div>
+            )}
             <div className="flex-1 overflow-y-auto p-2">
               {!q && categories.length > 0 && (
-                <div className="flex flex-nowrap gap-2 mb-3 overflow-x-auto no-scrollbar snap-x pb-1">
+                <ScrollRow className="mb-3">
                   {[{ id: "", name: t("shop.register.all"), image: null }, ...categories].map((c) => (
                     <button key={c.id} type="button" onClick={() => setCategory(c.id)} className={`relative shrink-0 snap-start min-w-[10rem] h-16 px-4 rounded-md text-sm font-medium text-on-surface transition overflow-hidden flex items-center gap-2 ${category === c.id ? "bg-accent-gold/70 ring-2 ring-accent-gold" : "bg-accent-gold/30 hover:bg-accent-gold/45"}`}>
                       {c.image ? (
@@ -721,7 +762,7 @@ export function PurchaseScreen() {
                       <span className="flex-1 text-center">{c.name}</span>
                     </button>
                   ))}
-                </div>
+                </ScrollRow>
               )}
               {products === null ? (
                 <SkeletonTiles label={t("shop.common.loading")} />
@@ -736,10 +777,11 @@ export function PurchaseScreen() {
                       <li key={p.product_id}>
                         <button
                           type="button"
-                          onClick={() => (p.variants.length === 1 ? addLine(p, p.variants[0]) : setPicking(p))}
+                          onClick={() => (editProducts ? setEditingProduct(p.product_id) : p.variants.length === 1 ? addLine(p, p.variants[0]) : setPicking(p))}
                           title={p.title}
-                          className={`group relative w-full h-40 flex flex-col text-left rounded-md border bg-surface-card overflow-hidden border-b-4 transition active:scale-[0.98] ${inBill ? "border-accent-gold" : "border-border-light border-b-accent-gold/60 hover:border-accent-gold"}`}
+                          className={`group relative w-full h-40 flex flex-col text-left rounded-md border bg-surface-card overflow-hidden border-b-4 transition active:scale-[0.98] ${editProducts ? "border-dashed border-accent-gold" : inBill ? "border-accent-gold" : "border-border-light border-b-accent-gold/60 hover:border-accent-gold"}`}
                         >
+                          {editProducts && <span className="absolute bottom-1.5 left-1.5 z-10 w-7 h-7 rounded-md bg-accent-gold text-white flex items-center justify-center"><Pencil className="w-3.5 h-3.5" /></span>}
                           {p.image ? (
                             <span className="relative flex-1 min-h-0 bg-surface-subtle">
                               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -890,6 +932,18 @@ export function PurchaseScreen() {
             }}
           />
         </Dialog>
+      )}
+
+      {editingProduct && (
+        <ProductEditor
+          productId={editingProduct}
+          onClose={() => setEditingProduct(null)}
+          onSaved={() => {
+            setEditingProduct(null);
+            void checkCatalog(true);
+            void load(q.trim(), false);
+          }}
+        />
       )}
 
       {popup === "newProduct" && (

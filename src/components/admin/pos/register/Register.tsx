@@ -6,7 +6,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTheme } from "@/lib/theme";
 import { useAdminAccess } from "@/components/admin/access";
-import { ArrowLeft, Camera, Coins, EllipsisVertical, MapPin, Phone, History, Menu, PauseCircle, Plus, Printer, ScanLine, Search, Shirt, Ticket, Trash2, Upload, X, ShoppingCart, LayoutGrid, LifeBuoy, Monitor, Moon, Sun, Download, Banknote, RotateCw, ChevronLeft, KeyRound, UserRound } from "lucide-react";
+import { ArrowLeft, Camera, Coins, EllipsisVertical, MapPin, Phone, History, Menu, PauseCircle, Plus, Printer, ScanLine, Search, Shirt, Ticket, Trash2, Upload, X, ShoppingCart, LayoutGrid, LifeBuoy, Monitor, Moon, Sun, Download, Banknote, RotateCw, ChevronLeft, KeyRound, UserRound, Eye, EyeOff, Pencil } from "lucide-react";
+import { ScrollRow } from "@/components/ui/ScrollRow";
 import { useT } from "@/i18n/client";
 import { useConfirm } from "@/components/ui/confirm";
 import PageSkeleton, { SkeletonRows, SkeletonTiles } from "@/components/ui/PageSkeleton";
@@ -22,7 +23,9 @@ import { Dialog, OrderPad, SwipeRow, applyKey, type OrderMode, type PadKey } fro
 import { PaymentScreen, type Pay } from "./PaymentScreen";
 import { OrdersView } from "./OrdersView";
 import { QuickAdd, type QuickAddTab } from "./QuickAdd";
+import { ProductEditor } from "@/components/admin/purchases/QuickAdd";
 import { searchLocal, useCatalogIndex } from "@/lib/pos/catalog-store";
+import { labelRef } from "@/lib/pos/label-code";
 
 interface Held {
   id: string;
@@ -133,6 +136,11 @@ export function Register() {
   const [picking, setPicking] = useState<PosProduct | null>(null);
 
   const [lines, setLines] = useState<CartLine[]>([]);
+  // For callbacks that must see the newest bill without re-creating themselves.
+  const linesRef = useRef<CartLine[]>([]);
+  useEffect(() => {
+    linesRef.current = lines;
+  }, [lines]);
   // The bill line swiped open (shows + / − / delete).
   const [swiped, setSwiped] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -205,6 +213,9 @@ export function Register() {
   // Creating products/categories needs an admin account (the APIs use requireAdmin).
   const canAdd = !isStaff;
   const [addTab, setAddTab] = useState<QuickAddTab>("product");
+  // "Edit products" mode: tapping a tile opens the full product form instead of adding it to the bill.
+  const [editProducts, setEditProducts] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<string | null>(null);
   const openAdd = (tab: QuickAddTab) => {
     setAddTab(tab);
     setPopup("add");
@@ -254,23 +265,60 @@ export function Register() {
   const categories = catalog ? catalog.categories : serverCategories;
   const catsHasMore = catalog ? false : serverCatsHasMore;
 
-  const addLine = useCallback((p: PosProduct, v: PosVariant) => {
+  /**
+   * Add one piece. `scan` = the text a scanner typed: a 20-digit label number
+   * may carry a lot or piece number (lib/pos/label-code.ts labelRef), which
+   * goes with the line so the sale takes from that exact lot / piece.
+   */
+  const addLine = useCallback((p: PosProduct, v: PosVariant, scan?: string) => {
     const key = `${p.product_id}:${v.variant_id ?? ""}`;
+    const name = `${p.title}${v.label ? ` (${v.label})` : ""}`;
     setError(null);
     setCouponOff(null);
     setPicking(null);
     // Nothing on the shelf: not for sale (scans land here too). Ask for the newest count.
     if (v.available <= 0) {
-      setError(`${p.title}${v.label ? ` (${v.label})` : ""}: ${t("shop.register.soldOut")}`);
+      setError(`${name}: ${t("shop.register.soldOut")}`);
       void loadStock(showroomId);
+      return;
+    }
+    const ref = scan ? labelRef(scan, v.barcode ?? v.sku) : null;
+    // Numbered products: only a scan of the piece's own label adds it.
+    if (p.track_units && ref?.kind !== "unit") {
+      setError(t("shop.register.scanEachPiece", { name }));
+      return;
+    }
+    const current = linesRef.current.find((l) => l.key === key);
+    if (ref?.kind === "unit" && current?.unit_nos?.includes(ref.no)) {
+      setError(t("shop.register.pieceInBill", { no: ref.no }));
       return;
     }
     setSelected(key);
     setMode("qty");
     setTyped(null);
-    setLines((current) => {
-      if (current.some((l) => l.key === key)) return current.map((l) => (l.key === key ? { ...l, quantity: l.quantity + 1 } : l));
-      return [...current, { key, product_id: p.product_id, variant_id: v.variant_id, title: p.title, label: v.label, price: p.price, available: v.available, quantity: 1, discount: 0 }];
+    const lots = ref?.kind === "lot" ? [ref.no] : [];
+    const units = ref?.kind === "unit" ? [ref.no] : [];
+    setLines((list) => {
+      if (list.some((l) => l.key === key)) {
+        return list.map((l) =>
+          l.key === key
+            ? {
+                ...l,
+                quantity: l.quantity + 1,
+                ...(lots.length ? { lot_nos: [...new Set([...(l.lot_nos ?? []), ...lots])] } : {}),
+                ...(units.length ? { unit_nos: [...(l.unit_nos ?? []), ...units] } : {}),
+              }
+            : l
+        );
+      }
+      return [
+        ...list,
+        {
+          key, product_id: p.product_id, variant_id: v.variant_id, title: p.title, label: v.label, price: p.price, available: v.available, quantity: 1, discount: 0,
+          ...(lots.length ? { lot_nos: lots } : {}),
+          ...(p.track_units ? { track: true, unit_nos: units } : {}),
+        },
+      ];
     });
   }, [t, loadStock, showroomId]);
 
@@ -320,7 +368,7 @@ export function Register() {
           const product = found.products.find((p) => p.variants.some((v) => v.variant_id === found.scanned));
           const variant = product?.variants.find((v) => v.variant_id === found.scanned);
           if (product && variant) {
-            addLine(product, variant);
+            addLine(product, variant, term);
             setQ("");
             searchRef.current?.focus();
             return;
@@ -360,7 +408,7 @@ export function Register() {
         const product = res.data.products.find((p) => p.variants.some((v) => v.variant_id === res.data.scanned));
         const variant = product?.variants.find((v) => v.variant_id === res.data.scanned);
         if (product && variant) {
-          addLine(product, variant);
+          addLine(product, variant, term);
           setQ("");
           searchRef.current?.focus();
           return;
@@ -557,6 +605,15 @@ export function Register() {
   }
 
   const setLine = (key: string, patch: Partial<CartLine>) => {
+    const line = lines.find((l) => l.key === key);
+    // A numbered product: more pieces only by scanning them; fewer drops the last scanned.
+    if (line?.track && patch.quantity !== undefined) {
+      if (patch.quantity > (line.unit_nos?.length ?? 0)) {
+        setError(t("shop.register.scanEachPiece", { name: `${line.title}${line.label ? ` (${line.label})` : ""}` }));
+        return;
+      }
+      patch = { ...patch, unit_nos: (line.unit_nos ?? []).slice(0, patch.quantity) };
+    }
     setCouponOff(null);
     setLines((current) => current.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   };
@@ -815,7 +872,7 @@ export function Register() {
     setBusy(true);
     setError(null);
     const res = await api<Done>("/api/admin/pos/sales", {
-      items: lines.map((l) => ({ product_id: l.product_id, variant_id: l.variant_id, quantity: l.quantity, discount: lineDiscount(l) })),
+      items: lines.map((l) => ({ product_id: l.product_id, variant_id: l.variant_id, quantity: l.quantity, discount: lineDiscount(l), label: l.label, lot_nos: l.lot_nos, unit_nos: l.unit_nos })),
       payments: pays.map((p) => ({ method: p.method, amount: Number(p.amount) || 0, reference: p.reference })),
       customer_phone: phone,
       customer_name: name,
@@ -1192,9 +1249,18 @@ export function Register() {
 
           {/* Products */}
           <section className={`${pane === "products" ? "flex" : "hidden"} lg:flex flex-1 min-w-0 flex-col bg-surface`}>
+            {canAdd && (
+              <div className="flex items-center gap-2 px-2 pt-2 flex-shrink-0">
+                {editProducts && <span className="text-xs text-text-muted truncate">{t("shop.common.editProductsHint")}</span>}
+                <span className="flex-1" />
+                <button type="button" onClick={() => setEditProducts((v) => !v)} aria-pressed={editProducts} className={`shrink-0 h-8 px-3 rounded-md border text-xs font-semibold flex items-center gap-1.5 ${editProducts ? "border-accent-gold bg-accent-gold/15 text-on-surface" : "border-border-light text-on-surface-variant hover:bg-surface-subtle"}`}>
+                  <Pencil className="w-3.5 h-3.5" /> {editProducts ? t("shop.common.doneEditing") : t("shop.common.editProducts")}
+                </button>
+              </div>
+            )}
             <div ref={gridScroll} className="flex-1 overflow-y-auto p-2">
               {!q && categories.length > 0 && (
-                <div ref={catScroll} className="flex flex-nowrap gap-2 mb-3 overflow-x-auto no-scrollbar snap-x pb-1">
+                <ScrollRow ref={catScroll} className="mb-3">
                   {[{ id: "", name: t("shop.register.all") }, ...categories].map((c) => (
                     <button key={c.id} type="button" onClick={() => setCategory(c.id)} className={`relative shrink-0 snap-start min-w-[10rem] h-16 px-4 rounded-md text-sm font-medium text-on-surface transition overflow-hidden flex items-center gap-2 ${category === c.id ? "bg-accent-gold/70 ring-2 ring-accent-gold" : "bg-accent-gold/30 hover:bg-accent-gold/45"}`}>
                       {"image" in c && c.image ? (
@@ -1211,7 +1277,7 @@ export function Register() {
                   )}
                   {loadingCats && Array.from({ length: 3 }).map((_, i) => <span key={`cs${i}`} aria-hidden className="shrink-0 min-w-[10rem] h-16 rounded-md bg-surface-subtle animate-pulse" />)}
                   {catsHasMore && <span ref={catEnd} className="shrink-0 w-px h-16" />}
-                </div>
+                </ScrollRow>
               )}
               {products === null ? (
                 <SkeletonTiles label={t("shop.common.loading")} />
@@ -1230,14 +1296,15 @@ export function Register() {
                     const stock = p.variants.reduce((s, v) => s + v.available, 0);
                     const inBill = lines.filter((l) => l.product_id === p.product_id).reduce((s, l) => s + l.quantity, 0);
                     return (
-                      <li key={p.product_id}>
+                      <li key={p.product_id} className="relative">
                         <button
                           type="button"
-                          disabled={stock <= 0}
-                          onClick={() => (p.variants.length === 1 ? addLine(p, p.variants[0]) : setPicking(p))}
+                          disabled={stock <= 0 && !editProducts}
+                          onClick={() => (editProducts ? setEditingProduct(p.product_id) : p.variants.length === 1 ? addLine(p, p.variants[0]) : setPicking(p))}
                           title={`${p.title} · ${taka(p.price)}`}
-                          className={`group relative w-full h-40 flex flex-col text-left rounded-md border bg-surface-card overflow-hidden border-b-4 transition active:scale-[0.98] ${inBill ? "border-accent-gold" : "border-border-light border-b-accent-gold/60 hover:border-accent-gold"} ${stock > 0 ? "" : "opacity-60 cursor-not-allowed"}`}
+                          className={`group relative w-full h-40 flex flex-col text-left rounded-md border bg-surface-card overflow-hidden border-b-4 transition active:scale-[0.98] ${editProducts ? "border-dashed border-accent-gold" : inBill ? "border-accent-gold" : "border-border-light border-b-accent-gold/60 hover:border-accent-gold"} ${stock > 0 || editProducts ? "" : "opacity-60 cursor-not-allowed"}`}
                         >
+                          {editProducts && <span className="absolute bottom-1.5 left-1.5 z-10 w-7 h-7 rounded-md bg-accent-gold text-white flex items-center justify-center"><Pencil className="w-3.5 h-3.5" /></span>}
                           {p.image ? (
                             <span className="relative flex-1 min-h-0 bg-surface-subtle">
                               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1262,6 +1329,7 @@ export function Register() {
                           {stock <= 0 && <span className="absolute top-1 left-1 rounded bg-badge-discount text-white text-[11px] font-semibold px-1.5 py-0.5">{t("shop.register.soldOut")}</span>}
                           {inBill > 0 && <span className="absolute bottom-1.5 right-1.5 min-w-6 h-6 px-1.5 rounded-md bg-neutral-900 text-white text-xs font-bold flex items-center justify-center tabular-nums">{inBill}</span>}
                         </button>
+                        <TileCostPeek product={p} />
                       </li>
                     );
                   })}
@@ -1321,6 +1389,20 @@ export function Register() {
           onClose={() => {
             setCamera(false);
             searchRef.current?.focus();
+          }}
+        />
+      )}
+
+      {editingProduct && (
+        <ProductEditor
+          productId={editingProduct}
+          onClose={() => setEditingProduct(null)}
+          onSaved={() => {
+            setEditingProduct(null);
+            cache.current.clear();
+            void checkCatalog(true);
+            void loadStock(showroomId);
+            void list(q, false);
           }}
         />
       )}
@@ -1580,6 +1662,7 @@ function BillLine({ line: l, stock, active, open, setOpen, onSelect, onQty, onRe
   const { t } = useT();
   const off = lineDiscount(l);
   const over = l.quantity > stock;
+  const cost = useCostPeek(l);
 
   return (
     <>
@@ -1597,11 +1680,19 @@ function BillLine({ line: l, stock, active, open, setOpen, onSelect, onQty, onRe
         <span className="flex items-baseline gap-3">
           <b className={`tabular-nums ${over ? "text-badge-discount" : "text-on-surface"}`}>{l.quantity}</b>
           <span className="flex-1 min-w-0 truncate text-on-surface">{l.title}</span>
+          {cost.button}
           <b className="whitespace-nowrap tabular-nums text-on-surface">{taka(Math.max(0, l.price * l.quantity - off))}</b>
         </span>
-        {(l.label || off > 0 || over) && (
+        {cost.detail}
+        {(l.label || off > 0 || over || l.lot_nos?.length || l.unit_nos?.length) && (
           <span className="block text-xs text-text-muted mt-0.5 pl-6">
             {l.label}
+            {!!l.unit_nos?.length && (
+              <span className="tabular-nums">{l.label && " · "}{t("shop.register.pieceTag")} {l.unit_nos.map((n) => `#${n}`).join(", ")}</span>
+            )}
+            {!!l.lot_nos?.length && !l.unit_nos?.length && (
+              <span className="tabular-nums">{l.label && " · "}{t("shop.register.lotTag")} {l.lot_nos.join(", ")}</span>
+            )}
             {off > 0 && (
               <span className="text-emerald-600">
                 {l.label && " · "}
@@ -1662,4 +1753,154 @@ function QtyEdit({ value, onChange, label }: { value: number; onChange: (n: numb
       <button type="button" onClick={() => onChange(value + 1)} className="w-9 h-9 rounded-lg border border-border-light flex items-center justify-center text-on-surface active:bg-surface-subtle" aria-label="+1">+</button>
     </li>
   );
+}
+
+/** Buying prices already read on this device, "<product>:<variant>" → ৳ (null = not set). */
+const costCache = new Map<string, number | null>();
+
+/** Buying prices for these "<product>:<variant>" keys, from the cache or api/admin/pos/cost. */
+async function readCosts(keys: string[]): Promise<{ ok: true } | { ok: false; error: string }> {
+  const missing = keys.filter((k) => !costCache.has(k));
+  if (!missing.length) return { ok: true };
+  const res = await api<{ costs: Record<string, number | null> }>(`/api/admin/pos/cost?items=${encodeURIComponent(missing.join(","))}`);
+  if (!res.ok) return res;
+  for (const k of missing) costCache.set(k, res.data.costs[k] ?? null);
+  return { ok: true };
+}
+
+/**
+ * Eye on a product tile (sits over the tile, outside its button, so a tap
+ * never adds to the bill). Shows the buying price, or the range when the
+ * sizes/colours differ. Hidden until tapped.
+ */
+function TileCostPeek({ product: p }: { product: PosProduct }) {
+  const { t } = useT();
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const keys = p.variants.map((v) => `${p.product_id}:${v.variant_id ?? ""}`);
+  const costs = keys.map((k) => costCache.get(k)).filter((c): c is number => c != null && c > 0);
+  const lo = costs.length ? Math.min(...costs) : null;
+  const hi = costs.length ? Math.max(...costs) : null;
+
+  const toggle = async () => {
+    if (open) return setOpen(false);
+    setOpen(true);
+    setLoading(true);
+    const res = await readCosts(keys);
+    setLoading(false);
+    setError(res.ok ? null : /permission|not allowed/i.test(res.error) ? t("shop.register.costNotAllowed") : res.error);
+  };
+
+  const label = open ? t("shop.register.hideBuying") : t("shop.register.showBuying");
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => void toggle()}
+        aria-label={label}
+        aria-pressed={open}
+        title={label}
+        className={`absolute top-7 right-1 w-7 h-7 rounded bg-surface-card/90 flex items-center justify-center shadow-sm ${open ? "text-primary" : "text-text-muted hover:text-primary"}`}
+      >
+        {open ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+      </button>
+      {open && (
+        <span className="absolute top-[3.75rem] right-1 max-w-[calc(100%-0.5rem)] rounded bg-on-surface text-surface-card text-[11px] font-semibold px-1.5 py-0.5 tabular-nums pointer-events-none shadow">
+          {loading
+            ? "…"
+            : error
+              ? error
+              : lo == null
+                ? t("shop.register.costNotSet")
+                : `${t("shop.register.buyingPrice")} ${lo === hi ? taka(lo) : `${taka(lo)}–${taka(hi!)}`}`}
+        </span>
+      )}
+    </>
+  );
+}
+
+/**
+ * Buying price of one bill line: an eye in the row, hidden until tapped so a
+ * customer at the counter does not read it off the screen. Read from
+ * api/admin/pos/cost (needs a cost permission; a cashier without one sees
+ * "not allowed"). Shows the unit cost and what the line earns after its discount.
+ * The row itself is a <button> (SwipeRow), so the eye is a span that keeps the
+ * tap and swipe to itself.
+ */
+function useCostPeek(l: CartLine): { button: React.ReactNode; detail: React.ReactNode } {
+  const { t } = useT();
+  const key = `${l.product_id}:${l.variant_id ?? ""}`;
+  const [open, setOpen] = useState(false);
+  const [cost, setCost] = useState<number | null | undefined>(() => costCache.get(key));
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const toggle = async () => {
+    if (open) return setOpen(false);
+    setOpen(true);
+    setLoading(true);
+    const res = await readCosts([key]);
+    setLoading(false);
+    if (!res.ok) return setError(/permission|not allowed/i.test(res.error) ? t("shop.register.costNotAllowed") : res.error);
+    setCost(costCache.get(key) ?? null);
+    setError(null);
+  };
+
+  const label = open ? t("shop.register.hideBuying") : t("shop.register.showBuying");
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  const button = (
+    <span
+      role="button"
+      tabIndex={0}
+      aria-label={label}
+      aria-pressed={open}
+      title={label}
+      onPointerDown={stop}
+      onPointerUp={stop}
+      onClick={(e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        void toggle();
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.stopPropagation();
+        e.preventDefault();
+        void toggle();
+      }}
+      className={`shrink-0 self-center -my-1 p-1.5 rounded-md ${open ? "text-primary" : "text-text-muted hover:text-primary"} active:bg-surface-subtle`}
+    >
+      {open ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+    </span>
+  );
+
+  const net = Math.max(0, l.price * l.quantity - lineDiscount(l));
+  const profit = cost != null && cost > 0 ? net - cost * l.quantity : null;
+  const detail = open ? (
+    <span className="block text-xs mt-0.5 pl-6">
+      {loading ? (
+        <span className="text-text-muted">…</span>
+      ) : error ? (
+        <span className="text-badge-discount">{error}</span>
+      ) : cost != null && cost > 0 ? (
+        <>
+          <span className="text-on-surface">
+            {t("shop.register.buyingPrice")} <b className="tabular-nums">{taka(cost)}</b>
+            {l.quantity > 1 && <span className="text-text-muted tabular-nums"> × {l.quantity} = {taka(cost * l.quantity)}</span>}
+          </span>
+          {profit != null && (
+            <span className={`tabular-nums ${profit < 0 ? "text-badge-discount" : "text-emerald-600"}`}>
+              {" · "}
+              {profit < 0 ? t("shop.register.lineLoss") : t("shop.register.lineProfit")} {taka(Math.abs(profit))}
+            </span>
+          )}
+        </>
+      ) : (
+        <span className="text-text-muted">{t("shop.register.costNotSet")}</span>
+      )}
+    </span>
+  ) : null;
+
+  return { button, detail };
 }

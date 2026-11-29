@@ -54,11 +54,15 @@ export function explainPosError(message: string): string {
   if (/does not exist|schema cache|Could not find/i.test(message) && /supplier_(purchase|pay|payments|balances)|receipt_no|opening_due|contact_person|payment_info|alt_phone|extra_cost|invoice_date/.test(message)) {
     return "Supplier purchases are not set up yet: the migration 20261117120000_supplier_purchases.sql has not been applied.";
   }
+  if (/does not exist|schema cache|Could not find/i.test(message) && /stock_lot|stock_unit|track_units|_lots\b|lots|unit_ids/.test(message)) {
+    return "Lot tracking is not set up yet: the migration 20261129100000_stock_lots_units.sql has not been applied.";
+  }
   if (/does not exist|schema cache|Could not find/i.test(message) && /pos_|supplier|stock_apply|stock_receipt|inventory_(receive|adjust|transfer)|customer_stats|low_stock|cost_price|marketing_opt_out/.test(message)) {
     return "The shop system is not set up yet: the Phase 4 migration (20261114100000_pos_stock_crm.sql) has not been applied.";
   }
   const [code, detail] = message.split(":");
   if (code === "insufficient_stock") return `Not enough stock: ${detail ?? ""}. Count it in Stock, then sell.`.replace(": .", ".");
+  if (code === "unit_scan_required") return `Scan the label of every piece of ${detail ?? "this item"} (it is tracked piece by piece).`;
   if (code === "payment_short") return `Payment is ৳${detail} short`;
   if (code === "discount_over_limit") return `The discount is over your ${detail}% limit. Ask a manager.`;
   if (code === "variant_required") return `Choose a size/colour for ${detail}`;

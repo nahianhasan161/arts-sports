@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { labelNos, rpcLots } from "@/lib/pos/lots";
 import { requirePermission } from "@/lib/auth/permissions";
 import { getServiceSupabase } from "@/lib/supabase/service";
 import { POS_METHODS, explainPosError, staffNames } from "@/lib/pos/server";
@@ -51,7 +52,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const items = (Array.isArray(b.items) ? b.items : [])
       .map((raw) => {
         const i = raw as Record<string, unknown>;
-        return { sale_item_id: String(i.sale_item_id ?? ""), quantity: Math.floor(Number(i.quantity) || 0) };
+        return { sale_item_id: String(i.sale_item_id ?? ""), quantity: Math.floor(Number(i.quantity) || 0), unit_nos: labelNos(i.unit_nos) };
       })
       .filter((i) => i.sale_item_id && i.quantity > 0);
     if (!items.length) return bad("Choose what is coming back");
@@ -69,8 +70,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const { data: session } = await db.from("pos_sessions").select("id").eq("opened_by", user.id).eq("status", "open").maybeSingle();
     if (method === "cash" && amount !== 0 && !session) return bad("Open your cash drawer first: the refund comes out of it");
 
-    const { data, error } = await db.rpc("pos_return_sale", {
-      p: {
+    const { data, error } = await rpcLots(db, "pos_return_sale_lots", "pos_return_sale", {
         actor: user.id,
         sale_id: id,
         session_id: session?.id ?? "",
@@ -79,7 +79,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         restock: b.restock !== false,
         items,
         ...(amount !== null ? { refund_amount: amount } : {}),
-      },
     });
     if (error) return bad(explainPosError(error.message), 400);
     return NextResponse.json(data);

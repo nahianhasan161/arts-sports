@@ -227,6 +227,13 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    // One product by id: the POS and purchase screens open the editor for a
+    // single tile and need the same shape the list gives.
+    const idParam = (q.get("id") ?? "").trim();
+    if (idParam) {
+      listQuery = listQuery.eq("id", idParam);
+    }
+
     if (isProductStatus(status)) {
       listQuery = listQuery.eq("status", status);
     }

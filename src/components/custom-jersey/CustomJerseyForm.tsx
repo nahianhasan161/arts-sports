@@ -460,8 +460,6 @@ export function CustomJerseyForm() {
   const extras = config.pricing.extras;
   const plus = (n: number | undefined) => (n && n > 0 ? t("home.cj.perPiece", { price: money(n) }) : t("customJersey.options.free"));
 
-  // Quick quantity chips: the quantity discount.
-  const quickPicks: { n: number; text: string }[] = config.pricing.tiers.filter((x) => x.discount_percent > 0).map((x) => ({ n: x.min, text: t("home.cj.tierDiscount", { n: num(x.min), percent: num(x.discount_percent) }) }));
 
   // Pictures to show in the summary when the customer brings their own design.
   const pictures = files.map((f) => (f.design_id ? f.path : previewUrls.get(f.path))).filter((src): src is string => Boolean(src));
@@ -769,20 +767,6 @@ export function CustomJerseyForm() {
                 </button>
               </div>
               <span className="text-sm text-text-muted">{t("customJersey.quantity.pieces")}</span>
-            </div>
-          )}
-          {quickPicks.length > 0 && !(useRoster && activeRoster.length > 0) && (
-            <div className="flex flex-wrap gap-2">
-              {quickPicks.map((q) => (
-                <button
-                  key={q.n}
-                  type="button"
-                  onClick={() => setQuantity(q.n)}
-                  className={`sp-chip ${quantity >= q.n ? "sp-on" : ""} h-8 text-xs font-semibold`}
-                >
-                  {q.text}
-                </button>
-              ))}
             </div>
           )}
           <CheckLine checked={useRoster} onChange={setUseRoster}>

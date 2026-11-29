@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { labelNos, rpcLots } from "@/lib/pos/lots";
 import { requirePermission } from "@/lib/auth/permissions";
 import { getServiceSupabase } from "@/lib/supabase/service";
 import { normalizeBdPhone } from "@/lib/phone";
@@ -90,6 +91,10 @@ export async function POST(request: Request) {
         variant_id: i.variant_id ? String(i.variant_id) : null,
         quantity: Math.floor(Number(i.quantity)),
         discount: Math.max(0, Number(i.discount) || 0),
+        // Read off scanned labels: which lot / which numbered pieces (lib/pos/lots.ts).
+        lot_nos: labelNos(i.lot_nos),
+        unit_nos: labelNos(i.unit_nos),
+        label: typeof i.label === "string" ? i.label.slice(0, 80) : "",
       };
     });
     if (!items.length) return bad("Add at least one item");
@@ -120,8 +125,7 @@ export async function POST(request: Request) {
 
     const { data: anyDiscount } = await supabase.rpc("has_permission", { p_code: "pos.manage" });
 
-    const { data, error } = await db.rpc("pos_create_sale", {
-      p: {
+    const { data, error } = await rpcLots<{ sale_id?: string }>(db, "pos_create_sale_lots", "pos_create_sale", {
         actor: user.id,
         session_id: session.id,
         customer_phone: typeof b.customer_phone === "string" ? b.customer_phone.trim().slice(0, 30) : "",
@@ -133,7 +137,6 @@ export async function POST(request: Request) {
         any_discount: anyDiscount === true,
         items,
         payments,
-      },
     });
     if (error) return bad(explainPosError(error.message), 400);
 

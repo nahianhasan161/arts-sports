@@ -205,10 +205,6 @@ export interface OptionChoice {
 export const DEFAULT_PRICING: PricingConfig = {
   tiers: [
     { min: 1, discount_percent: 0 },
-    { min: 5, discount_percent: 5 },
-    { min: 11, discount_percent: 10 },
-    { min: 21, discount_percent: 15 },
-    { min: 51, discount_percent: 20 },
   ],
   // Placeholder prices except name/number (free) and printed logo (free); set the real ones on the Jersey prices page.
   extras: { name: 0, number: 0, full_sleeve: 60, shorts: 250, polo_collar: 50, logo_print: 0, logo_dtf: 40, logo_silicon: 40, logo_embroidery: 40 },

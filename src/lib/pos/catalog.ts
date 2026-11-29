@@ -37,6 +37,7 @@ interface ProductRow {
   category_id: string | null;
   sub_category_id: string | null;
   sku?: string | null;
+  track_units?: boolean | null;
 }
 
 interface VariantRow {
@@ -51,6 +52,14 @@ interface VariantRow {
 async function productRows(db: SupabaseClient): Promise<ProductRow[]> {
   const read = (cols: string) =>
     all<ProductRow>((from, to) => db.from("products").select(cols).is("deleted_at", null).order("id").range(from, to) as unknown as PromiseLike<Res<ProductRow>>);
+  if (hasTrack) {
+    try {
+      return await read(`id, title, images, category_id, sub_category_id, track_units${hasSku ? ", sku" : ""}`);
+    } catch {
+      // products.track_units comes with 20261129100000; until then, don't ask.
+      hasTrack = false;
+    }
+  }
   if (hasSku) {
     try {
       return await read("id, title, images, category_id, sub_category_id, sku");
@@ -62,6 +71,7 @@ async function productRows(db: SupabaseClient): Promise<ProductRow[]> {
   return read("id, title, images, category_id, sub_category_id");
 }
 let hasSku = true;
+let hasTrack = true;
 
 async function hash(text: string): Promise<string> {
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -130,6 +140,7 @@ export async function buildCatalog(db: SupabaseClient): Promise<PosCatalog> {
       category_id: p.category_id ?? null,
       sub_category_id: p.sub_category_id ?? null,
       sku: p.sku ?? null,
+      ...(p.track_units ? { track_units: true } : {}),
       variants: own.map((v) => ({ variant_id: v.id, label: [v.c, v.s].filter(Boolean).join(" / "), sku: v.sku, barcode: v.barcode })),
     });
   }
