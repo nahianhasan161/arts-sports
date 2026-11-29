@@ -318,6 +318,13 @@
   .site-main { padding-top: 56px; }
 }
 
+/* Phones: the customer site is drawn one step smaller, or it looks zoomed in
+   (everything is rem, so text, spacing and buttons shrink together). The
+   admin and the POS have no `pitch` class and keep 16px. Fields stay 16px
+   (below), so iPhones still don't zoom on focus. */
+@media (max-width: 389px) { html.pitch { font-size: 14px; } }
+@media (min-width: 390px) and (max-width: 639px) { html.pitch { font-size: 15px; } }
+
 /* iPhones zoom the page when a field smaller than 16px gets focus. */
 @media (pointer: coarse) {
   .pitch :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"]), select, textarea) { font-size: 16px; }

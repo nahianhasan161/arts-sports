@@ -177,7 +177,7 @@ export function ProductCard({ product, aspectRatio = "portrait", eager = false }
           onClick={handleWishlistClick}
           aria-label={t("store.card.wishlist")}
           aria-pressed={isLiked}
-          className="sp-ico sp-medal sp-lg absolute top-1.5 right-1.5 z-10"
+          className="sp-ico sp-medal sp-lg sp-card-fav absolute top-1.5 right-1.5 z-10"
         >
           <Heart className="w-4 h-4" fill={isLiked ? "currentColor" : "none"} />
         </button>

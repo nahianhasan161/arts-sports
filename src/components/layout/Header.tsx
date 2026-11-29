@@ -88,7 +88,7 @@ export function Header() {
     <header className="fixed top-0 w-full z-40 bg-surface-card shadow-sm">
       {/* 1. Utility Top Bar */}
       <div className="site-top bg-primary-container text-on-primary">
-        <div className="max-w-container-max mx-auto px-space-base h-11 md:h-10 flex items-center justify-between text-[13px] font-body">
+        <div className="max-w-container-max mx-auto px-space-base h-[40px] flex items-center justify-between text-[13px] font-body">
           <div className="flex items-center gap-space-md">
             {/* The utility bar was a row of links that went nowhere: "GET 5%
                 OFF ON APP" pointed at # with no app to download, "Corporate
@@ -99,7 +99,7 @@ export function Header() {
                 support contact, which does. */}
             <a
               href={`tel:${STORE_PHONE}`}
-              className="inline-flex min-h-11 md:min-h-0 items-center gap-1.5 font-bold text-secondary-container hover:text-white transition-colors"
+              className="inline-flex min-h-[40px] md:min-h-0 items-center gap-1.5 font-bold text-secondary-container hover:text-white transition-colors"
             >
               <Smartphone className="w-3.5 h-3.5" />
               <span>{t("site.header.callNow")}</span>
@@ -124,7 +124,7 @@ export function Header() {
           <div className="flex items-center gap-space-md">
             <a
               href={`tel:${STORE_PHONE}`}
-              className="hidden sm:inline-flex min-h-11 md:min-h-0 items-center gap-1 text-on-primary hover:text-secondary-container transition-colors"
+              className="hidden sm:inline-flex min-h-[40px] md:min-h-0 items-center gap-1 text-on-primary hover:text-secondary-container transition-colors"
             >
               <Phone className="w-3.5 h-3.5" />
               <span>{STORE_PHONE_SHOWN}</span>
@@ -137,7 +137,7 @@ export function Header() {
       </div>
 
       {/* 2. Main Navigation Bar */}
-      <div className="site-bar max-w-container-max mx-auto px-3 min-[360px]:px-space-base h-20 flex items-center justify-between gap-2 sm:gap-space-lg">
+      <div className="site-bar max-w-container-max mx-auto px-3 min-[360px]:px-space-base h-[64px] md:h-[80px] flex items-center justify-between gap-2 sm:gap-space-lg">
         {/* Brand Logo */}
         <div className="flex items-center gap-2 min-[360px]:gap-3">
           <button

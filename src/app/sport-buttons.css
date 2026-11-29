@@ -180,16 +180,23 @@
 .pitch .sp-ico.sp-sm { --e: 5px; width: 28px; height: 28px; }
 .pitch .sp-ico.sp-xs { --e: 4px; width: 20px; height: 20px; }
 .pitch .sp-ico.sp-lg { --e: 8px; width: 42px; height: 42px; }
-/* Phones: every button is at least 44px to touch. */
+/* Phones: buttons are 44px to touch, chips and icon buttons 40px (44 everywhere
+   made the small screens look zoomed in). */
 @media (max-width: 767px) {
-  .pitch :is(.sp-btn, .sp-chip) { min-height: 44px; }
+  .pitch .sp-btn { min-height: 44px; }
+  .pitch .sp-chip { min-height: 40px; }
   .pitch .sp-btn.inline-block { display: inline-flex; align-items: center; justify-content: center; }
-  .pitch .sp-ico:not(.sp-xs), .pitch .sp-ico.sp-lg { width: 44px; height: 44px; }
+  .pitch .sp-ico:not(.sp-xs), .pitch .sp-ico.sp-lg { width: 40px; height: 40px; }
+  /* The heart on a product card sits on a ~160px picture. */
+  .pitch .sp-ico.sp-card-fav { --e: 7px; width: 36px; height: 36px; }
   .pitch .sp-tab { min-height: 48px; }
   /* In the slim top band they are drawn smaller than they can be touched. */
   .pitch .site-top .sp-ticket::after { inset: 7px 0; }
   .pitch .site-top .sp-ticket::before { inset: 34% 0.95em 30% auto; }
   .pitch .site-top .sp-ico.sp-sm::after { inset: 6px; }
+  /* The band is 40px tall; its buttons fill it instead of spilling out. */
+  .pitch .site-top :is(.sp-btn, .sp-chip) { min-height: 40px; }
+  .pitch .site-top .sp-ico:not(.sp-xs) { width: 40px; height: 40px; }
 }
 @media (max-width: 639px) {
   .pitch header .sp-btn.sp-board { --pl: 1.5em; --pr: 0.8em; height: 44px; }
