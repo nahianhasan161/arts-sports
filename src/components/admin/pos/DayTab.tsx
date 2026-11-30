@@ -11,10 +11,29 @@ export interface SessionInfo {
   summary: { opening_float: number; sales_count: number; sales_total: number; refunds_total: number; cash_moves: number; expected_cash: number; custom_count?: number; custom_total?: number; by_method: Record<string, number> } | null;
   moves: { id: string; amount: number; reason: string; created_at: string }[];
   history: { id: string; staff: string; opened_at: string; closed_at: string; expected_cash: number; counted_cash: number; difference: number; note: string | null }[];
+  /** Each shop's last closed drawer: the cash left in it, offered as today's opening amount. */
+  last_closed?: Record<string, { counted_cash: number; closed_at: string; staff: string }>;
   can_manage: boolean;
   max_discount_percent: number;
   /** Loyalty points rules (off before the points migration). */
   loyalty?: import("@/lib/loyalty").LoyaltyRules;
+}
+
+/** "Use previous day's cash": fills the opening amount with what was counted at the shop's last close. */
+export function LastCloseButton({ info, showroomId, onUse }: { info: SessionInfo; showroomId: string; onUse: (amount: string) => void }) {
+  const { t } = useT();
+  const last = info.last_closed?.[showroomId];
+  if (!last) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => onUse(String(last.counted_cash))}
+      className="text-left rounded-lg border border-dashed border-accent-gold/60 bg-accent-gold/5 px-3 py-2 text-sm hover:bg-accent-gold/10"
+    >
+      <span className="font-semibold text-on-surface">{t("shop.day.usePrevious", { amount: taka(last.counted_cash) })}</span>
+      <span className="block text-xs text-text-muted">{t("shop.day.previousClosed", { time: dateTime(last.closed_at), staff: last.staff })}</span>
+    </button>
+  );
 }
 
 /** The cash drawer: open it with a float, note cash in/out, and count it at the end of the day. */
@@ -68,6 +87,7 @@ export function DayTab({ info, reload, hideHistory }: { info: SessionInfo; reloa
             {t("shop.day.openingFloat")}
             <input value={float} onChange={(e) => setFloat(e.target.value)} className={field} inputMode="decimal" placeholder="0" />
           </label>
+          <LastCloseButton info={info} showroomId={showroom} onUse={setFloat} />
           <button
             className={btnPrimary}
             disabled={busy}

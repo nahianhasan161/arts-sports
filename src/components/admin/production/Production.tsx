@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertCircle, ArrowLeft, Factory, Plus, Trash2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, Plus, Trash2 } from "lucide-react";
 import { useT } from "@/i18n/client";
 import { taka } from "@/lib/pos/types";
 import { useUrlState } from "@/lib/url-state";
@@ -13,6 +13,7 @@ import {
   type GarmentRates, type PrintBasis, type StyleKey,
 } from "@/lib/custom-jersey/production";
 import { SupplierPicker, type SupplierOption } from "@/components/admin/pickers";
+import { PageBar } from "@/components/admin/shell/ControlPanel";
 
 const URL_ = "/api/admin/production";
 const kgFmt = (v: number) => new Intl.NumberFormat("en-IN", { maximumFractionDigits: 3 }).format(Number(v) || 0);
@@ -82,16 +83,12 @@ function BatchList({ onOpen }: { onOpen: (id: string) => void }) {
   }
 
   return (
-    <div className="p-space-base max-w-5xl space-y-5">
-      <div>
-        <h1 className="font-display text-xl uppercase font-bold text-primary mb-1 flex items-center gap-2"><Factory className="w-5 h-5" /> {t("shop.production.title")}</h1>
-        <p className="text-sm text-text-muted">{t("shop.production.intro")}</p>
-      </div>
+    <div className="max-w-5xl space-y-5">
+      <PageBar
+        primary={<button className={`${btnPrimary} h-8 py-0`} onClick={create} disabled={busy || !data}><Plus className="w-4 h-4" /> {t("shop.production.newBatch")}</button>}
+        right={<button className={`${showRates ? btnPrimary : btnGhost} h-8 py-0`} onClick={() => setShowRates((s) => !s)} disabled={!data}>{t("shop.production.rates")}</button>}
+      />
       <ErrorBox error={error} />
-      <div className="flex flex-wrap gap-2">
-        <button className={btnPrimary} onClick={create} disabled={busy || !data}><Plus className="w-4 h-4" /> {t("shop.production.newBatch")}</button>
-        <button className={showRates ? btnPrimary : btnGhost} onClick={() => setShowRates((s) => !s)} disabled={!data}>{t("shop.production.rates")}</button>
-      </div>
       {showRates && data && <RatesForm rates={data.rates} onSaved={(rates) => setData({ ...data, rates })} onError={setError} />}
 
       {data && (

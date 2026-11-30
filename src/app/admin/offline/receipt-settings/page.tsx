@@ -8,6 +8,7 @@ import PageSkeleton from "@/components/ui/PageSkeleton";
 import { api, btnGhost, btnPrimary, card, field } from "@/components/admin/pos/api";
 import { Lines, ReceiptShop } from "@/components/admin/pos/ReceiptShop";
 import { EMPTY_RECEIPT_SETTINGS, shopMap, type ReceiptSettings } from "@/lib/pos/receipt-settings";
+import { PageBar } from "@/components/admin/shell/ControlPanel";
 
 const URL_ = "/api/admin/pos/receipt-settings";
 
@@ -79,10 +80,7 @@ export default function ReceiptSettingsPage() {
 
   return (
     <div className="space-y-4 max-w-5xl">
-      <div>
-        <h1 className="font-display text-2xl font-bold text-on-surface">{t("shop.receiptSettings.title")}</h1>
-        <p className="text-xs text-text-muted mt-1">{t("shop.receiptSettings.intro")}</p>
-      </div>
+      <PageBar />
       {error && <p className="text-sm text-badge-discount">{error}</p>}
 
       <div className="grid lg:grid-cols-2 gap-4 items-start">

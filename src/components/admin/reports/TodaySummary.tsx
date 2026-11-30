@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { panel, tones, type Tone } from "@/components/admin/dashboard/parts";
 import type { BusinessReport, Slot } from "@/lib/admin/report";
 import { net } from "./math";
+import { PageBar } from "@/components/admin/shell/ControlPanel";
 
 type Icon = React.ComponentType<{ className?: string }>;
 
@@ -103,17 +104,19 @@ export default function TodaySummary() {
   const todayLabel = new Date(`${today}T00:00:00Z`).toLocaleDateString(locale === "bn" ? "bn-BD" : "en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
   return (
-    <div className="space-y-5 max-w-7xl mx-auto">
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-primary">{t("admin.summary.title")}</h1>
-          <p className="text-sm text-text-muted">{todayLabel}</p>
-        </div>
-        <Link href={`${REPORT}?from=${from}&to=${today}`} className="inline-flex items-center gap-1.5 text-sm font-semibold text-accent-gold hover:underline">
-          {t("admin.summary.details")}
-          <ArrowRight className="w-4 h-4" />
-        </Link>
-      </div>
+    <div className="space-y-5">
+      <PageBar
+        title={t("admin.summary.title")}
+        right={
+          <>
+            <span className="hidden sm:inline text-sm text-text-muted">{todayLabel}</span>
+            <Link href={`${REPORT}?from=${from}&to=${today}`} className="inline-flex items-center gap-1.5 text-sm font-semibold text-gold-ink hover:underline">
+              {t("admin.summary.details")}
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </>
+        }
+      />
 
       {!data || !view ? (
         <div className="space-y-4">

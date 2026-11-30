@@ -11,6 +11,8 @@ import { taka } from "@/lib/pos/types";
 import { api, btnGhost, btnPrimary, card, dateTime, field } from "@/components/admin/pos/api";
 import { CameraScan } from "@/components/admin/pos/CameraScan";
 import type { TraceLot, TraceResult, TraceShelf, TraceUnit } from "@/lib/pos/trace-types";
+import { PageBar } from "@/components/admin/shell/ControlPanel";
+import { EmptyState } from "@/components/admin/shell/EmptyState";
 
 /**
  * "Find a piece": scan any label (or type L12 / P34 / a barcode) and see
@@ -71,12 +73,7 @@ export function Trace() {
 
   return (
     <div className="flex flex-col gap-4 max-w-5xl">
-      <div>
-        <h1 className="text-xl font-bold text-on-surface flex items-center gap-2">
-          <ScanSearch className="w-5 h-5" /> {t("shop.trace.title")}
-        </h1>
-        <p className="text-sm text-text-muted mt-1">{t("shop.trace.hint")}</p>
-      </div>
+      <PageBar />
 
       <form
         onSubmit={(e) => {
@@ -105,6 +102,21 @@ export function Trace() {
 
       {error && <p className="text-sm text-badge-discount">{error}</p>}
       {notice && <p className="text-sm text-emerald-600">{notice}</p>}
+
+      {!result && !busy && !error && (
+        <EmptyState
+          icon={ScanSearch}
+          title={t("shop.trace.emptyTitle")}
+          text={t("shop.trace.hint")}
+          action={
+            <span className="flex flex-wrap justify-center gap-1.5 text-xs text-text-muted">
+              {["L12", "P34", "AS10001234"].map((ex) => (
+                <code key={ex} className="rounded border border-border-light bg-surface-subtle px-1.5 py-0.5 font-mono">{ex}</code>
+              ))}
+            </span>
+          }
+        />
+      )}
 
       {result && (
         <>

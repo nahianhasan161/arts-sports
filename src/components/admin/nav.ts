@@ -2,7 +2,7 @@ import {
   LayoutDashboard, Package, ShoppingCart, Tag, Users, Palette, Ruler, Percent, Ticket, Shield, Images,
   CreditCard, RotateCcw, AlertCircle, KeyRound, History, PhoneCall, Settings2, Truck, Trophy,
   MessageSquareText, Shirt, Store, Boxes, Contact, LifeBuoy, Building2, ScanBarcode, SlidersHorizontal,
-  Receipt, Wallet, PackagePlus, Handshake, Layers, Sticker, Factory, ChartColumnBig, ScanSearch,
+  Receipt, Wallet, PackagePlus, Handshake, Layers, Sticker, Factory, ChartColumnBig, ScanSearch, LayoutGrid,
 } from "lucide-react";
 import type { AdminMessages } from "@/i18n/messages/admin.en";
 
@@ -116,7 +116,8 @@ export const NAV: NavGroup[] = [
 
 /** The shop's top menu, in the order a day at the counter goes. */
 export const OFFLINE_NAV: NavItem[] = [
-  { id: "storeHome", href: OFFLINE, icon: Store, perm: "pos.use" },
+  { id: "shopApps", href: OFFLINE, icon: LayoutGrid, open: true },
+  { id: "storeHome", href: `${OFFLINE}/dashboard`, icon: Store, perm: "pos.use" },
   { id: "reports", href: `${OFFLINE}/reports`, icon: ChartColumnBig, perm: "reports.financial" },
   { id: "pos", href: REGISTER, icon: ScanBarcode, perm: "pos.use" },
   { id: "shopOrders", href: `${OFFLINE}/orders`, icon: Receipt, perm: "pos.use" },
@@ -137,23 +138,28 @@ export const OFFLINE_NAV: NavItem[] = [
   { id: "purchases", href: BUY, icon: PackagePlus, perm: "inventory.manage" },
 ];
 
-/** Shop top bar: these items sit inside a dropdown instead of the bar itself. */
-export const OFFLINE_MENU_GROUP: Partial<Record<NavId, GroupId>> = {
-  shopCustom: "customJersey",
-  customDesigns: "customJersey",
-  // Making custom jerseys: fabric, accessories and production batches sit with them, so the bar fits.
-  fabricStock: "customJersey",
-  accessoryStock: "customJersey",
-  production: "customJersey",
-  products: "stock",
-  inventory: "stock",
-  trace: "stock",
-  suppliers: "stock",
-  customers: "more",
-  branches: "more",
-  receiptSettings: "more",
-  shopHelp: "more",
-};
+/**
+ * The shop's top bar (Odoo style): Dashboard, then four menus. Each menu has
+ * sections; a section with a title gets a small heading. Items the person may
+ * not open drop out; a menu left with one item becomes a plain link.
+ */
+export interface OfflineMenu {
+  id: GroupId;
+  sections: { title?: GroupId; items: NavId[] }[];
+}
+export const OFFLINE_HOME: NavId = "storeHome";
+export const OFFLINE_MENUS: OfflineMenu[] = [
+  { id: "sell", sections: [{ items: ["pos", "shopOrders", "cash", "customers"] }, { title: "customJersey", items: ["shopCustom"] }] },
+  {
+    id: "productsStock",
+    sections: [
+      { items: ["products", "inventory", "purchases", "trace", "suppliers"] },
+      { title: "customJersey", items: ["customDesigns", "fabricStock", "accessoryStock", "production"] },
+    ],
+  },
+  { id: "reporting", sections: [{ items: ["reports"] }] },
+  { id: "config", sections: [{ items: ["branches", "receiptSettings", "shopHelp"] }] },
+];
 
 /** The menu item a path belongs to: an exact match first, then the longest parent. */
 export function findItem(items: NavItem[], pathname: string): NavItem | undefined {

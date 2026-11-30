@@ -22,6 +22,7 @@ import { methodKey, plainItemId, purchaseNo, SUPPLIER_PAY_METHODS, type Purchase
 import { SupplierForm } from "./SupplierForm";
 import { CameraScan } from "@/components/admin/pos/CameraScan";
 import { PurchaseList } from "./PurchaseList";
+import { ModeSwitch } from "@/components/admin/pos/ModeSwitch";
 import { NewCategory, NewProduct, ProductEditor } from "./QuickAdd";
 import { searchLocal, useCatalogIndex } from "@/lib/pos/catalog-store";
 
@@ -420,6 +421,7 @@ export function PurchaseScreen() {
         <button type="button" onClick={goBack} className="h-10 w-10 flex items-center justify-center rounded-md hover:bg-surface-subtle" aria-label={t("shop.register.backToShop")} title={t("shop.register.backToShop")}>
           <ArrowLeft className="w-5 h-5" />
         </button>
+        <ModeSwitch current="buy" unsaved={lines.length > 0} />
         <span className="hidden md:flex items-center gap-2 font-bold text-primary whitespace-nowrap">
           <PackagePlus className="w-5 h-5" /> {t("shop.purchase.title")}
         </span>

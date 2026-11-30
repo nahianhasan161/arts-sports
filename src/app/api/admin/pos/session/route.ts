@@ -10,14 +10,24 @@ const bad = (error: string, status = 400) => NextResponse.json({ error }, { stat
 /**
  * GET  /api/admin/pos/session   my open cash drawer, what should be in it,
  *                               and (with pos.manage) the recent days of everyone
+ *                               last_closed: each shop's latest closed drawer (any staff), so the next
+ *                               opening can start from the cash left in it
+ *      ?lite=1                  only my open drawer's id + opened_at, and can_manage (shell banner, bill page)
  * POST /api/admin/pos/session   { action: "open", showroom_id, opening_float }
  *                               { action: "close", counted_cash, note }
  *                               { action: "cash_move", amount, reason }
  */
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const { user, supabase } = await requirePermission("pos.use");
     const db = getServiceSupabase(user);
+    if (new URL(request.url).searchParams.get("lite") === "1") {
+      const [{ data }, { data: manage }] = await Promise.all([
+        db.from("pos_sessions").select("id, opened_at").eq("opened_by", user.id).eq("status", "open").maybeSingle(),
+        supabase.rpc("has_permission", { p_code: "pos.manage" }),
+      ]);
+      return NextResponse.json({ session: data ?? null, can_manage: manage === true });
+    }
     const { data: canManage } = await supabase.rpc("has_permission", { p_code: "pos.manage" });
 
     const [showrooms, open, maxDiscount, loyalty] = await Promise.all([
@@ -42,7 +52,29 @@ export async function GET() {
     let history = db.from("pos_sessions").select("*").eq("status", "closed").order("closed_at", { ascending: false }).limit(30);
     if (canManage !== true) history = history.eq("opened_by", user.id);
     const { data: closed } = await history;
-    const names = await staffNames(db, (closed ?? []).map((c) => c.opened_by));
+
+    // Cash left in each shop's drawer at its last close (any staff), offered when opening the next day.
+    const lastClosed: Record<string, { counted_cash: number; closed_at: string; staff: string }> = {};
+    const lastRows: { showroom_id: string; counted_cash: number | null; closed_at: string; closed_by: string | null; opened_by: string }[] = [];
+    if (!open.data) {
+      const { data } = await db
+        .from("pos_sessions")
+        .select("showroom_id, counted_cash, closed_at, closed_by, opened_by")
+        .eq("status", "closed")
+        .not("counted_cash", "is", null)
+        .order("closed_at", { ascending: false })
+        .limit(200);
+      const seen = new Set<string>();
+      for (const r of data ?? []) {
+        if (seen.has(r.showroom_id)) continue;
+        seen.add(r.showroom_id);
+        lastRows.push(r);
+      }
+    }
+    const names = await staffNames(db, [...(closed ?? []).map((c) => c.opened_by), ...lastRows.map((r) => r.closed_by ?? r.opened_by)]);
+    for (const r of lastRows) {
+      lastClosed[r.showroom_id] = { counted_cash: Number(r.counted_cash ?? 0), closed_at: r.closed_at, staff: names.get(r.closed_by ?? r.opened_by) ?? "Staff" };
+    }
 
     return NextResponse.json({
       showrooms,
@@ -50,6 +82,7 @@ export async function GET() {
       summary,
       moves,
       history: (closed ?? []).map((c) => ({ ...c, staff: names.get(c.opened_by) ?? "Staff" })),
+      last_closed: lastClosed,
       can_manage: canManage === true,
       max_discount_percent: maxDiscount,
       loyalty,

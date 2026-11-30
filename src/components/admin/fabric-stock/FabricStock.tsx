@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, Layers, Pencil, Plus, Trash2 } from "lucide-react";
+import { AlertCircle, Pencil, Plus, Trash2 } from "lucide-react";
 import { useT } from "@/i18n/client";
 import { taka } from "@/lib/pos/types";
 import { api, btnGhost, btnPrimary, card, field } from "@/components/admin/pos/api";
@@ -10,6 +10,7 @@ import { FabricHistory } from "./FabricHistory";
 import { SUPPLIER_PAY_METHODS } from "@/lib/pos/purchase-types";
 import { WASTAGE_REASONS, piecesFor, type FabricMove, type FabricWithStock } from "@/lib/custom-jersey/fabric-stock";
 import { SupplierPicker, type SupplierOption } from "@/components/admin/pickers";
+import { PageBar } from "@/components/admin/shell/ControlPanel";
 
 type Action = "purchase" | "used" | "wastage" | "adjust";
 const ACTIONS: Action[] = ["purchase", "used", "wastage", "adjust"];
@@ -55,13 +56,9 @@ export default function FabricStock() {
   }
 
   return (
-    <div className="p-space-base max-w-5xl space-y-6">
-      <div>
-        <h1 className="font-display text-xl uppercase font-bold text-primary mb-1 flex items-center gap-2"><Layers className="w-5 h-5" /> {t("shop.fabricStock.title")}</h1>
-        <p className="text-sm text-text-muted">{t("shop.fabricStock.intro")}</p>
-        <button className={`${btnPrimary} mt-3`} onClick={() => setAdding((a) => !a)}><Plus className="w-4 h-4" /> {t("shop.fabricStock.addFabric")}</button>
-        {error && <div className="flex items-center gap-2 text-sm text-badge-discount bg-badge-discount/10 rounded-lg px-3 py-2 mt-3" role="alert"><AlertCircle className="w-4 h-4 shrink-0" /> {error}</div>}
-      </div>
+    <div className="max-w-5xl space-y-6">
+      <PageBar primary={<button className={`${btnPrimary} h-8 py-0`} onClick={() => setAdding((a) => !a)}><Plus className="w-4 h-4" /> {t("shop.fabricStock.addFabric")}</button>} />
+      {error && <div className="flex items-center gap-2 text-sm text-badge-discount bg-badge-discount/10 rounded-lg px-3 py-2" role="alert"><AlertCircle className="w-4 h-4 shrink-0" /> {error}</div>}
 
       {adding && (
         <FabricForm

@@ -86,7 +86,10 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
   Products, stock, customers are shared: the offline pages re-export the online ones. Old `/admin/<page>` URLs are
   redirected in `middleware.ts` via `lib/admin/paths.ts`. A new page needs a nav entry and `admin.nav.<id>.{name,desc}` text.
   The site header/footer are hidden under `/admin` (`components/layout/SiteChrome.tsx`).
-- Offline app: `/admin/offline` (shop cards, `api/admin/store/overview`), `/admin/offline/pos` = full-screen register
+- Admin UI kit (Odoo-style, 2026-11-30): `components/admin/shell/` — `<PageBar>` fills the shop shell's control-panel row (title, primary, ⋮, search, right),
+  `SearchFacets`, `DateRangeButton`, `DataTable`, `EmptyState`, `Record.tsx` (record page parts + `Timeline`), `CommandPalette` (Ctrl+K). New shop pages use these, not their own h1.
+  Shop menus = `OFFLINE_MENUS` in `nav.ts`. Bills: `components/admin/pos/bills/` (list + `/admin/offline/orders/[id]` record page).
+- Offline app: `/admin/offline` = Odoo-style app grid (one tile per page the person may open, `app/admin/offline/page.tsx`); `/admin/offline/dashboard` = shop summary (shop cards, `api/admin/store/overview`; owner sees `TodaySummary`), `/admin/offline/pos` = full-screen register
   (`components/admin/pos/register/`: bill + numpad, product grid, payment screen; text `shop.register.*`), `orders` (bills/returns),
   `custom-jersey`, `cash` (drawer), `branches` (= `showrooms` table); receipts at `/admin/offline/pos/{receipt,custom-receipt}/[id]`.
   Online dashboard: `/admin/online` (`api/admin/overview`); guide text in `components/admin/help/guide.ts`.

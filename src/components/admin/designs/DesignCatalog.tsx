@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Check, ChevronLeft, ChevronRight, EyeOff, ImagePlus, Images, Loader2, Maximize, Pencil, Plus, Search, Shirt, Star, Trash2, X } from "lucide-react";
+import { Check, ChevronLeft, ExternalLink, ChevronRight, EyeOff, ImagePlus, Images, Loader2, Maximize, Pencil, Plus, Search, Shirt, Star, Trash2, X } from "lucide-react";
 import { ScrollRow } from "@/components/ui/ScrollRow";
 import { useT } from "@/i18n/client";
 import { usePasteDrop } from "@/components/custom-jersey/usePasteDrop";
@@ -11,6 +11,7 @@ import { DesignSlideshow } from "./DesignSlideshow";
 import { readUrlParam, useUrlState, writeUrlParams } from "@/lib/url-state";
 import { api, btnGhost, btnPrimary, field } from "@/components/admin/pos/api";
 import { optimizeImageFile } from "@/lib/media/client-optimize";
+import { PageBar } from "@/components/admin/shell/ControlPanel";
 
 const URL_ = "/api/admin/custom-jersey/designs";
 
@@ -185,29 +186,25 @@ export function DesignCatalog() {
 
   return (
     <div {...dropProps} className={`flex flex-col gap-3 ${dragging ? "ring-2 ring-accent-gold rounded-lg" : ""}`}>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl uppercase font-bold text-primary">{t("shop.designs.title")}</h1>
-          <p className="text-sm text-text-muted max-w-2xl">
-            {t("shop.designs.intro")}{" "}
-            <Link href="/custom-jersey/gallery" target="_blank" className="underline underline-offset-2">/custom-jersey/gallery</Link>
-          </p>
-        </div>
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-        <button
-          type="button"
-          disabled={!designs?.some((d) => d.is_published !== false)}
-          onClick={() => setShow({ list: (designs ?? []).filter((d) => d.is_published !== false), start: 0 })}
-          className={`${btnPrimary} h-10 shrink-0`}
-        >
-          <Maximize className="w-4 h-4" /> {t("shop.designs.showFullscreen")}
-        </button>
-        <div className="relative flex-1 sm:w-72">
-          <Search className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("shop.designs.search")} className={`${field} pl-8 h-10`} />
-        </div>
-        </div>
-      </div>
+      <PageBar
+        primary={
+          <button
+            type="button"
+            disabled={!designs?.some((d) => d.is_published !== false)}
+            onClick={() => setShow({ list: (designs ?? []).filter((d) => d.is_published !== false), start: 0 })}
+            className={`${btnPrimary} h-8 py-0 shrink-0`}
+          >
+            <Maximize className="w-4 h-4" /> {t("shop.designs.showFullscreen")}
+          </button>
+        }
+        menu={[{ label: t("shop.designs.openGallery"), icon: ExternalLink, href: "/custom-jersey/gallery", external: true }]}
+        center={
+          <div className="relative w-full md:max-w-[34rem]">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("shop.designs.search")} className="w-full h-[2.375rem] rounded-full border border-border-light bg-surface-card pl-9 pr-3 text-sm text-on-surface placeholder:text-text-muted outline-none focus:ring-2 focus:ring-accent-gold/20" />
+          </div>
+        }
+      />
 
       {error && <p className="text-sm text-badge-discount bg-badge-discount/10 rounded px-3 py-2">{error}</p>}
 

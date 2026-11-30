@@ -21,19 +21,23 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     if (error) return bad(explainPosError(error.message), 500);
     if (!sale) return bad("Sale not found", 404);
 
-    const [items, payments, returns, showroom] = await Promise.all([
+    const [items, payments, returns, showroom, session] = await Promise.all([
       db.from("pos_sale_items").select("*").eq("sale_id", sale.id).order("id"),
       db.from("pos_payments").select("id, type, method, amount, reference, created_at").eq("sale_id", sale.id).order("created_at"),
-      db.from("pos_returns").select("id, reason, refund_amount, refund_method, items, created_at").eq("sale_id", sale.id).order("created_at"),
+      db.from("pos_returns").select("*").eq("sale_id", sale.id).order("created_at"),
       db.from("showrooms").select("name, address").eq("id", sale.showroom_id).maybeSingle(),
+      sale.session_id ? db.from("pos_sessions").select("id, opened_at, closed_at, status, opened_by").eq("id", sale.session_id).maybeSingle() : Promise.resolve({ data: null }),
     ]);
-    const names = await staffNames(db, [sale.sold_by]);
+    const returnRows = (returns.data ?? []) as { created_by?: string | null }[];
+    const names = await staffNames(db, [sale.sold_by, session.data?.opened_by, ...returnRows.map((r) => r.created_by)]);
     return NextResponse.json({
       sale: { ...sale, staff: sale.sold_by ? names.get(sale.sold_by) ?? "Staff" : "" },
       items: items.data ?? [],
       payments: payments.data ?? [],
-      returns: returns.data ?? [],
+      // Who took each return back (the bill's history).
+      returns: returnRows.map((r) => ({ ...r, staff: r.created_by ? names.get(r.created_by) ?? "Staff" : "" })),
       showroom: showroom.data ?? null,
+      session: session.data ? { ...session.data, staff: names.get(session.data.opened_by) ?? "Staff" } : null,
     });
   } catch (error) {
     return failed(error);

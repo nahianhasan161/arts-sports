@@ -75,6 +75,8 @@ export interface SaleDetail {
     note: string | null;
     staff: string;
     created_at: string;
+    session_id?: string | null;
+    customer_id?: string | null;
   };
   items: {
     id: string;
@@ -90,8 +92,22 @@ export interface SaleDetail {
     returned_quantity: number;
   }[];
   payments: { id: string; type: "charge" | "refund"; method: string; amount: number; reference: string | null; created_at: string }[];
-  returns: { id: string; reason: string | null; refund_amount: number; refund_method: string; created_at: string }[];
+  returns: {
+    id: string;
+    reason: string | null;
+    refund_amount: number;
+    refund_method: string;
+    created_at: string;
+    /** Value of the goods taken back, before a part refund (20261128110000). */
+    full_amount?: number | null;
+    restocked?: boolean;
+    items?: { sale_item_id: string; quantity: number }[];
+    /** Who took it back. */
+    staff?: string;
+  }[];
   showroom: { name: string; address: string | null } | null;
+  /** The cash drawer the bill was rung up in. */
+  session?: { id: string; opened_at: string; closed_at: string | null; status: string; staff: string } | null;
 }
 
 export const taka = (n: number | string | null | undefined) => `৳${new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 }).format(Number(n) || 0)}`;

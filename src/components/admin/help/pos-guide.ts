@@ -20,7 +20,7 @@ export const POS_GUIDE: Topic[] = [
       { bn: "“রেজিস্টার খুলুন” চাপুন। এখন বিক্রি শুরু করা যাবে। কার্ডের বোতামটি বদলে “বিক্রি চালিয়ে যান” হয়ে যাবে।", en: "Press “Open register”. You can now sell. The button on the card changes to “Continue selling”." },
       { bn: "প্রতিজন ক্যাশিয়ারের নিজের আলাদা ড্রয়ার। দিন শেষে বন্ধ না করা পর্যন্ত এটি খোলা থাকে।", en: "Each cashier has their own drawer. It stays open until it is closed at the end of the day." },
     ],
-    href: "/admin/offline",
+    href: "/admin/offline/dashboard",
     action: { bn: "দোকানের সারাংশ খুলুন", en: "Open Shop overview" },
   },
   {

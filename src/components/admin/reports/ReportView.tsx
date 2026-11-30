@@ -14,6 +14,7 @@ import type { ExpenseCategory, ExpenseMethod, ExpensePlace } from "@/lib/admin/e
 import ExpenseForm from "./ExpenseForm";
 import { SIDE_CHANNELS, SIDE_PLACES, headline, marginPct, net, profit, slotSpent, sumMoney, type Side } from "./math";
 import { downloadCsv } from "./csv";
+import { PageBar } from "@/components/admin/shell/ControlPanel";
 
 type Icon = React.ComponentType<{ className?: string }>;
 
@@ -180,31 +181,24 @@ export default function ReportView() {
   const chip = (on: boolean) => `rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${on ? "border-accent-gold bg-accent-gold text-white" : "border-border-light text-on-surface hover:border-accent-gold"}`;
 
   return (
-    <div className="space-y-5 max-w-7xl mx-auto print:max-w-none print:space-y-3 print:text-[11px]">
-      {/* Title + actions */}
-      <div className="print:hidden flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-primary">{t("admin.report.title")}</h1>
-          <p className="text-sm text-text-muted">{t("admin.report.intro")}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => setAdding((a) => !a)} className={btnPrimary} disabled={data ? !data.expenses.ready : true}>
+    <div className="space-y-5 print:max-w-none print:space-y-3 print:text-[11px]">
+      <PageBar
+        primary={
+          <button type="button" onClick={() => setAdding((a) => !a)} className={`${btnPrimary} h-8 py-0`} disabled={data ? !data.expenses.ready : true}>
             <Plus className="w-4 h-4" />
             {t("admin.report.spending.add")}
           </button>
-          <button type="button" onClick={() => window.print()} className={btnGhost} disabled={!data}>
-            <Printer className="w-4 h-4" />
-            {t("admin.report.print")}
-          </button>
-          <button type="button" onClick={exportCsv} className={btnGhost} disabled={!data}>
-            <Download className="w-4 h-4" />
-            {t("admin.report.csv")}
-          </button>
-          <button type="button" onClick={() => void load()} className={btnGhost} aria-label={t("admin.report.reload")} title={t("admin.report.reload")}>
+        }
+        menu={[
+          { label: t("admin.report.print"), icon: Printer, onClick: () => window.print(), disabled: !data },
+          { label: t("admin.report.csv"), icon: Download, onClick: exportCsv, disabled: !data },
+        ]}
+        right={
+          <button type="button" onClick={() => void load()} className={`${btnGhost} h-8 py-0`} aria-label={t("admin.report.reload")} title={t("admin.report.reload")}>
             <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
           </button>
-        </div>
-      </div>
+        }
+      />
 
       {/* Print header */}
       <div className="hidden print:block border-b border-black pb-2">

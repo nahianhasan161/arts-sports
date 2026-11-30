@@ -11,7 +11,7 @@ export function legacyAdminPath(pathname: string): string | null {
   if (!first || first === "online" || first === "offline") return null;
   if (rest === "pos") return "/admin/offline/orders"; // only ever linked with ?receipt=
   if (first === "pos") return `/admin/offline/${rest}`;
-  if (rest === "store") return "/admin/offline";
+  if (rest === "store") return "/admin/offline/dashboard";
   if (first === "store") return `/admin/offline/${rest.slice("store/".length)}`;
   return `/admin/online/${rest}`;
 }

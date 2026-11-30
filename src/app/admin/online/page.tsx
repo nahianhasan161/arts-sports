@@ -113,7 +113,7 @@ function AdminDashboard() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <Stat label={t("admin.dash.ordersToday")} value={num(data.orders_today, locale)} icon={ShoppingCart} tone="blue" href="/admin/online/orders" />
         <Stat label={t("admin.dash.salesToday")} value={formatMoney(Math.round(data.sales_today), locale)} icon={Banknote} tone="green" href="/admin/online/payments" />
-        <Stat label={t("admin.dash.shopToday")} value={formatMoney(Math.round(data.shop_today), locale)} icon={Store} tone="purple" href="/admin/offline" />
+        <Stat label={t("admin.dash.shopToday")} value={formatMoney(Math.round(data.shop_today), locale)} icon={Store} tone="purple" href="/admin/offline/dashboard" />
         <Stat label={t("admin.dash.toProcess")} value={num(data.pending_orders, locale)} icon={Clock} tone="amber" href="/admin/online/orders" />
       </div>
 

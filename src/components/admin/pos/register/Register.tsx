@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTheme } from "@/lib/theme";
 import { useAdminAccess } from "@/components/admin/access";
-import { ArrowLeft, Camera, Coins, EllipsisVertical, MapPin, Phone, History, Menu, PauseCircle, Plus, Printer, ScanLine, Search, Shirt, Ticket, Trash2, Upload, X, ShoppingCart, LayoutGrid, LifeBuoy, Monitor, Moon, Sun, Download, Banknote, RotateCw, ChevronLeft, KeyRound, UserRound, Eye, EyeOff, Pencil } from "lucide-react";
+import { ArrowLeft, Camera, Coins, EllipsisVertical, MapPin, Phone, History, Menu, PauseCircle, Plus, Printer, ScanLine, Search, Shirt, Ticket, Trash2, Upload, X, ShoppingCart, LayoutGrid, LifeBuoy, Monitor, Moon, Sun, Download, Banknote, RotateCw, ChevronLeft, KeyRound, UserRound, Eye, EyeOff, Pencil, Check, ChevronDown, Store, FolderPlus, PackagePlus } from "lucide-react";
 import { ScrollRow } from "@/components/ui/ScrollRow";
 import { useT } from "@/i18n/client";
 import { useConfirm } from "@/components/ui/confirm";
@@ -16,16 +16,16 @@ import { OFFLINE, REGISTER } from "@/components/admin/nav";
 import { LanguageToggle } from "@/components/layout/Preferences";
 import { api, btnGhost, btnPrimary, dateTime, field } from "../api";
 import { CameraScan } from "../CameraScan";
-import { DayTab, type SessionInfo } from "../DayTab";
+import { DayTab, LastCloseButton, type SessionInfo } from "../DayTab";
 import { CustomRegister } from "./CustomRegister";
 import { useUrlState } from "@/lib/url-state";
 import { Dialog, OrderPad, SwipeRow, applyKey, type OrderMode, type PadKey } from "./parts";
 import { PaymentScreen, type Pay } from "./PaymentScreen";
 import { PointsPanel } from "./PointsPanel";
+import { ModeSwitch } from "../ModeSwitch";
 import { DEFAULT_LOYALTY_RULES, maxRedeemable, pointsValue, type LoyaltyRules } from "@/lib/loyalty";
 import { OrdersView } from "./OrdersView";
-import { QuickAdd, type QuickAddTab } from "./QuickAdd";
-import { ProductEditor } from "@/components/admin/purchases/QuickAdd";
+import { NewCategory, NewProduct, ProductEditor } from "@/components/admin/purchases/QuickAdd";
 import { searchLocal, useCatalogIndex } from "@/lib/pos/catalog-store";
 import { labelRef } from "@/lib/pos/label-code";
 
@@ -96,7 +96,7 @@ function initials(name: string) {
   return parts.length > 1 ? parts.map((p) => p[0]).join("").slice(0, 3).toUpperCase() : name;
 }
 
-type Popup = "customer" | "discount" | "held" | "past" | "custom" | "drawer" | "note" | "menu" | "more" | "add" | null;
+type Popup = "shop" | "customer" | "discount" | "held" | "past" | "custom" | "drawer" | "note" | "menu" | "more" | "newProduct" | "newCategory" | null;
 type Mode = OrderMode;
 
 /** A bill parked in another order tab (kept in this browser tab only). */
@@ -190,7 +190,7 @@ export function Register() {
   const [pays, setPays] = useState<Pay[]>([]);
   const [done, setDone] = useState<Done | null>(null);
   const [popupRaw, setPopupRaw] = useUrlState<NonNullable<Popup> | "">("popup", "", {
-    fromUrl: (s) => (["customer", "discount", "held", "past", "drawer", "note", "menu", "more", "add"].includes(s) ? (s as NonNullable<Popup>) : null),
+    fromUrl: (s) => (["customer", "discount", "held", "past", "drawer", "note", "menu", "more", "newProduct", "newCategory"].includes(s) ? (s as NonNullable<Popup>) : null),
   });
   const popup: Popup = popupRaw || null;
   const setPopup = useCallback((p: Popup) => setPopupRaw(p ?? ""), [setPopupRaw]);
@@ -224,14 +224,12 @@ export function Register() {
   const { userName, isStaff } = useAdminAccess();
   // Creating products/categories needs an admin account (the APIs use requireAdmin).
   const canAdd = !isStaff;
-  const [addTab, setAddTab] = useState<QuickAddTab>("product");
+  const [newMenu, setNewMenu] = useState(false);
   // "Edit products" mode: tapping a tile opens the full product form instead of adding it to the bill.
   const [editProducts, setEditProducts] = useState(false);
   const [editingProduct, setEditingProduct] = useState<string | null>(null);
-  const openAdd = (tab: QuickAddTab) => {
-    setAddTab(tab);
-    setPopup("add");
-  };
+  // Same "New" forms as the purchase screen: the full product form and the category form.
+  const openAdd = (tab: "product" | "category") => setPopup(tab === "product" ? "newProduct" : "newCategory");
   const router = useRouter();
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
   useEffect(() => {
@@ -911,6 +909,19 @@ export function Register() {
     if (!localReady) void list(q.trim(), false);
   }
 
+  // Shop chip in the header. The drawer belongs to one shop, so with a drawer
+  // open, picking another shop opens the drawer to close it first; the
+  // open-register box then starts on the picked shop.
+  const pickShop = (id: string) => {
+    setWantedShop(id);
+    setOpenShop(id);
+    const url = new URL(window.location.href);
+    url.searchParams.set("shop", id);
+    window.history.replaceState(null, "", url.toString());
+    if (sessionOpen && id !== showroomId) setPopup("drawer");
+    else setPopup(null);
+  };
+
   async function openRegister() {
     setBusy(true);
     const res = await api("/api/admin/pos/session", { action: "open", showroom_id: openShop || showroomId, opening_float: Number(float) || 0 });
@@ -1059,6 +1070,7 @@ export function Register() {
     <div className="h-screen flex flex-col bg-surface overflow-hidden">
       {/* Top bar */}
       <header className="h-14 bg-surface-card border-b border-border-light flex items-center gap-2 px-2 flex-shrink-0">
+        <ModeSwitch current="sell" unsaved={lines.length > 0 || drafts.some((d) => d.lines.length > 0)} />
         <div className="hidden sm:flex rounded-md border border-border-light overflow-hidden text-sm font-semibold">
           <button type="button" onClick={() => setView("register")} className={`h-10 px-3 border-r border-border-light ${view === "register" ? "bg-primary/10 text-on-surface" : "text-on-surface-variant hover:bg-surface-subtle"}`}>
             {t("shop.register.registerTab")}
@@ -1126,12 +1138,38 @@ export function Register() {
           <PauseCircle className="w-5 h-5" />
           {held.length > 0 && <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-accent-gold text-white text-[11px] font-bold flex items-center justify-center tabular-nums">{held.length}</span>}
         </button>
-        {canAdd && <button type="button" onClick={() => openAdd("product")} className="h-10 px-3 rounded-md border border-border-light text-on-surface-variant hover:bg-surface-subtle flex items-center justify-center gap-1.5 text-sm font-semibold flex-shrink-0" title={t("shop.register.quickAddTitle")}>
-          <Plus className="w-5 h-5" /> <span className="hidden sm:inline">{t("shop.register.quickAdd")}</span>
-        </button>}
-        <span className="hidden md:flex h-9 px-3 items-center rounded-md bg-primary text-primary-foreground text-sm font-bold max-w-[10rem] truncate" title={sessionOpen ? t("shop.register.open") : t("shop.register.closed")}>
-          {shopName || "—"}
-        </span>
+        {canAdd && (
+          <div className="relative flex-shrink-0">
+            <button type="button" onClick={() => setNewMenu((o) => !o)} className="h-10 px-3 rounded-md bg-primary text-primary-foreground hover:opacity-90 flex items-center gap-1.5 text-sm font-semibold" aria-haspopup="menu" aria-expanded={newMenu}>
+              <Plus className="w-5 h-5" /> <span className="hidden sm:inline">{t("shop.purchase.newMenu")}</span> <ChevronDown className="w-4 h-4" />
+            </button>
+            {newMenu && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setNewMenu(false)} />
+                <div role="menu" className="absolute right-0 top-full mt-1 z-50 w-52 rounded-md border border-border-light bg-surface-card shadow-lg py-1">
+                  {([
+                    ["newCategory", FolderPlus],
+                    ["newProduct", PackagePlus],
+                  ] as const).map(([key, Icon]) => (
+                    <button key={key} type="button" role="menuitem" onClick={() => { setNewMenu(false); setPopup(key); }} className="w-full px-3 py-2 flex items-center gap-2 text-sm text-on-surface hover:bg-surface-subtle text-left">
+                      <Icon className="w-4 h-4 text-on-surface-variant" /> {t(`shop.purchase.${key}`)}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+        {info.showrooms.length > 1 ? (
+          <button type="button" onClick={() => setPopup("shop")} className="hidden md:flex h-9 px-3 items-center gap-1.5 rounded-md bg-primary text-primary-foreground text-sm font-bold max-w-[12rem] hover:opacity-90" title={t("shop.register.switchShop")}>
+            <span className="truncate">{shopName || "—"}</span>
+            <ChevronDown className="w-4 h-4 flex-shrink-0" />
+          </button>
+        ) : (
+          <span className="hidden md:flex h-9 px-3 items-center rounded-md bg-primary text-primary-foreground text-sm font-bold max-w-[10rem] truncate" title={sessionOpen ? t("shop.register.open") : t("shop.register.closed")}>
+            {shopName || "—"}
+          </span>
+        )}
         <button type="button" onClick={() => setPopup("menu")} className="relative h-10 w-10 flex items-center justify-center rounded-md text-on-surface hover:bg-surface-subtle" aria-label={t("shop.register.menu")}>
           <Menu className="w-5 h-5" />
           {held.length > 0 && <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-accent-gold" />}
@@ -1464,20 +1502,33 @@ export function Register() {
         />
       )}
 
-      {popup === "add" && (
-        <QuickAdd
-          categories={categories}
-          initialTab={addTab}
-          defaultCategory={category}
+      {popup === "newProduct" && (
+        <NewProduct
           onClose={() => setPopup(null)}
-          onSaved={(kind) => {
+          onSaved={() => {
+            setPopup(null);
             cache.current.clear();
-            if (kind === "category") gotCategories.current = false;
-            void checkCatalog();
+            gotCategories.current = false;
+            void checkCatalog(true);
             void loadStock(showroomId);
             void list(q, false);
           }}
         />
+      )}
+
+      {popup === "newCategory" && (
+        <Dialog title={t("shop.purchase.newCategory")} onClose={() => setPopup(null)}>
+          <NewCategory
+            onCancel={() => setPopup(null)}
+            onSaved={() => {
+              setPopup(null);
+              cache.current.clear();
+              gotCategories.current = false;
+              void checkCatalog();
+              void list(q, false);
+            }}
+          />
+        </Dialog>
       )}
 
       {popup === "note" && (
@@ -1662,6 +1713,30 @@ export function Register() {
         </Dialog>
       )}
 
+      {popup === "shop" && (
+        <Dialog title={t("shop.register.switchShop")} onClose={() => setPopup(null)}>
+          {sessionOpen && <p className="mb-3 text-sm text-text-muted">{t("shop.register.switchShopHint", { shop: shopName })}</p>}
+          <ul className="flex flex-col gap-1">
+            {info.showrooms.map((r) => {
+              const current = r.id === showroomId;
+              return (
+                <li key={r.id}>
+                  <button
+                    type="button"
+                    onClick={() => pickShop(r.id)}
+                    className={`w-full flex items-center gap-3 rounded-lg border px-3 py-3 text-left text-sm font-semibold ${current ? "border-primary bg-primary/10 text-on-surface" : "border-border-light text-on-surface hover:bg-surface-subtle"}`}
+                  >
+                    <Store className="w-4 h-4 text-text-muted flex-shrink-0" />
+                    <span className="flex-1 truncate">{r.name}</span>
+                    {current && <Check className="w-4 h-4 text-primary flex-shrink-0" />}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </Dialog>
+      )}
+
       {popup === "drawer" && sessionOpen && (
         <Dialog title={t("shop.register.cashDrawer")} onClose={() => setPopup(null)} wide>
           <DayTab info={info} reload={loadInfo} />
@@ -1687,6 +1762,7 @@ export function Register() {
               {t("shop.day.openingFloat")}
               <input value={float} onChange={(e) => setFloat(e.target.value)} className={`${field} py-3 text-lg font-normal`} inputMode="decimal" placeholder="0" autoFocus />
             </label>
+            <LastCloseButton info={info} showroomId={openShop || showroomId} onUse={setFloat} />
             {error && <p className="text-sm text-badge-discount">{error}</p>}
             <button type="button" className="h-12 rounded-xl bg-accent-gold text-white font-bold hover:opacity-90 disabled:opacity-40" disabled={busy || info.showrooms.length === 0} onClick={openRegister}>
               {t("shop.register.openRegister")}

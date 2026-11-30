@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { readUrlParam } from "@/lib/url-state";
 import { Download, MessageCircle, Phone, Search, Send, X } from "lucide-react";
 import { useT } from "@/i18n/client";
 import { taka } from "@/lib/pos/types";
@@ -61,6 +62,16 @@ export default function CustomersPage() {
   const [messageOpen, setMessageOpen] = useState(false);
   const [messageResult, setMessageResult] = useState<string | null>(null);
 
+  // ?q=<phone> (from a bill or Ctrl+K): search for it, and open the customer when it is the only match.
+  const autoOpen = useRef(false);
+  useEffect(() => {
+    const fromLink = readUrlParam("q");
+    if (!fromLink) return;
+    autoOpen.current = true;
+    const timer = setTimeout(() => setQ(fromLink), 0);
+    return () => clearTimeout(timer);
+  }, []);
+
   const filters = `q=${encodeURIComponent(q)}&segment=${segment}&tag=${encodeURIComponent(tag)}&bought=${encodeURIComponent(bought)}`;
 
   const load = useCallback(async () => {
@@ -72,12 +83,21 @@ export default function CustomersPage() {
     setTotal(res.data.total);
     setSmsReady(res.data.sms_ready);
     setTags((current) => [...new Set([...current, ...res.data.tags])].sort());
-  }, [filters]);
+    if (autoOpen.current && q) {
+      autoOpen.current = false;
+      if (res.data.customers.length === 1) void openRef.current(res.data.customers[0].id);
+    }
+  }, [filters, q]);
 
   useEffect(() => {
     const timer = setTimeout(() => void load(), q || bought ? 350 : 0);
     return () => clearTimeout(timer);
   }, [load, q, bought]);
+
+  const openRef = useRef<(id: string) => Promise<void>>(async () => {});
+  useEffect(() => {
+    openRef.current = open;
+  });
 
   async function open(id: string) {
     const res = await api<Detail>(`/api/admin/customers/${id}`);
