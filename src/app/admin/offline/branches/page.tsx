@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Building2, MapPin, Pencil, Plus } from "lucide-react";
+import { Building2, MapPin, Pencil, Plus, Trash2 } from "lucide-react";
 import { useT } from "@/i18n/client";
 import PageSkeleton from "@/components/ui/PageSkeleton";
 import { formatMoney } from "@/i18n";
@@ -50,6 +50,17 @@ export default function BranchesPage() {
     setBusy(true);
     setError(null);
     const res = await api("/api/admin/store/branches", body, method);
+    setBusy(false);
+    if (!res.ok) return setError(res.error);
+    setEditing(null);
+    await load();
+  }
+
+  async function remove(b: Branch) {
+    if (!window.confirm(t("admin.branches.deleteConfirm", { name: b.name }))) return;
+    setBusy(true);
+    setError(null);
+    const res = await api(`/api/admin/store/branches?id=${encodeURIComponent(b.id)}`, undefined, "DELETE");
     setBusy(false);
     if (!res.ok) return setError(res.error);
     setEditing(null);
@@ -137,6 +148,12 @@ export default function BranchesPage() {
                   <button disabled={busy} onClick={() => void send({ id: b.id, is_active: !b.is_active }, "PATCH")} className={btnGhost} title={b.is_active ? t("admin.branches.closeHint") : undefined}>
                     {b.is_active ? t("admin.branches.closeShop") : t("admin.branches.reopen")}
                   </button>
+                  {branches.length > 1 && (
+                    <button disabled={busy} onClick={() => void remove(b)} className={`${btnGhost} text-badge-discount`} title={t("admin.branches.deleteHint")}>
+                      <Trash2 className="w-4 h-4" />
+                      {t("admin.branches.delete")}
+                    </button>
+                  )}
                 </div>
               </li>
             )

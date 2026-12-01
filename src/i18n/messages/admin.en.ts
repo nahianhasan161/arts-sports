@@ -373,6 +373,9 @@ export const adminEn = {
     onlineNote: "Stock in every open shop is also available to website customers.",
     todaySales: "Today",
     stockPieces: "{n} pieces in stock",
+    delete: "Delete",
+    deleteHint: "Removes a shop added by mistake. A shop with sales, drawers or purchases cannot be deleted; close it instead.",
+    deleteConfirm: "Delete \"{name}\" for good? This cannot be undone.",
   },
 };
 

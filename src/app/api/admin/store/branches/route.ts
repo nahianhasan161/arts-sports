@@ -11,8 +11,11 @@ import { dhakaDayStart, shopSalesSince } from "@/lib/admin/overview";
  * GET   /api/admin/store/branches                  every shop, open or closed
  * POST  /api/admin/store/branches  { name, address }
  * PATCH /api/admin/store/branches  { id, name?, address?, is_active? }
+ * DELETE /api/admin/store/branches?id=       only an unused shop (no history)
  *
- * Shops are closed, never deleted: old sales and stock history point at them.
+ * A shop with history is closed, not deleted: old sales and stock history point
+ * at it. DELETE is for a shop added by mistake: it needs another shop to exist
+ * and nothing recorded against this one (its empty stock rows go with it).
  */
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
@@ -96,6 +99,63 @@ export async function PATCH(request: Request) {
 
     const { error } = await db.from("showrooms").update(patch).eq("id", id);
     if (error) return bad(error.message, 500);
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    return failed(error);
+  }
+}
+
+/** Tables that keep history against a shop. Any row here blocks a delete. */
+const HISTORY: { table: string; label: string }[] = [
+  { table: "pos_sales", label: "bills" },
+  { table: "pos_sessions", label: "cash drawers" },
+  { table: "pos_cash_moves", label: "cash moves" },
+  { table: "inventory_movements", label: "stock history" },
+  { table: "stock_receipts", label: "purchases" },
+  { table: "stock_lots", label: "stock lots" },
+  { table: "stock_units", label: "numbered pieces" },
+  { table: "supplier_stock", label: "supplier stock" },
+  { table: "expenses", label: "spendings" },
+];
+
+export async function DELETE(request: Request) {
+  try {
+    const { user: actor } = await requirePermission("settings.manage");
+    const db = getServiceSupabase(actor);
+    const id = text(new URL(request.url).searchParams.get("id"), 120);
+    if (!id) return bad("Choose a shop");
+
+    const [{ count: others }, { count: otherOpen }] = await Promise.all([
+      db.from("showrooms").select("id", { count: "exact", head: true }).neq("id", id),
+      db.from("showrooms").select("id", { count: "exact", head: true }).eq("is_active", true).neq("id", id),
+    ]);
+    if (!others) return bad("This is your only shop, so it cannot be deleted.");
+    if (!otherOpen) return bad("Every other shop is closed. Open another shop first, the website sells from its stock.");
+
+    const counts = await Promise.all(
+      HISTORY.map(async ({ table, label }) => {
+        const { count, error } = await db.from(table).select("*", { count: "exact", head: true }).eq("showroom_id", id);
+        // A table missing on this database (older migration) holds no history.
+        if (error && error.code !== "42P01" && error.code !== "PGRST205") throw new Error(error.message);
+        return count ? label : null;
+      })
+    );
+    const used = counts.filter(Boolean);
+    if (used.length) return bad(`This shop has history (${used.join(", ")}), so it cannot be deleted. Close it instead.`);
+
+    const { data: stock, error: stockErr } = await db.from("product_stock").select("quantity, reserved_quantity").eq("showroom_id", id).limit(20000);
+    if (stockErr) return bad(stockErr.message, 500);
+    if ((stock ?? []).some((r) => Number(r.quantity) !== 0 || Number(r.reserved_quantity) !== 0)) {
+      return bad("This shop still has stock. Move or adjust it to zero first, or close the shop instead.");
+    }
+
+    const del = await db.from("product_stock").delete().eq("showroom_id", id);
+    if (del.error) return bad(del.error.message, 500);
+    const { error } = await db.from("showrooms").delete().eq("id", id);
+    if (error) {
+      if (error.code === "23503") return bad("Something still points at this shop, so it cannot be deleted. Close it instead.");
+      return bad(error.message, 500);
+    }
     return NextResponse.json({ ok: true });
   } catch (error) {
     return failed(error);
