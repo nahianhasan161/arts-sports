@@ -27,6 +27,8 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 - Migrations live: every file in `supabase/migrations` up to `20261130100000` (2026-11-30). Never record/run `20261007230000_test_delete_fixed.sql` (one-off test, creates a fake admin). October files `20261011*`–`20261013*` are live but missing from the ledger, so a plain `apply-sql.mjs` run stops at them: use `--only <ts>` for new files.
 
 ## In Progress (uncommitted)
+- **Deployed live 2026-12-02** (Cloudflare version `c335bb92`, commit `3a04a64`, pushed to `cloudflare-migration`): everything in the notes below.
+  Wrangler warned the `www.artssportsbd.com` custom domain could not be attached (an existing DNS record for www); www already 301s to artssportsbd.com, so the site is fine.
 - **Camera permission button 2026-12-02** (no migration): `CameraScan.tsx` (register, purchase screen, trace) always shows "ক্যামেরার অনুমতি আবার চান"
   (stops the old camera, asks again, restarts). If the browser remembers a block (`permissions.query` = denied) it shows how to allow Camera in site settings
   + a reload button (a page can't make the browser prompt again). Text `shop.scan.cameraAskAgain/BlockedHelp/Reload`. Checked: tsc, eslint. Not tried on a phone.
