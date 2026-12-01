@@ -5,13 +5,13 @@ import { Printer } from "lucide-react";
 import { useT } from "@/i18n/client";
 import PageSkeleton from "@/components/ui/PageSkeleton";
 import { api, btnPrimary } from "@/components/admin/pos/api";
-import { QrCode } from "@/components/admin/pos/Codes";
-import { labelNumber, type LabelRef } from "@/lib/pos/label-code";
+import type { LabelRef } from "@/lib/pos/label-code";
+import { LabelSettings, LabelSheet, useLabelOptions, type LabelItem } from "@/components/admin/inventory/LabelSheet";
 
 /**
  * Labels for one supplier purchase: one per piece that came in, each carrying
  * that purchase's lot number (or, for a numbered product, the piece's own
- * number). A4 sticker sheet, 3 across and 8 down, same as Stock → Labels.
+ * number). Same sheets and settings as Stock → Labels (LabelSheet.tsx).
  * Opened from the purchase screen after saving.
  */
 interface LotLabel {
@@ -21,6 +21,7 @@ interface LotLabel {
   title: string;
   label: string;
   code: string | null;
+  price?: number | null;
   units: number[];
 }
 
@@ -29,6 +30,7 @@ export default function PurchaseLabelsPage({ params }: { params: Promise<{ id: s
   const { t } = useT();
   const [data, setData] = useState<{ receipt_no: number | null; lots: LotLabel[]; ready: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [options, setOptions] = useLabelOptions();
 
   useEffect(() => {
     void api<{ receipt_no: number | null; lots: LotLabel[]; ready: boolean }>(`/api/admin/stock/lots?receipt_id=${encodeURIComponent(id)}`).then((res) =>
@@ -49,6 +51,7 @@ export default function PurchaseLabelsPage({ params }: { params: Promise<{ id: s
     else for (let i = 0; i < Math.min(lot.qty, 500); i++) labels.push({ key: `p${lot.code}:${i}`, lot, ref: null });
   }
   const noCode = data.lots.filter((l) => !l.code).length;
+  const items: LabelItem[] = labels.map(({ key, lot, ref }) => ({ key, title: lot.title, label: lot.label, code: lot.code ?? "", cost: lot.cost, price: lot.price ?? null, ref }));
 
   return (
     <div className="p-4 flex flex-col gap-3 bg-white min-h-screen text-black">
@@ -60,22 +63,10 @@ export default function PurchaseLabelsPage({ params }: { params: Promise<{ id: s
           <Printer className="w-4 h-4" /> {t("shop.labels.print", { n: labels.length })}
         </button>
       </div>
-      <style>{`@media print { @page { size: A4; margin: 8mm; } body { background: #fff !important; } }`}</style>
-      <div className="grid grid-cols-3 gap-x-[3mm] gap-y-0 bg-white max-w-[194mm]">
-        {labels.map(({ key, lot, ref }) => {
-          const n = labelNumber(lot.code ?? "", lot.cost, ref);
-          return (
-            <div key={key} className="h-[35mm] px-[3mm] py-[2mm] flex flex-col items-center justify-center text-black text-center overflow-hidden break-inside-avoid border border-dashed border-gray-200 print:border-0">
-              <p className="text-[9px] font-semibold leading-tight line-clamp-2 w-full">
-                {lot.title} {lot.label && `· ${lot.label}`}
-              </p>
-              <QrCode value={n.bars} size={96} className="w-[20mm] h-[20mm] my-[0.8mm]" />
-              <p className="text-[9px] font-mono leading-none whitespace-nowrap">{n.text}</p>
-              {ref && <p className="text-[8px] font-semibold leading-none mt-[0.6mm]">{ref.kind === "lot" ? `L${ref.no}` : `#${ref.no}`}</p>}
-            </div>
-          );
-        })}
+      <div className="max-w-5xl">
+        <LabelSettings options={options} onChange={setOptions} />
       </div>
+      <LabelSheet items={items} options={options} />
     </div>
   );
 }

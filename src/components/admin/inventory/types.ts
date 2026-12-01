@@ -18,6 +18,8 @@ export interface StockRow {
   threshold: number;
   low: boolean;
   suppliers: { supplier_id: string; quantity: number }[];
+  /** Selling price (register price), for labels. */
+  price?: number | null;
 }
 
 export interface Supplier {

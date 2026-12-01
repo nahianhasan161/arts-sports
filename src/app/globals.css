@@ -282,6 +282,24 @@
   .logo-wave, .logo-bubble { animation: none; }
 }
 
+/* Page-loading bar (components/layout/NavProgress.tsx), storefront and admin. */
+.nav-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 9999;
+  height: 3px;
+  background: rgb(var(--c-accent-gold));
+  box-shadow: 0 0 8px rgb(var(--c-accent-gold) / 0.6);
+  border-radius: 0 9999px 9999px 0;
+  pointer-events: none;
+  transition: width 250ms ease-out;
+}
+.nav-progress[data-done] {
+  opacity: 0;
+  transition: width 200ms ease-out, opacity 250ms ease 180ms;
+}
+
 /* Storefront: home hero + custom-jersey catalogue */
 @keyframes as-float {
   0%, 100% { transform: translateY(0) rotate(var(--as-rot, 0deg)); }

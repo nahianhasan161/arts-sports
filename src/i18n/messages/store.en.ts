@@ -79,6 +79,7 @@ export const storeEn = {
     isNew: "New",
   },
   pdp: {
+    opening: "Opening the product…",
     related: { eyebrow: "More like this", title: "You may also like" },
     recent: { eyebrow: "Your history", title: "Recently viewed" },
     save: "Save {amount} ({percent}% off)",

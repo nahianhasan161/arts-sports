@@ -171,3 +171,50 @@ Try the production build locally first with `npm run preview`
 - Remove the `TIGRIS_*` lines from `.env`.
 - Delete the old Tigris bucket and the Vercel project once nothing points at
   them.
+
+---
+
+## 9. Two sites: main + dev
+
+| Branch | Worker | Address | Database |
+| --- | --- | --- | --- |
+| `main` | `arts-sports` | https://arts-sports.arts-sports.workers.dev (later artssports.com) | live Supabase |
+| `dev` | `arts-sports-dev` (wrangler `env.dev`) | https://arts-sports-dev.arts-sports.workers.dev | separate dev Supabase |
+
+Work on `dev`, check it on the dev site, then merge `dev` → `main` to release.
+`.github/workflows/deploy.yml` builds and deploys on every push to either branch.
+
+### One-time setup
+
+1. **Dev database.** Create a new Supabase project (free). Then build its schema
+   from the migrations (`SUPABASE_PROJECT_REF` = the new project's ref; the
+   script skips the one-off test file):
+
+   ```bash
+   SUPABASE_PROJECT_REF=<dev-ref> SUPABASE_ACCESS_TOKEN=... node scripts/apply-sql.mjs
+   ```
+
+   Never run this without `SUPABASE_PROJECT_REF` when you mean dev: the default
+   is the live project. Demo data for dev:
+   `SUPABASE_PROJECT_REF=<dev-ref> node --env-file=.env.dev.local scripts/demo-data.mjs realistic`
+   (check the script reads the dev keys first). In the dev project:
+   Authentication → URL Configuration → add the dev address; create your admin user.
+2. **Dev page cache bucket:** `npx wrangler r2 bucket create artssports-next-cache-dev`.
+3. **Cloudflare API token:** dashboard → My Profile → API Tokens → template
+   "Edit Cloudflare Workers" (it includes R2 + Workers). Note the Account ID.
+4. **GitHub** → repo Settings:
+   - Secrets and variables → Actions → *Repository secrets*:
+     `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
+   - Environments → create `production` and `dev`. In each, add secret
+     `APP_ENV` = the whole env file for that site (same lines as `.env.local`).
+     - production: the current `.env.local` + `.env.production.local` values.
+     - dev: dev Supabase URL/keys, `NEXT_PUBLIC_SITE_URL=https://arts-sports-dev.arts-sports.workers.dev`,
+       `SITE_NOINDEX=1`. Leave out pixel / CAPI / GA keys, payment gateway,
+       courier and IndexNow keys so tests never send real events, charges or parcels.
+       R2 keys may be the same (dev uploads land in the same media bucket under new ids).
+   - Optional: under the `production` environment add "Required reviewers" so a
+     push to main waits for your click before going live.
+
+Manual deploy still works from this computer: `npm run deploy` = production
+(uses `.env.local` / `.env.production.local`). Don't deploy dev by hand with
+those files: they would bake the live keys into the dev site.

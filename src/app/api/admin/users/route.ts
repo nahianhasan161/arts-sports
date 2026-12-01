@@ -112,6 +112,11 @@ export async function PATCH(request: NextRequest) {
     const url = new URL(request.url);
     const action = url.searchParams.get("action");
     const body = await request.json();
+
+    if (action === "bulk") {
+      return bulkAction(supabase, body);
+    }
+
     const { id } = body;
 
     if (!id) {
@@ -327,6 +332,76 @@ export async function DELETE(request: NextRequest) {
   } catch (error) {
     return handleAdminError(error);
   }
+}
+
+type BulkOp = "role" | "ban" | "unban" | "delete";
+const BULK_MAX = 100;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * PATCH ?action=bulk { ids: string[], op: "role"|"ban"|"unban"|"delete", role? }
+ * Runs the same RPCs / guards as the single-row actions, one id at a time,
+ * and reports which ids worked and which failed (with the reason).
+ * Super Admins and the caller themself are skipped. Bulk role changes are
+ * limited to user/admin so nobody is made Super Admin by accident.
+ */
+async function bulkAction(
+  supabase: NonNullable<Awaited<ReturnType<typeof getSupabase>>>,
+  body: { ids?: unknown; op?: unknown; role?: unknown }
+) {
+  const op = body.op as BulkOp;
+  if (!["role", "ban", "unban", "delete"].includes(op)) {
+    return NextResponse.json({ error: "Invalid bulk action" }, { status: 400 });
+  }
+  const ids = Array.isArray(body.ids)
+    ? [...new Set(body.ids.filter((x): x is string => typeof x === "string" && UUID_RE.test(x)))]
+    : [];
+  if (ids.length === 0) {
+    return NextResponse.json({ error: "Select at least one user" }, { status: 400 });
+  }
+  if (ids.length > BULK_MAX) {
+    return NextResponse.json({ error: `At most ${BULK_MAX} users at a time` }, { status: 400 });
+  }
+  const role = body.role as UserRole;
+  if (op === "role" && role !== "user" && role !== "admin") {
+    return NextResponse.json({ error: "Invalid role" }, { status: 400 });
+  }
+
+  const { data: me } = await supabase.auth.getUser();
+  const callerId = me.user?.id ?? null;
+
+  const { data: targets } = await supabase.from("profiles").select("id, role").in("id", ids);
+  const roleOf = new Map((targets ?? []).map((t) => [t.id as string, t.role as UserRole]));
+
+  const done: string[] = [];
+  const failed: { id: string; error: string }[] = [];
+
+  for (const id of ids) {
+    if (!roleOf.has(id)) { failed.push({ id, error: "User not found" }); continue; }
+    if (id === callerId) { failed.push({ id, error: "You cannot change your own account" }); continue; }
+    if (roleOf.get(id) === "super_admin") { failed.push({ id, error: "Super Admin is protected" }); continue; }
+
+    let error: { code?: string; message?: string } | null = null;
+    if (op === "role") {
+      ({ error } = await supabase.rpc("admin_set_user_role", { p_user_id: id, p_role: role }));
+    } else if (op === "delete") {
+      ({ error } = await supabase.rpc("admin_delete_user", { p_user_id: id }));
+    } else {
+      const banned = op === "ban";
+      ({ error } = await supabase
+        .from("profiles")
+        .update({
+          status: banned ? "banned" : "active",
+          banned_at: banned ? new Date().toISOString() : null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", id));
+    }
+    if (error) failed.push({ id, error: mapRpcError(error) });
+    else done.push(id);
+  }
+
+  return NextResponse.json({ success: failed.length === 0, done, failed });
 }
 
 // Map RPC error codes to HTTP status and user-facing messages

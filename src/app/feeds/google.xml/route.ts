@@ -25,7 +25,7 @@ const esc = (v: string | number) =>
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "");
 
 const money = (n: number) => `${n.toFixed(2)} BDT`;
-const GENDER: Record<string, string> = { men: "male", women: "female", kids: "unisex" };
+const GENDER: Record<string, string> = { men: "male", women: "female", kids: "unisex", unisex: "unisex" };
 
 export async function GET() {
   const [items, facts] = await Promise.all([loadFeedItems(), getStoreFacts()]);

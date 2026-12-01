@@ -16,6 +16,7 @@ import { useT } from "@/i18n/client";
 import { formatMoney } from "@/i18n";
 import { parseSport } from "@/lib/sports";
 import { SportCard } from "./SportCard";
+import { useNavPreview } from "@/lib/store/nav-preview";
 
 interface ProductCardProps {
   product: Product;
@@ -111,20 +112,40 @@ export function ProductCard({ product, aspectRatio = "portrait", eager = false }
   // badge two different colours.
   const badgeColorClass = badgeClass(badgeType);
 
+  const href = `/products/${product.slug}`;
+  const imageSrc = imgFailed ? frontImage(product) ?? "" : thumbUrl(frontImage(product));
+  const sectionLabel = sport ? t(`site.nav.${sport}`) : product.sub_category || product.category;
+  const showPreview = useNavPreview((s) => s.show);
+  // Draw the product page from what this card knows while the real one loads.
+  const openPreview = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    showPreview({
+      href,
+      title,
+      section: sectionLabel || undefined,
+      image: imageSrc || undefined,
+      price: displayPrice,
+      was: offPercent > 0 ? basePrice : undefined,
+      offPercent,
+    });
+  };
+
   return (
     <SportCard
       frame="plain"
       media={
         <div className="relative">
         <Link
-          href={`/products/${product.slug}`}
+          href={href}
+          onClick={openPreview}
+          // The colour shows until the picture has loaded, so the grid never looks empty.
           className={`relative w-full ${
             aspectRatio === "square" ? "aspect-square" : "aspect-[3/4]"
-          } overflow-hidden block`}
+          } overflow-hidden block bg-surface-subtle`}
         >
           <Image
             // The small grid version; the original if it has none yet.
-            src={imgFailed ? frontImage(product) ?? "" : thumbUrl(frontImage(product))}
+            src={imageSrc}
             onError={() => setImgFailed(true)}
             alt={title}
             fill
@@ -187,10 +208,11 @@ export function ProductCard({ product, aspectRatio = "portrait", eager = false }
       <div className="flex flex-col flex-1 justify-between gap-1.5">
         <div className="min-w-0">
           <span className="text-xs font-bold text-text-muted uppercase tracking-wider block truncate">
-            {sport ? t(`site.nav.${sport}`) : product.sub_category || product.category}
+            {sectionLabel}
           </span>
           <Link
-            href={`/products/${product.slug}`}
+            href={href}
+            onClick={openPreview}
             className="font-body text-sm sm:text-[15px] text-on-surface font-semibold leading-snug hover:underline underline-offset-2 block py-[13px] -mt-[11px] -mb-[13px]"
             title={title}
           >

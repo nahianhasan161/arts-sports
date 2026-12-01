@@ -40,7 +40,7 @@ function csvCell(value: unknown): string {
 }
 
 const money = (n: number) => `${n.toFixed(2)} BDT`;
-const GENDER: Record<string, string> = { men: "male", women: "female", kids: "unisex" };
+const GENDER: Record<string, string> = { men: "male", women: "female", kids: "unisex", unisex: "unisex" };
 
 export async function GET() {
   const items = await loadFeedItems();

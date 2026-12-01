@@ -1,27 +1,53 @@
 "use client";
 
-import { useLayoutEffect, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
+import { useNavPreview } from "@/lib/store/nav-preview";
+import { ProductPreview } from "@/components/product/ProductPreview";
 
 /**
  * The customer site's header, footer and drawers. The admin panel has its
  * own full-screen layout (sidebar + top bar), so none of this is shown
  * under /admin — before, the site header sat on top of the admin screens.
+ *
+ * While a tapped product page loads, its preview (lib/store/nav-preview.ts)
+ * takes the page's place, so the tap shows the product at once.
  */
 export function SiteChrome({ header, footer, overlays, children }: { header: ReactNode; footer: ReactNode; overlays: ReactNode; children: ReactNode }) {
   const pathname = usePathname();
   const admin = pathname === "/admin" || pathname.startsWith("/admin/");
+  const preview = useNavPreview((s) => s.preview);
+  const clearPreview = useNavPreview((s) => s.clear);
   // The head script sets this on load; this keeps it right on client navigation.
   useLayoutEffect(() => {
     document.documentElement.classList.toggle("pitch", !admin);
   }, [admin]);
+
+  // The new page is here.
+  useEffect(() => {
+    clearPreview();
+  }, [pathname, clearPreview]);
+
+  // Back/forward while the page was still loading: show where they are again.
+  useEffect(() => {
+    if (!preview) return;
+    window.scrollTo(0, 0);
+    window.addEventListener("popstate", clearPreview);
+    return () => window.removeEventListener("popstate", clearPreview);
+  }, [preview, clearPreview]);
+
   if (admin) return <>{children}</>;
+  const showPreview = preview && preview.href !== pathname;
   return (
     <>
       {header}
       {overlays}
       {/* pb-16 clears the mobile bottom navigation bar; it is hidden from lg up. */}
-      <main className="site-main flex-1 pt-[104px] md:pt-[120px] lg:pt-[164px] pb-16 lg:pb-0">{children}</main>
+      <main className="site-main flex-1 pt-[104px] md:pt-[120px] lg:pt-[164px] pb-16 lg:pb-0">
+        {showPreview && <ProductPreview data={preview} />}
+        {/* Always the same wrapper (display: contents), so the page is never remounted. */}
+        <div className={showPreview ? "hidden" : "contents"}>{children}</div>
+      </main>
       {footer}
     </>
   );

@@ -3,6 +3,7 @@ import { badgeClass, discountBadgePercent } from "@/lib/badges";
 
 import React, { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
+import { thumbUrl } from "@/lib/media/thumb";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -35,6 +36,11 @@ import { RETURN_DAYS } from "@/lib/nav";
 import { readVideos, type ProductVideo as Video } from "@/lib/media/video";
 import { ProductVideo, VideoThumb } from "@/components/product/ProductVideo";
 import type { VariantCombo } from "@/lib/services/products";
+
+/** Small boxes show the grid thumbnail; an image uploaded before thumbnails existed falls back to the original. */
+const thumbFallback = (original: string) => (e: React.SyntheticEvent<HTMLImageElement>) => {
+  if (e.currentTarget.src !== new URL(original, window.location.href).href) e.currentTarget.src = original;
+};
 
 type Slide = { type: "image"; src: string } | { type: "video"; video: Video };
 
@@ -126,6 +132,8 @@ export function ProductDetailClient({ product, discountPercent, category, subCat
     return photos.length ? [photos[0], ...clips, ...photos.slice(1)] : clips;
   }, [product.images, product.videos, product.colors.length, colorMedia, selectedColor]);
   const slide = slides[selectedImgIndex] ?? slides[0];
+  const mainSrc = (slide?.type === "image" && slide.src) || product.images[0];
+  const mainThumb = thumbUrl(mainSrc);
   const showSlide = (idx: number) => {
     setSelectedImgIndex(idx);
     setVideoPlaying(false);
@@ -319,7 +327,7 @@ export function ProductDetailClient({ product, discountPercent, category, subCat
                         label={t("store.pdp.video")}
                       />
                     ) : (
-                      <Image src={item.src} alt="" fill sizes="80px" className="object-cover" />
+                      <Image src={thumbUrl(item.src)} onError={thumbFallback(item.src)} alt="" fill sizes="80px" className="object-cover" />
                     )}
                   </button>
                 ))}
@@ -400,14 +408,21 @@ export function ProductDetailClient({ product, discountPercent, category, subCat
                       onPlay={() => setVideoPlaying(true)}
                     />
                   ) : (
-                    <Image
-                      src={(slide?.type === "image" && slide.src) || product.images[0]}
-                      alt={selectedImgIndex === 0 ? mainAlt : `${title} – ${selectedImgIndex + 1}`}
-                      fill
-                      priority
-                      sizes="(max-width: 1024px) 100vw, 55vw"
-                      className="object-cover group-hover:scale-105 transition-transform duration-500"
-                    />
+                    <>
+                      {/* The grid thumbnail first (already cached when they came from a
+                          product list), the full photo draws over it once loaded. */}
+                      {mainThumb && mainThumb !== mainSrc && (
+                        <Image key={mainThumb} src={mainThumb} alt="" aria-hidden fill sizes="(max-width: 1024px) 100vw, 55vw" className="object-cover" />
+                      )}
+                      <Image
+                        src={mainSrc}
+                        alt={selectedImgIndex === 0 ? mainAlt : `${title} – ${selectedImgIndex + 1}`}
+                        fill
+                        priority
+                        sizes="(max-width: 1024px) 100vw, 55vw"
+                        className="object-cover group-hover:scale-105 transition-transform duration-500"
+                      />
+                    </>
                   )}
                 </div>
               </div>
@@ -502,7 +517,7 @@ export function ProductDetailClient({ product, discountPercent, category, subCat
                       aria-pressed={on}
                     >
                       <span className={`relative block aspect-square w-full ${out ? "opacity-40" : ""}`} style={photo ? undefined : { backgroundColor: c.hex }}>
-                        {photo && <Image src={photo} alt="" fill sizes="72px" className="object-cover" />}
+                        {photo && <Image src={thumbUrl(photo)} onError={thumbFallback(photo)} alt="" fill sizes="72px" className="object-cover" />}
                         <span
                           aria-hidden
                           className="absolute bottom-1 right-1 h-3.5 w-3.5 rounded-full border-2 border-white shadow"

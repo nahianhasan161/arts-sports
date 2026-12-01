@@ -33,6 +33,8 @@ interface Line {
   in_shop: number;
   qty: number;
   cost: string; // "" = not known yet
+  /** The line's whole amount when it was typed in "Total" mode; the price per piece follows it when the qty changes. */
+  total?: string;
 }
 
 interface Listing {
@@ -43,6 +45,10 @@ interface Listing {
 }
 
 const n = (v: string) => Number(v) || 0;
+/** Price per piece from a line's total (kept to paisa, as SQL stores it). */
+const costFromTotal = (total: string, qty: number) => (total.trim() === "" || qty <= 0 ? "" : String(Math.round((n(total) / qty) * 100) / 100));
+/** A line with a new qty; a typed total stays and the price per piece follows. */
+const withQty = (l: Line, qty: number): Line => (l.total !== undefined ? { ...l, qty, cost: costFromTotal(l.total, qty) } : { ...l, qty });
 const today = () => new Date(Date.now() + 6 * 3600 * 1000).toISOString().slice(0, 10); // Dhaka date
 const SUPPLIERS = `${OFFLINE}/suppliers`;
 const PAGE = 60;
@@ -167,7 +173,7 @@ export function PurchaseScreen() {
         const at = current.findIndex((l) => l.variant_id === vid);
         if (at >= 0) {
           const next = [...current];
-          next[at] = { ...next[at], qty: next[at].qty + 1 };
+          next[at] = withQty(next[at], next[at].qty + 1);
           return next;
         }
         return [{ variant_id: vid, title: p.title, label: v.label, in_shop: v.available, qty: 1, cost: "" }, ...current];
@@ -203,7 +209,7 @@ export function PurchaseScreen() {
       return removeLine(id);
     }
     setTyped(null);
-    setLines((c) => c.map((l) => (l.variant_id === id ? { ...l, qty } : l)));
+    setLines((c) => c.map((l) => (l.variant_id === id ? withQty(l, qty) : l)));
   };
 
   const selectedLine = lines.find((l) => l.variant_id === selected) ?? null;
@@ -218,11 +224,15 @@ export function PurchaseScreen() {
       const text = applyKey(base, key);
       setTyped({ key: id, mode, text });
       if (key === "back" && text === "" && base === "") return removeLine(id);
-      setLines((c) => c.map((l) => (l.variant_id === id ? { ...l, qty: Number(text) || 0 } : l)));
+      setLines((c) => c.map((l) => (l.variant_id === id ? withQty(l, Number(text) || 0) : l)));
+    } else if (mode === "total") {
+      const text = applyKey(base, key);
+      setTyped({ key: id, mode, text });
+      setLines((c) => c.map((l) => (l.variant_id === id ? { ...l, total: text, cost: costFromTotal(text, l.qty) } : l)));
     } else {
       const text = applyKey(base, key);
       setTyped({ key: id, mode, text });
-      setLines((c) => c.map((l) => (l.variant_id === id ? { ...l, cost: text } : l)));
+      setLines((c) => c.map((l) => (l.variant_id === id ? { ...l, cost: text, total: undefined } : l)));
     }
   }
 
@@ -683,6 +693,9 @@ export function PurchaseScreen() {
                             </span>
                             {" · "}
                             {t("shop.purchase.inShop", { n: l.in_shop })}
+                            {l.total !== undefined && l.total.trim() !== "" && Math.abs(l.qty * n(l.cost) - n(l.total)) > 0.001 && (
+                              <span className="block text-amber-700 dark:text-amber-400">{t("shop.purchase.totalRounded", { total: taka(n(l.total)), qty: l.qty })}</span>
+                            )}
                           </span>
                         </span>
                       </SwipeRow>
@@ -724,7 +737,7 @@ export function PurchaseScreen() {
                 }}
                 disabled={!selectedLine}
                 noDisc
-                labels={{ qty: t("shop.common.qty"), price: t("shop.purchase.costShort"), sign: t("shop.register.removeLine") }}
+                labels={{ qty: t("shop.common.qty"), price: t("shop.purchase.costShort"), total: t("shop.purchase.totalShort"), sign: t("shop.register.removeLine") }}
               />
 
               <button

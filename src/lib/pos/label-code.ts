@@ -41,8 +41,13 @@ export function labelHead(code: string): string {
  * the barcode carries) and `text` (the same, printed in groups of 4 with the
  * price mark kept as one group).
  */
+/** The staff-only buying price mark: buying price + 50, at least 4 digits ("0000" when unknown). */
+export function priceMark(cost: number | null): string {
+  return cost === null || !Number.isFinite(cost) || cost <= 0 ? "0000" : String(Math.round(cost) + PRICE_MARK_ADD).padStart(4, "0");
+}
+
 export function labelNumber(code: string, cost: number | null, ref?: LabelRef | null): { bars: string; text: string } {
-  const mark = cost === null || !Number.isFinite(cost) || cost <= 0 ? "0000" : String(Math.round(cost) + PRICE_MARK_ADD).padStart(4, "0");
+  const mark = priceMark(cost);
   const head = labelHead(code);
   const size = LABEL_DIGITS - head.length - mark.length;
   let tail = hashDigits(`${code}:tail`, size);

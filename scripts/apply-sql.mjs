@@ -58,6 +58,17 @@ async function run(sql, label) {
 
 const q = (v) => `'${String(v).replace(/'/g, "''")}'`;
 
+// A fresh project (e.g. the dev database) has no ledger yet.
+await run(
+  `CREATE SCHEMA IF NOT EXISTS supabase_migrations;
+   CREATE TABLE IF NOT EXISTS supabase_migrations.schema_migrations (
+     version TEXT PRIMARY KEY, statements TEXT[], name TEXT)`,
+  "ensure ledger"
+);
+
+// One-off test file (creates a fake admin): never run it anywhere.
+const SKIP = new Set(["20261007230000"]);
+
 const applied = new Set(
   (await run("SELECT version FROM supabase_migrations.schema_migrations", "read ledger"))
     .map((r) => r.version)
@@ -75,6 +86,10 @@ for (const f of files) {
   // what has already run.
   const stem = f.replace(/\.sql$/, "");
   const version = (stem.match(/^(\d+)/) ?? [stem, stem])[1];
+  if (SKIP.has(version)) {
+    console.log(`  --  ${f} (skipped: test file)`);
+    continue;
+  }
   if (only && !(stem.includes(only) || version === only)) {
     continue;
   }

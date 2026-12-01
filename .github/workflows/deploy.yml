@@ -1,0 +1,68 @@
+# Push to `main` → production Worker (arts-sports).
+# Push to `dev`  → testing Worker (arts-sports-dev, wrangler env "dev").
+#
+# Each site has its own GitHub environment ("production" / "dev") holding one
+# secret, APP_ENV: the full contents of that site's env file (same lines as
+# .env.local). It is written to .env.production.local before the build, so
+# OpenNext bakes it into the Worker exactly like a local `npm run deploy`.
+# Repo secrets CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID are shared.
+# Setup steps: docs/cloudflare.md → "Two sites: main + dev".
+name: Deploy
+
+on:
+  push:
+    branches: [main, dev]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref_name == 'main' || github.ref_name == 'dev'
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_name == 'main' && 'production' || 'dev' }}
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      APP_ENV: ${{ secrets.APP_ENV }}
+      WRANGLER_ENV: ${{ github.ref_name == 'dev' && 'dev' || '' }}
+    steps:
+      - name: Check secrets
+        run: |
+          missing=""
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || missing="$missing CLOUDFLARE_API_TOKEN"
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || missing="$missing CLOUDFLARE_ACCOUNT_ID"
+          [ -n "$APP_ENV" ] || missing="$missing APP_ENV"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing secrets:$missing (see docs/cloudflare.md)"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Write env file
+        run: printf '%s\n' "$APP_ENV" > .env.production.local
+
+      - name: Build
+        run: npx opennextjs-cloudflare build
+
+      - name: Deploy
+        run: |
+          if [ -n "$WRANGLER_ENV" ]; then
+            npx opennextjs-cloudflare deploy --env "$WRANGLER_ENV"
+          else
+            npx opennextjs-cloudflare deploy
+          fi
+
+      - name: Remove env file
+        if: always()
+        run: rm -f .env.production.local

@@ -130,6 +130,7 @@ function parseGender(raw: string): ProductGender | null {
   if (/^(men|man|male|boys?|ছেলে|পুরুষ)/.test(s)) return "men";
   if (/^(women|woman|female|ladies|girls?|মেয়ে|মহিলা)/.test(s)) return "women";
   if (/^(kids?|child|children|baby|বাচ্চা|শিশু)/.test(s)) return "kids";
+  if (/^(unisex|all|everyone|both|সবার|সবাই|ইউনিসেক্স)/.test(s)) return "unisex";
   return null;
 }
 

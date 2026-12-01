@@ -12,6 +12,8 @@ import { Pixels } from "@/components/seo/Pixels";
 import { getServerUrl } from "@/lib/config";
 import { SiteChrome } from "@/components/layout/SiteChrome";
 import { FileDropBridge } from "@/components/FileDropBridge";
+import { NavProgress } from "@/components/layout/NavProgress";
+import { Suspense } from "react";
 import { PREFERENCES_SCRIPT } from "@/lib/theme";
 
 /*
@@ -72,7 +74,8 @@ export const metadata: Metadata = {
       "Custom team jerseys with names, numbers and logo from 1 piece, plus jerseys, sportswear and sports gear. Delivery all over Bangladesh, cash on delivery.",
     images: ["/og-cover.jpg"],
   },
-  robots: {
+  // SITE_NOINDEX=1 = the testing site: never in search results.
+  robots: process.env.SITE_NOINDEX === "1" ? { index: false, follow: false } : {
     index: true,
     follow: true,
     googleBot: {
@@ -136,6 +139,10 @@ export default function RootLayout({
         <link rel="dns-prefetch" href="https://cdn.supabase.co" />
       </head>
       <body className="bg-surface font-body text-on-surface antialiased min-h-screen flex flex-col">
+        {/* Suspense: it reads the search params, which must not hold up the page. */}
+        <Suspense fallback={null}>
+          <NavProgress />
+        </Suspense>
         <AuthProvider>
           <ClientProviders>
             <FileDropBridge />

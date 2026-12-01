@@ -30,6 +30,14 @@ interface AdminUser {
   deleted_at: string | null;
 }
 
+type BulkOp = "role" | "ban" | "unban" | "delete";
+const BULK_LABEL: Record<BulkOp, { verb: string; past: string }> = {
+  role: { verb: "Change role of", past: "Updated" },
+  ban: { verb: "Ban", past: "Banned" },
+  unban: { verb: "Unban", past: "Unbanned" },
+  delete: { verb: "Delete", past: "Deleted" },
+};
+
 interface ApiResponse {
   data: AdminUser[];
   pagination: { page: number; limit: number; total: number; pages: number };
@@ -75,9 +83,15 @@ export default function AdminUsers() {
     null
   );
 
+  // Bulk selection (ids on the current page only)
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [confirmBulk, setConfirmBulk] = useState<{ op: BulkOp; role?: UserRole } | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
+
   const fetchUsers = async (opts?: { page?: number; limit?: number; search?: string; role?: string; status?: string }) => {
     setLoading(true);
     setError(null);
+    setSelected(new Set());
     try {
       const p = opts?.page ?? page;
       const l = opts?.limit ?? limit;
@@ -356,6 +370,56 @@ export default function AdminUsers() {
   const isSelf = (id: string) => currentUserId !== null && id === currentUserId;
   const userIsSuperAdmin = (user: AdminUser) => user.role === "super_admin";
 
+  // Super Admins, yourself and deleted rows can't be bulk-changed.
+  const canSelect = (user: AdminUser) =>
+    !isSelf(user.id) && user.role !== "super_admin" && user.status !== "deleted";
+  const selectableIds = users.filter(canSelect).map((u) => u.id);
+  const allSelected = selectableIds.length > 0 && selectableIds.every((id) => selected.has(id));
+  const someSelected = selectableIds.some((id) => selected.has(id));
+
+  const toggleOne = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const toggleAll = () => setSelected(allSelected ? new Set() : new Set(selectableIds));
+
+  const executeBulk = async (op: BulkOp, role?: UserRole) => {
+    const ids = [...selected];
+    if (ids.length === 0) return;
+    setBulkBusy(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/admin/users?action=bulk", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ ids, op, role }),
+      });
+      const data: { error?: string; done?: string[]; failed?: { id: string; error: string }[] } =
+        await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Bulk action failed");
+
+      const done = data.done ?? [];
+      const failed = data.failed ?? [];
+      if (done.length) toast(`${BULK_LABEL[op].past} ${done.length} user${done.length !== 1 ? "s" : ""}`, "success");
+      if (failed.length) {
+        const reasons = [...new Set(failed.map((f) => f.error))].join("; ");
+        toast(`${failed.length} not changed: ${reasons}`, "error");
+      }
+      setConfirmBulk(null);
+      await fetchUsers({ page });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Bulk action failed";
+      toast(msg, "error");
+      setError(msg);
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -440,11 +504,79 @@ export default function AdminUsers() {
         </div>
       </div>
 
+      {selected.size > 0 && (
+        <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 bg-surface-card border border-primary/30 shadow-sm rounded-xl px-4 py-2.5">
+          <span className="text-sm font-medium text-on-surface mr-1">
+            {selected.size} selected
+          </span>
+          <button
+            onClick={() => setConfirmBulk({ op: "role", role: "user" })}
+            disabled={bulkBusy}
+            className="px-3 py-1.5 text-xs font-medium rounded-lg border border-border-light hover:bg-surface-subtle disabled:opacity-50"
+          >
+            Make Member
+          </button>
+          <button
+            onClick={() => setConfirmBulk({ op: "role", role: "admin" })}
+            disabled={bulkBusy}
+            className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg border border-border-light hover:bg-surface-subtle disabled:opacity-50"
+          >
+            <Shield className="w-3.5 h-3.5" />
+            Make Admin
+          </button>
+          <button
+            onClick={() => setConfirmBulk({ op: "ban" })}
+            disabled={bulkBusy}
+            className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg border border-border-light text-orange-600 hover:bg-orange-100 disabled:opacity-50"
+          >
+            <Ban className="w-3.5 h-3.5" />
+            Ban
+          </button>
+          <button
+            onClick={() => setConfirmBulk({ op: "unban" })}
+            disabled={bulkBusy}
+            className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg border border-border-light text-green-600 hover:bg-green-100 disabled:opacity-50"
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            Unban
+          </button>
+          <button
+            onClick={() => setConfirmBulk({ op: "delete" })}
+            disabled={bulkBusy}
+            className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg border border-border-light text-red-600 hover:bg-red-100 disabled:opacity-50"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            Delete
+          </button>
+          <button
+            onClick={() => setSelected(new Set())}
+            disabled={bulkBusy}
+            className="ml-auto flex items-center gap-1 px-2 py-1.5 text-xs text-text-muted hover:text-on-surface disabled:opacity-50"
+          >
+            <X className="w-3.5 h-3.5" />
+            Clear
+          </button>
+        </div>
+      )}
+
       <div className="bg-surface-card border border-border-light rounded-xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead className="bg-surface-subtle">
               <tr>
+                <th className="w-10 pl-4 py-3">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all users on this page"
+                    checked={allSelected}
+                    ref={(el) => {
+                      if (el) el.indeterminate = someSelected && !allSelected;
+                    }}
+                    onChange={toggleAll}
+                    disabled={loading || selectableIds.length === 0}
+                    className="w-4 h-4 accent-primary cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                  />
+                </th>
                 <th className="text-left text-xs font-semibold text-text-muted uppercase tracking-wider px-4 py-3">
                   User
                 </th>
@@ -469,6 +601,9 @@ export default function AdminUsers() {
               {loading ? (
                 Array.from({ length: 8 }).map((_, i) => (
                   <tr key={i} className="border-b border-border-light last:border-b-0">
+                    <td className="pl-4 py-3">
+                      <Skeleton className="h-4 w-4 rounded" />
+                    </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         <Skeleton className="w-8 h-8 rounded-full" />
@@ -502,7 +637,7 @@ export default function AdminUsers() {
               ) : users.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={7}
                     className="text-center py-12 text-text-muted text-sm"
                   >
                     No users found.
@@ -525,8 +660,19 @@ export default function AdminUsers() {
                           : user.status === "deleted"
                           ? "opacity-40 line-through"
                           : ""
-                      }`}
+                      } ${selected.has(user.id) ? "bg-primary/5" : ""}`}
                     >
+                      <td className="pl-4 py-3">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${user.email ?? user.full_name ?? "user"}`}
+                          checked={selected.has(user.id)}
+                          onChange={() => toggleOne(user.id)}
+                          disabled={!canSelect(user)}
+                          title={canSelect(user) ? undefined : "This account can't be changed in bulk"}
+                          className="w-4 h-4 accent-primary cursor-pointer disabled:cursor-not-allowed disabled:opacity-30"
+                        />
+                      </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-3">
                           <div className="w-8 h-8 bg-primary/10 rounded-full flex items-center justify-center">
@@ -853,6 +999,75 @@ export default function AdminUsers() {
                     {confirmBan.banned ? "Unban" : "Ban"}
                   </>
                 )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {confirmBulk && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => {
+            if (!bulkBusy) setConfirmBulk(null);
+          }}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="confirm-bulk-title"
+        >
+          <div
+            className="bg-surface-card border border-border-light rounded-xl p-6 w-full max-w-md"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 id="confirm-bulk-title" className="font-display text-lg font-bold text-primary mb-3">
+              {confirmBulk.op === "role"
+                ? `Make ${selected.size} user${selected.size !== 1 ? "s" : ""} ${confirmBulk.role === "admin" ? "Admin" : "Member"}`
+                : `${BULK_LABEL[confirmBulk.op].verb} ${selected.size} user${selected.size !== 1 ? "s" : ""}`}
+            </h3>
+            <p className="text-on-surface-variant mb-3">
+              {confirmBulk.op === "delete"
+                ? "These accounts will be deleted. This cannot be undone."
+                : confirmBulk.op === "ban"
+                ? "These users will lose access to their accounts."
+                : confirmBulk.op === "unban"
+                ? "These users will get access to their accounts again."
+                : "Their role will change for every selected user."}
+            </p>
+            <ul className="max-h-40 overflow-y-auto text-sm text-on-surface mb-4 space-y-0.5 bg-surface-subtle rounded-lg p-2">
+              {users
+                .filter((u) => selected.has(u.id))
+                .map((u) => (
+                  <li key={u.id} className="truncate">
+                    {u.email ?? u.full_name ?? u.id}
+                  </li>
+                ))}
+            </ul>
+            <div className="flex justify-end gap-3">
+              <button
+                onClick={() => setConfirmBulk(null)}
+                disabled={bulkBusy}
+                className="px-4 py-2 text-sm font-medium text-on-surface-variant hover:bg-surface-subtle rounded-lg transition-colors flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <X className="w-4 h-4" />
+                Cancel
+              </button>
+              <button
+                onClick={() => executeBulk(confirmBulk.op, confirmBulk.role)}
+                disabled={bulkBusy}
+                className={`px-4 py-2 text-sm font-medium text-white rounded-lg transition-colors flex items-center gap-2 disabled:opacity-50 ${
+                  confirmBulk.op === "delete"
+                    ? "bg-red-600 hover:bg-red-700"
+                    : confirmBulk.op === "ban"
+                    ? "bg-orange-600 hover:bg-orange-700"
+                    : confirmBulk.op === "unban"
+                    ? "bg-green-600 hover:bg-green-700"
+                    : "bg-primary hover:bg-primary/90"
+                }`}
+              >
+                {bulkBusy && (
+                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                )}
+                {bulkBusy ? "Working..." : "Confirm"}
               </button>
             </div>
           </div>

@@ -82,7 +82,7 @@ const ERROR_MESSAGES: Record<string, string> = {
     "That discount type is not one of the four available. Reload the form and pick the discount again.",
   invalid_sale_price: "The new price cannot be negative.",
   invalid_status: "Choose a status of draft, published, or archived.",
-  invalid_gender: "Choose an audience of Men, Women, or Kids.",
+  invalid_gender: "Choose an audience of Men, Women, Kids or Unisex.",
   invalid_cost_price: "Enter a cost of zero or more, or leave the field blank.",
   invalid_variants: "The variant list was not in a form the server could read.",
   unknown_color: "One of the selected colours no longer exists.",

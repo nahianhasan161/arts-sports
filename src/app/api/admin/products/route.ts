@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { cookies } from "next/headers";
-import { requireAdmin, handleAdminError } from "@/lib/admin/auth";
+import { requireAdmin, handleAdminError, type AdminContext } from "@/lib/admin/auth";
+import { getServiceSupabase } from "@/lib/supabase/service";
 import { describeAdminError } from "@/lib/admin/pg-error";
 import { sanitizeProductHtml } from "@/lib/admin/rich-text";
 import { isProductGender, type Product } from "@/types";
@@ -115,7 +116,7 @@ export async function GET(request: NextRequest) {
     if (gender && !isProductGender(gender) && gender !== "none") {
       return NextResponse.json(
         {
-          error: `Unknown gender filter "${gender}". Expected one of men, women, kids, none.`,
+          error: `Unknown gender filter "${gender}". Expected one of men, women, kids, unisex, none.`,
           code: "invalid_gender_filter",
         },
         { status: 400 }
@@ -394,8 +395,9 @@ export async function GET(request: NextRequest) {
  * `id` in the payload, which is why both verbs share this path.
  */
 async function save(request: NextRequest) {
+  let admin: AdminContext;
   try {
-    await requireAdmin();
+    admin = await requireAdmin();
   } catch (error) {
     return handleAdminError(error);
   }
@@ -473,14 +475,33 @@ async function save(request: NextRequest) {
     // check into a named error. The underlying function is no longer granted
     // to `authenticated`, so this is the only path in, and a caller cannot
     // reach the unguarded function to get past the check.
+    // Sport and "unisex" (20261202100000) are not known to admin_save_product,
+    // so they are written straight after it: unisex goes in as NULL there.
+    const unisex = payload.gender === "unisex";
+    if (unisex) payload.gender = null;
+    const sportSent = "sport_id" in payload;
+    const sportId = typeof payload.sport_id === "string" && payload.sport_id.trim() ? payload.sport_id.trim() : null;
+    delete payload.sport_id;
+
     const { data, error } = await supabase.rpc("admin_save_product_guarded", { p_payload: payload });
 
     if (error) {
       const described = describeAdminError(error);
       return NextResponse.json({ error: described.error, code: described.code }, { status: described.status });
     }
+    const saved = data as { id: string; slug: string };
 
-    return NextResponse.json({ success: true, data: data as { id: string; slug: string } });
+    let warning: string | undefined;
+    if (saved?.id && (unisex || sportSent)) {
+      const patch: Record<string, unknown> = {};
+      if (unisex) patch.gender = "unisex";
+      if (sportSent) patch.sport_id = sportId;
+      const { error: extraError } = await getServiceSupabase(admin.user).from("products").update(patch).eq("id", saved.id);
+      // Before the migration nothing is lost by a blank sport; say so only when something was chosen.
+      if (extraError && (unisex || sportId)) warning = "The product was saved, but its sport / unisex setting was not (database update 20261202100000 is not applied yet).";
+    }
+
+    return NextResponse.json({ success: true, data: saved, ...(warning ? { warning } : {}) });
   } catch (error) {
     return handleAdminError(error);
   }

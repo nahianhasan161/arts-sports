@@ -3,7 +3,7 @@ import { rpcLots } from "@/lib/pos/lots";
 import { NextResponse } from "next/server";
 import { requirePermission } from "@/lib/auth/permissions";
 import { getServiceSupabase } from "@/lib/supabase/service";
-import { explainPosError, listShowrooms, loadVariants, numericSetting, shelfStock, staffNames, type VariantRow } from "@/lib/pos/server";
+import { effectivePrices, explainPosError, listShowrooms, loadVariants, numericSetting, shelfStock, staffNames, type VariantRow } from "@/lib/pos/server";
 import { bad, failed } from "@/lib/pos/http";
 import { auditFor } from "@/lib/pos/purchases";
 
@@ -91,10 +91,12 @@ export async function GET(request: Request) {
     }
 
     const variantIds = variants.map((v) => v.variant_id);
-    const [shelf, supplier, fallback] = await Promise.all([
+    const [shelf, supplier, fallback, prices] = await Promise.all([
       showroomId ? shelfStock(db, showroomId, variantIds) : Promise.resolve(new Map()),
       variantIds.length ? db.from("supplier_stock").select("variant_id, supplier_id, quantity, unit_cost").in("variant_id", variantIds).gt("quantity", 0) : Promise.resolve({ data: [], error: null }),
       numericSetting(db, "low_stock_threshold", 3),
+      // Selling price (same function as the register), for labels.
+      effectivePrices(db, [...new Set(variants.map((v) => v.product_id))]).catch(() => new Map<string, { final: number; base: number }>()),
     ]);
     if (supplier.error) return bad(explainPosError(supplier.error.message), 500);
     const atSupplier = new Map<string, { supplier_id: string; quantity: number }[]>();
@@ -113,6 +115,7 @@ export async function GET(request: Request) {
         threshold,
         low: v.is_active && quantity - (s?.reserved ?? 0) <= threshold,
         suppliers: atSupplier.get(v.variant_id) ?? [],
+        price: prices.get(v.product_id)?.final ?? null,
       };
     });
     if (url.searchParams.get("low") === "1") rows = rows.filter((r) => r.low);

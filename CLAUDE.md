@@ -22,7 +22,9 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
 
 ## Commands
 - `npm run dev` / `npm run build` / `npm run lint` / `npx tsc --noEmit` (typecheck)
-- `npm run deploy` (Cloudflare) — only when asked
+- Branches: `dev` = testing site (arts-sports-dev Worker, own Supabase), `main` = production. Push deploys
+  (`.github/workflows/deploy.yml`, per-env secret `APP_ENV`; `docs/cloudflare.md` §9). Work on `dev`, merge to `main` to release.
+- `npm run deploy` (Cloudflare, production, manual) — only when asked
 - Migrations: `node scripts/apply-sql.mjs` (pending) or `--only <timestamp>`; needs
   `SUPABASE_ACCESS_TOKEN`. Supabase CLI can't reach the DB here. Never `--force`.
   **Ask before applying any migration to the live DB.**
@@ -73,7 +75,11 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
 - Audit "who": routes that write must call `getServiceSupabase(user)` (sends `x-actor-id`; `audit_row_change` records
   that person). A bare `getServiceSupabase()` write is logged as "system". SQL fns can also `set_config('app.actor_id')`
   and `app.audit_reason`. History UI: `components/admin/purchases/History.tsx`, Stock row history `inventory/ItemHistory.tsx`.
-- Storefront menu, shop phone, social links: `lib/nav.ts`. No root/shop `loading.tsx` (it hides server HTML and breaks redirects). Gold text on the storefront = `text-gold-ink` (readable), not `text-accent-gold`.
+- Storefront menu, shop phone, social links: `lib/nav.ts`. No root/shop `loading.tsx` (it hides server HTML and breaks redirects).
+  Click feedback instead: `components/layout/NavProgress.tsx` (top bar, all pages) + product-card preview (`lib/store/nav-preview.ts`, `ProductPreview.tsx`, drawn by `SiteChrome`). Gold text on the storefront = `text-gold-ink` (readable), not `text-accent-gold`.
+- Labels: one shared `components/admin/inventory/LabelSheet.tsx` (QR/barcode, price, buying-price mark, sheet presets, print via portal).
+  Product sport = `products.sport_id` → `sports` (API `api/admin/sports`); gender may be `unisex`. Both written by the products API after
+  `admin_save_product` (SQL `20261202100000_product_sport_unisex.sql`, applied live 2026-12-02).
 - No quantity discount on custom jerseys (owner, 2026-11-29): `normalizePricing()` forces `tiers` to 0%; fabrics have no own tiers.
 - Client i18n: `useT()` from `src/i18n/client.ts` (reads the `lang` cookie). **Bangla is the default locale**; English is the switch.
   Header/footer text: `i18n/messages/site.{en,bn}.ts`. Admin menu, dashboards, branches: `admin.{en,bn}.ts`.

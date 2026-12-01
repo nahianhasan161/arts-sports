@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { labelHead, labelRef, labelScanHead, typedRef, type LabelRef } from "./label-code";
-import { explainPosError, listShowrooms, loadVariants, staffNames } from "./server";
+import { effectivePrices, explainPosError, listShowrooms, loadVariants, staffNames } from "./server";
 import type { TraceLot, TraceMove, TraceResult, TraceUnit } from "./trace-types";
 
 /**
@@ -272,6 +272,9 @@ export async function purchaseLabels(db: SupabaseClient, receiptId: string) {
     plainIds.length ? db.from("products").select("id, title").in("id", plainIds) : Promise.resolve({ data: [] }),
   ]);
   const byVariant = new Map(variants.map((v) => [v.variant_id, v]));
+  // Selling price for the labels; a missing price just leaves it off the label.
+  const prices = await effectivePrices(db, [...new Set([...variants.map((v) => v.product_id), ...plainIds])]).catch(() => new Map<string, { final: number; base: number }>());
+  const priceOf = (productId: string | null | undefined) => (productId ? prices.get(productId)?.final ?? null : null);
   const plainTitle = new Map(((plain.data ?? []) as { id: string; title: string }[]).map((p) => [p.id, p.title]));
   const unitRows = (units.data ?? []) as { id: string; unit_no: number; lot_id: string }[];
   const num = (n: number | null) => (n === null || n === undefined ? null : Number(n));
@@ -288,6 +291,7 @@ export async function purchaseLabels(db: SupabaseClient, receiptId: string) {
           title: v?.title ?? "",
           label: v?.label ?? "",
           code: v?.barcode ?? v?.sku ?? null,
+          price: priceOf(v?.product_id),
           units: unitRows.filter((u) => u.lot_id === l.id).map((u) => Number(u.unit_no)),
         };
       }),
@@ -301,6 +305,7 @@ export async function purchaseLabels(db: SupabaseClient, receiptId: string) {
           label: v?.label ?? "",
           // A product without colour/size is found at the register by its id (see buildIndex in catalog-store.ts).
           code: v ? v.barcode ?? v.sku ?? null : (i.product_id as string),
+          price: priceOf(v ? v.product_id : (i.product_id as string)),
           units: [] as number[],
         };
       }),

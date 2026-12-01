@@ -54,6 +54,8 @@ const AI_CRAWLERS = [
 ];
 
 export default function robots(): MetadataRoute.Robots {
+  // Testing site (SITE_NOINDEX=1 in its env): keep every crawler out.
+  if (process.env.SITE_NOINDEX === "1") return { rules: [{ userAgent: "*", disallow: "/" }] };
   const rule = { allow: ["/", "/api/feeds/", "/api/media/", "/llms.txt", "/llms-full.txt"], disallow: [...PRIVATE, ...CRAWL_TRAPS] };
   return {
     rules: [

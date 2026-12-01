@@ -183,6 +183,8 @@ interface FormState {
    * twenty-eight-error cascade the first time it was added.
    */
   gender: ProductGender | null;
+  /** The sport the product is for (`sports` table), "" = not set. Written by the API after the save. */
+  sportId: string;
   specs: SpecRow[];
   colorIds: string[];
   sizeIds: string[];
@@ -221,6 +223,7 @@ function blankState(): FormState {
     is_featured: false,
     status: "draft",
     gender: null,
+    sportId: "",
     specs: [],
     colorIds: [],
     sizeIds: [],
@@ -782,6 +785,19 @@ export function ProductFormModal({
     };
   }, [product]);
 
+  // Sport = a row of `sports` (20261202100000); "+ New" adds one.
+  const [sports, setSports] = useState<{ id: string; name_en: string; name_bn: string | null }[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetch("/api/admin/sports")
+      .then((r) => (r.ok ? r.json() : { sports: [] }))
+      .then((d: { sports?: { id: string; name_en: string; name_bn: string | null }[] }) => live && setSports(d.sports ?? []))
+      .catch(() => live && setSports([]));
+    return () => {
+      live = false;
+    };
+  }, []);
+
   // Colour media: colour (lower case) → tile keys. On a saved product a key is
   // the stored entry (image url / `video:<key>`); on a new one it is
   // `img:<staged id>` / `vid:<staged key>`, turned into entries after the
@@ -928,6 +944,25 @@ export function ProductFormModal({
     }
   };
 
+  const createSport = async (name: string): Promise<string | null> => {
+    const same = (sports ?? []).find((x) => x.name_en.trim().toLowerCase() === name.toLowerCase() || x.name_bn?.trim() === name);
+    if (same) {
+      dispatch({ type: "set", field: "sportId", value: same.id });
+      return null;
+    }
+    try {
+      const res = await fetch("/api/admin/sports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
+      const body = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
+      if (!res.ok || !body.id) return body.error ?? "Could not create it.";
+      const id = body.id;
+      setSports((list) => [...(list ?? []).filter((x) => x.id !== id), { id, name_en: name, name_bn: null }]);
+      dispatch({ type: "set", field: "sportId", value: id });
+      return null;
+    } catch {
+      return "Network error. Try again.";
+    }
+  };
+
   /** POST and read back `{ id }`; an error text when it did not work. */
   const postNew = async (url: string, body: unknown): Promise<{ id: string } | { error: string }> => {
     try {
@@ -1057,6 +1092,7 @@ export function ProductFormModal({
       // a direct SQL write, must not put an unrecognised string into the select
       // where React would render it as an option with no label.
       gender: p.gender && isProductGender(p.gender) ? p.gender : null,
+      sportId: p.sport_id ?? "",
       specs: Object.entries(p.specs ?? {}).map(([key, value]) => ({
         uid: nextSpecUid(),
         key,
@@ -1239,6 +1275,7 @@ export function ProductFormModal({
       // "not assigned" stays distinct from all three audiences and the
       // Unassigned filter bucket remains reachable.
       gender: state.gender,
+      sport_id: state.sportId || null,
       specs,
       color_ids: state.colorIds,
       size_ids: state.sizeIds,
@@ -1354,10 +1391,11 @@ export function ProductFormModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(buildPayload()),
       });
-      const data: { error?: string; data?: { id?: string } } = await response.json();
+      const data: { error?: string; warning?: string; data?: { id?: string } } = await response.json();
       if (!response.ok) {
         throw new Error(data.error ?? "Failed to save product");
       }
+      if (data.warning) alert(data.warning);
       // A new product has an id only now, so its staged pictures go up next.
       // They are already small WebP files. If this step fails the product is
       // saved, so say so rather than losing the work.
@@ -1669,6 +1707,24 @@ export function ProductFormModal({
               ))}
             </Dropdown>
 
+            <Dropdown
+              id="pf-sport"
+              label="Sport / খেলা"
+              value={state.sportId}
+              loading={sports === null}
+              hint={sports && sports.length === 0 ? "No sports list yet. Use + New to add one (needs database update 20261202100000)." : "Which sport this product is for."}
+              onChange={(v) => set("sportId", v)}
+              onCreate={createSport}
+              createPlaceholder="New sport name"
+            >
+              <option value="">Not set</option>
+              {(sports ?? []).map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name_bn ? `${x.name_en} · ${x.name_bn}` : x.name_en}
+                </option>
+              ))}
+            </Dropdown>
+
             <div>
               <label htmlFor="pf-price" className={labelClass}>
                 Price *
@@ -1765,7 +1821,9 @@ export function ProductFormModal({
                 set("gender", v === "" ? null : (v as ProductGender))
               }
               hint={
-                state.gender
+                state.gender === "unisex"
+                  ? "Everyone can use it: men, women and kids."
+                  : state.gender
                   ? `Shown in the ${
                       PRODUCT_GENDER_LABELS[state.gender]
                     } section of the storefront.`

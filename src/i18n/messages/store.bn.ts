@@ -78,6 +78,7 @@ export const storeBn: StoreMessages = {
     isNew: "নতুন",
   },
   pdp: {
+    opening: "পণ্যটি খুলছে…",
     related: { eyebrow: "একই ধরনের আরও", title: "আপনার পছন্দ হতে পারে" },
     recent: { eyebrow: "আপনার দেখা", title: "সম্প্রতি দেখেছেন" },
     save: "{amount} সাশ্রয় ({percent}% ছাড়)",

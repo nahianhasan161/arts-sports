@@ -257,7 +257,7 @@ function EditPurchase({ data, onCancel, onSaved }: { data: Data; onCancel: () =>
       const c = m.get(i.variant_id);
       m.set(i.variant_id, { ...i, quantity: (c?.quantity ?? 0) + i.quantity, qty: String((c?.quantity ?? 0) + i.quantity), cost: i.unit_cost === null ? "" : String(i.unit_cost) });
       return m;
-    }, new Map<string, PurchaseItem & { qty: string; cost: string }>()).values()]
+    }, new Map<string, PurchaseItem & { qty: string; cost: string; total?: string }>()).values()]
   );
   const [reference, setReference] = useState(p.reference ?? "");
   const [invoiceDate, setInvoiceDate] = useState(p.invoice_date ?? "");
@@ -270,7 +270,18 @@ function EditPurchase({ data, onCancel, onSaved }: { data: Data; onCancel: () =>
 
   const n = (v: string) => Number(v) || 0;
   const subtotal = lines.reduce((s, l) => s + (l.cost.trim() === "" ? 0 : n(l.qty) * n(l.cost)), 0);
-  const set = (id: string, patch: Partial<{ qty: string; cost: string }>) => setLines((c) => c.map((l) => (l.variant_id === id ? { ...l, ...patch } : l)));
+  // A typed total keeps its amount when the qty changes; the price per piece follows it.
+  const perPiece = (total: string, qty: string) => (total.trim() === "" || n(qty) <= 0 ? "" : String(Math.round((n(total) / n(qty)) * 100) / 100));
+  const set = (id: string, patch: Partial<{ qty: string; cost: string; total: string }>) =>
+    setLines((c) =>
+      c.map((l) => {
+        if (l.variant_id !== id) return l;
+        const next = { ...l, ...patch };
+        if ("cost" in patch) next.total = undefined;
+        if (next.total !== undefined && ("total" in patch || "qty" in patch)) next.cost = perPiece(next.total, next.qty);
+        return next;
+      })
+    );
 
   async function save() {
     setBusy(true);
@@ -300,6 +311,7 @@ function EditPurchase({ data, onCancel, onSaved }: { data: Data; onCancel: () =>
               <th className="p-2">{t("shop.purchase.product")}</th>
               <th className="p-2 w-24">{t("shop.purchase.qty")}</th>
               <th className="p-2 w-28">{t("shop.purchase.unitCost")}</th>
+              <th className="p-2 w-28">{t("shop.purchase.lineTotal")}</th>
             </tr>
           </thead>
           <tbody>
@@ -314,6 +326,15 @@ function EditPurchase({ data, onCancel, onSaved }: { data: Data; onCancel: () =>
                 </td>
                 <td className="p-2">
                   <input value={l.cost} onChange={(e) => set(l.variant_id, { cost: e.target.value.replace(/[^\d.]/g, "") })} className={field} inputMode="decimal" placeholder="৳" />
+                </td>
+                <td className="p-2">
+                  <input
+                    value={l.total ?? (l.cost.trim() === "" ? "" : String(Math.round(n(l.qty) * n(l.cost) * 100) / 100))}
+                    onChange={(e) => set(l.variant_id, { total: e.target.value.replace(/[^\d.]/g, "") })}
+                    className={field}
+                    inputMode="decimal"
+                    placeholder="৳"
+                  />
                 </td>
               </tr>
             ))}

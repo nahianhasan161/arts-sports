@@ -50,7 +50,7 @@ export function ProductSchema({ product, seo, facts, rating, reviews = [], brand
     ...(categoryPath && { category: categoryPath }),
     ...(product.colors?.length && { color: product.colors.map((c) => c.name).join(", ") }),
     ...(product.sizes?.length && { size: product.sizes.map((s) => s.size.toUpperCase()).join(", ") }),
-    ...(product.gender && {
+    ...(product.gender && product.gender !== "unisex" && {
       audience:
         product.gender === "kids"
           ? { "@type": "PeopleAudience", suggestedMaxAge: 13 }

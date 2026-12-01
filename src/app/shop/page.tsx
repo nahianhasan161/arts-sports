@@ -2,7 +2,8 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { permanentRedirect } from "next/navigation";
 import { getTerms } from "@/lib/services/catalog";
-import { parseShopFilters, loadShop, termCounts, findCategory, findSub } from "@/lib/services/shop-query";
+import { unstable_cache } from "next/cache";
+import { parseShopFilters, loadShop, termCounts, findCategory, findSub, type ShopFilters } from "@/lib/services/shop-query";
 import { getCategories } from "@/lib/services/products";
 import { ShopContent } from "./ShopContent";
 
@@ -54,17 +55,15 @@ interface ShopPageProps {
   searchParams: Promise<SearchParams>;
 }
 
-export default async function ShopPage(props: ShopPageProps) {
-  const params = await props.searchParams;
-  const filters = parseShopFilters(params);
+/**
+ * Everything the page shows for one set of filters. It takes four database
+ * round trips one after another (categories/terms, the filter rows, products +
+ * count, term counts), so it is cached for 60 s per filter set, like the
+ * product pages: the next shopper with the same filters gets it at once.
+ * Price and stock may be up to a minute old; checkout re-checks both.
+ */
+async function buildShop(filters: ShopFilters) {
   const [shop, allTerms] = await Promise.all([loadShop(filters, PAGE_SIZE), getTerms()]);
-
-  if (!shop.category && OLD_CATEGORIES.has(filters.category.toLowerCase())) {
-    const keep = new URLSearchParams();
-    for (const [k, v] of Object.entries(params)) if (typeof v === "string" && k !== "category" && k !== "sub") keep.set(k, v);
-    permanentRedirect(keep.size ? `/shop?${keep}` : "/shop");
-  }
-
   const [here, brandHere] = await termCounts(shop.facets.productIds, shop.brandScope);
   const chosen = new Set(Object.values(filters.termSelection).flat());
   const terms = allTerms.filter((x) => x.type !== "brand" && (here.has(x.id) || chosen.has(x.slug)));
@@ -73,13 +72,31 @@ export default async function ShopPage(props: ShopPageProps) {
   const brands = allTerms
     .filter((x) => x.type === "brand" && (brandHere.has(x.id) || picked.has(x.slug)))
     .map((x) => ({ slug: x.slug, name: x.name_en, name_bn: x.name_bn, count: brandHere.get(x.id) ?? 0 }));
+  // The id list is only needed for the counts above; it is large, so it is not kept.
+  return { ...shop, facets: { ...shop.facets, productIds: [] as string[] }, brandScope: [] as string[], terms, brands };
+}
+
+/** Keyed by the filters (the arguments). Bump the version when the shape changes. */
+const cachedShop = unstable_cache(buildShop, ["shop-page-v1"], { revalidate: 60 });
+
+export default async function ShopPage(props: ShopPageProps) {
+  const params = await props.searchParams;
+  const filters = parseShopFilters(params);
+  // Typed searches are nearly all different, so caching them would only fill the cache.
+  const { terms, brands, ...shop } = filters.query.trim() ? await buildShop(filters) : await cachedShop(filters);
+
+  if (!shop.category && OLD_CATEGORIES.has(filters.category.toLowerCase())) {
+    const keep = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) if (typeof v === "string" && k !== "category" && k !== "sub") keep.set(k, v);
+    permanentRedirect(keep.size ? `/shop?${keep}` : "/shop");
+  }
 
   return (
     <Suspense fallback={null}>
       <ShopContent
         products={shop.products}
         total={shop.total}
-        facets={{ ...shop.facets, productIds: [] }}
+        facets={shop.facets}
         terms={terms}
         brands={brands}
         termSelection={filters.termSelection}

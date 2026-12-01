@@ -1,8 +1,15 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   // Arts Sports storefront on Cloudflare Workers, built by OpenNext.
-  // Until the custom domain is added this deploys to arts-sports.<subdomain>.workers.dev.
+  // Production address: artssportsbd.com (+ www). Custom domains create their own
+  // DNS records; the zone is on Cloudflare (nameservers moved from Hostinger 2026-12-02).
+  // Also still reachable at arts-sports.arts-sports.workers.dev.
   "name": "arts-sports",
+  "workers_dev": true,
+  "routes": [
+    { "pattern": "artssportsbd.com", "custom_domain": true },
+    { "pattern": "www.artssportsbd.com", "custom_domain": true }
+  ],
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-06-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
@@ -31,5 +38,35 @@
   // `npx wrangler secret put <NAME>`, never committed here.
   "vars": {
     "R2_BUCKET": "arts"
+  },
+  // Testing site (branch `dev`): `opennextjs-cloudflare deploy --env dev`
+  // → arts-sports-dev.arts-sports.workers.dev. Bindings and vars are not
+  // inherited by an env, so they are repeated here. Its own page cache bucket
+  // (create once: npx wrangler r2 bucket create artssports-next-cache-dev).
+  // Supabase and every other key come from the dev env file baked in at build
+  // (GitHub environment `dev`, secret APP_ENV; see docs/cloudflare.md).
+  "env": {
+    "dev": {
+      "name": "arts-sports-dev",
+      // Routes ARE inherited by an env: without this the dev deploy tries to
+      // take artssportsbd.com from production (happened 2026-12-02, refused by Cloudflare).
+      "routes": [],
+      "workers_dev": true,
+      "services": [
+        {
+          "binding": "WORKER_SELF_REFERENCE",
+          "service": "arts-sports-dev"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "NEXT_INC_CACHE_R2_BUCKET",
+          "bucket_name": "artssports-next-cache-dev"
+        }
+      ],
+      "vars": {
+        "R2_BUCKET": "arts"
+      }
+    }
   }
 }

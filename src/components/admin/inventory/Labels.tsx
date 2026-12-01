@@ -4,12 +4,12 @@ import { useEffect, useMemo, useState } from "react";
 import { Printer } from "lucide-react";
 import { useT } from "@/i18n/client";
 import { api, btnGhost, btnPrimary, field } from "@/components/admin/pos/api";
-import { QrCode } from "@/components/admin/pos/Codes";
-import { labelNumber, type LabelRef } from "@/lib/pos/label-code";
+import type { LabelRef } from "@/lib/pos/label-code";
 import type { StockRow } from "./types";
+import { LabelSettings, LabelSheet, useLabelOptions, type LabelItem } from "./LabelSheet";
 
 /**
- * Labels for an A4 sticker sheet, 3 across and 8 down. The code printed is
+ * Labels on a sticker sheet or a label roll (layout and settings: LabelSheet.tsx). The code printed is
  * the variant's barcode, or its SKU when it has no barcode; "Give barcodes"
  * makes one for every chosen item that has neither.
  *
@@ -49,6 +49,7 @@ export function Labels({ rows, onChanged }: { rows: StockRow[]; onChanged: (mess
   const [lots, setLots] = useState<Lot[] | null>(null);
   const [units, setUnits] = useState<Unit[]>([]);
   const [skipUnits, setSkipUnits] = useState<Record<string, boolean>>({});
+  const [options, setOptions] = useLabelOptions();
 
   const ids = rows.map((r) => r.variant_id).join(",");
   useEffect(() => {
@@ -89,6 +90,8 @@ export function Labels({ rows, onChanged }: { rows: StockRow[]; onChanged: (mess
     }
     return out;
   }, [rows, units, lots, copies, skipUnits]);
+
+  const items: LabelItem[] = labels.map(({ row, key, ref, cost }) => ({ key, title: row.title, label: row.label, code: code(row), cost, price: row.price ?? null, ref }));
 
   if (!rows.length) return <p className="text-sm text-text-muted">{t("shop.stock.pickFirst")}</p>;
 
@@ -166,22 +169,8 @@ export function Labels({ rows, onChanged }: { rows: StockRow[]; onChanged: (mess
         </button>
       </div>
 
-      <style>{`@media print { @page { size: A4; margin: 8mm; } body { background: #fff !important; } }`}</style>
-      <div className="grid grid-cols-3 gap-x-[3mm] gap-y-0 bg-white max-w-[194mm]">
-        {labels.map(({ row, key, ref, cost }) => {
-          const n = labelNumber(code(row), cost, ref);
-          return (
-            <div key={key} className="h-[35mm] px-[3mm] py-[2mm] flex flex-col items-center justify-center text-black text-center overflow-hidden break-inside-avoid border border-dashed border-gray-200 print:border-0">
-              <p className="text-[9px] font-semibold leading-tight line-clamp-2 w-full">
-                {row.title} {row.label && `· ${row.label}`}
-              </p>
-              <QrCode value={n.bars} size={96} className="w-[20mm] h-[20mm] my-[0.8mm]" />
-              <p className="text-[9px] font-mono leading-none whitespace-nowrap">{n.text}</p>
-              {ref && <p className="text-[8px] font-semibold leading-none mt-[0.6mm]">{ref.kind === "lot" ? `L${ref.no}` : `#${ref.no}`}</p>}
-            </div>
-          );
-        })}
-      </div>
+      <LabelSettings options={options} onChange={setOptions} />
+      <LabelSheet items={items} options={options} />
     </div>
   );
 }

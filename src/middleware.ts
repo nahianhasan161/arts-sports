@@ -11,6 +11,17 @@ import { legacyAdminPath } from "@/lib/admin/paths";
  * the session fresh) and API routes check the session themselves, which also
  * refreshes the cookie when needed.
  */
+/**
+ * People who passed the staff check recently, per user id, kept in this Worker
+ * instance's memory. Every admin click (and every prefetch of an admin page)
+ * used to run the is_staff() query: one database round trip before the page
+ * could start. Only a yes is remembered; the JWT is still checked on every
+ * request, and every admin API checks permissions itself, so a removed staff
+ * account only keeps seeing empty page shells for at most STAFF_OK_MS.
+ */
+const STAFF_OK_MS = 60_000;
+const staffOk = new Map<string, number>();
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -56,12 +67,19 @@ export async function middleware(request: NextRequest) {
   if (isAdminRoute) {
     // Staff accounts (cashier, inventory...) get in too; each page and API
     // then checks the permission it needs. is_staff() covers admins as well.
-    const { data: isStaff, error } = await supabase.rpc("is_staff");
-    if (error || !isStaff) {
-      const url = request.nextUrl.clone();
-      url.pathname = "/";
-      url.search = "";
-      return NextResponse.redirect(url);
+    const sub = String(data.claims.sub);
+    const now = Date.now();
+    if ((staffOk.get(sub) ?? 0) < now) {
+      const { data: isStaff, error } = await supabase.rpc("is_staff");
+      if (error || !isStaff) {
+        staffOk.delete(sub);
+        const url = request.nextUrl.clone();
+        url.pathname = "/";
+        url.search = "";
+        return NextResponse.redirect(url);
+      }
+      if (staffOk.size > 500) staffOk.clear();
+      staffOk.set(sub, now + STAFF_OK_MS);
     }
   }
 

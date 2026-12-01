@@ -193,6 +193,8 @@ export interface Product {
    * which the admin filters treat as their own bucket rather than as "men".
    */
   gender?: ProductGender | null;
+  /** The sport this product is for (`sports` table, 20261202100000). */
+  sport_id?: string | null;
   created_at?: string;
   /**
    * Last write to the product row. Distinct from both `created_at` and
@@ -230,20 +232,21 @@ export type ProductStatus = "draft" | "published" | "archived";
  * the same as any of the three. The database constrains the column to exactly
  * these values or NULL.
  */
-export type ProductGender = "men" | "women" | "kids";
+export type ProductGender = "men" | "women" | "kids" | "unisex";
 
-/** The three audiences, for filter controls and option lists. */
-export const PRODUCT_GENDERS: ProductGender[] = ["men", "women", "kids"];
+/** The audiences, for filter controls and option lists. "unisex" = everyone can use it (20261202100000). */
+export const PRODUCT_GENDERS: ProductGender[] = ["men", "women", "kids", "unisex"];
 
 /** Human labels. The stored value is always lower-case. */
 export const PRODUCT_GENDER_LABELS: Record<ProductGender, string> = {
   men: "Men",
   women: "Women",
   kids: "Kids",
+  unisex: "Unisex (everyone)",
 };
 
 export function isProductGender(value: unknown): value is ProductGender {
-  return value === "men" || value === "women" || value === "kids";
+  return value === "men" || value === "women" || value === "kids" || value === "unisex";
 }
 
 /**

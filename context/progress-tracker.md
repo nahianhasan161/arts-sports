@@ -27,6 +27,41 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 - Migrations live: every file in `supabase/migrations` up to `20261130100000` (2026-11-30). Never record/run `20261007230000_test_delete_fixed.sql` (one-off test, creates a fake admin). October files `20261011*`–`20261013*` are live but missing from the ledger, so a plain `apply-sql.mjs` run stops at them: use `--only <ts>` for new files.
 
 ## In Progress (uncommitted)
+- **Camera permission button 2026-12-02** (no migration): `CameraScan.tsx` (register, purchase screen, trace) always shows "ক্যামেরার অনুমতি আবার চান"
+  (stops the old camera, asks again, restarts). If the browser remembers a block (`permissions.query` = denied) it shows how to allow Camera in site settings
+  + a reload button (a page can't make the browser prompt again). Text `shop.scan.cameraAskAgain/BlockedHelp/Reload`. Checked: tsc, eslint. Not tried on a phone.
+- **QR label alignment 2026-12-02** (no migration): QR labels in `LabelSheet.tsx` drawn without the QR's own white border (`QrCode quiet={0}`; label padding is the quiet zone),
+  so QR left = number left, QR top = name top, QR bottom = price (buying-price mark sits above the price, not under it). Padding 3 mm on A4 sheets (printers can't reach the edge),
+  1.8 mm on rolls; block centred vertically. Barcode labels unchanged. Checked: rendered every sheet in headless Chrome, tsc, eslint. Not printed on paper yet.
+- **Clicks feel instant 2026-12-02** (no migration; owner: slow pages looked like the click did nothing, people clicked again or left):
+  `components/layout/NavProgress.tsx` = gold top bar on every same-site link click (storefront + admin), ends when the address changes, hidden under 120 ms,
+  gives up after 10 s; `startNavProgress()` for router.push callers (not wired anywhere yet). Product card tap → `lib/store/nav-preview.ts` +
+  `components/product/ProductPreview.tsx`: SiteChrome shows the product page drawn from the card (name, price, cached grid thumb, skeletons) until the
+  real page arrives (80 ms delay, cleared on address change / back / 15 s). Product page: main photo has the thumb under it (shows first), thumbnail strip
+  and colour swatches use `thumbUrl()` (were full-size photos) with fallback to the original. Card picture box has `bg-surface-subtle`.
+  Admin: `admin/online/loading.tsx` + `admin/offline/loading.tsx` (skeleton inside the shell). Middleware remembers a passed `is_staff()` per user
+  for 60 s in Worker memory (was one DB round trip per admin click/prefetch). `/shop` data cached 60 s per filter set with `unstable_cache`
+  (`shop-page-v1`; typed searches not cached): local prod build 0.8 s → 0.01 s on a hit.
+  Checked: tsc, eslint, `npm run build`, headless Chrome on a throttled phone (preview + bar at 250 ms, page at 2.7 s; back while loading clears it).
+  Not done yet: bundle analysis / lazy-loading heavy libraries; PPR (`cacheComponents`) left for after launch. Supabase JWT signing keys (launch checklist)
+  still matter: without them `getClaims()` in middleware is a network call on every admin page.
+- **Owner fixes 2026-12-02** (migration `20261202100000_product_sport_unisex.sql` applied live 2026-12-02):
+  POS tiles show stock count (`shop.register.pieces`, amber at 3 or less). Labels rebuilt as one shared `components/admin/inventory/LabelSheet.tsx`
+  (Stock → Labels and `/admin/offline/pos/purchase-labels/[id]`): QR or Code 128 barcode (same 20-digit number), selling price (`price` now on
+  inventory rows + purchase label lots via `effectivePrices`), buying price as code `C<price+50>` / exact / hidden, sheet presets (A4 3×8 70×37,
+  A4 3×8 63.5×33.9, A4 3×7 70×42.3, rolls 50×25 and 38×25), ↔/↕ nudge; settings saved on the device (`pos:label-options`). Pages are laid out in mm,
+  one div per sheet with a page break, portalled to `<body>`, everything else hidden on print. Checked rendered in headless Chrome.
+  Purchase screen: pad key "মোট/Total" types the line total, price per piece = total ÷ qty (2 decimals; the total stays when qty changes);
+  purchase correction form has a Total column too.
+  Product form: "Sport" dropdown with + New (table `sports`, API `api/admin/sports`), gender option Unisex. `admin_save_product` is not changed:
+  the products API sends unisex as NULL to it and writes `gender`/`sport_id` right after (warning if the migration is missing).
+  Checked: tsc, eslint on changed files. Not clicked through signed in.
+- **Two live sites 2026-12-01** (owner: `main` = production, `dev` = testing, both live; dev on its own Supabase; push deploys).
+  wrangler `env.dev` → Worker `arts-sports-dev` + R2 cache `artssports-next-cache-dev` (bucket created); `.github/workflows/deploy.yml`
+  (GitHub environments `production`/`dev`, secret `APP_ENV` = env file, repo secrets `CLOUDFLARE_API_TOKEN`/`_ACCOUNT_ID`);
+  `SITE_NOINDEX=1` blocks crawlers on dev (`robots.ts`, layout metadata); `apply-sql.mjs` creates the ledger on a fresh DB and always skips
+  `20261007230000`. Owner still to do: dev Supabase project + migrations, Cloudflare token, GitHub secrets (docs/cloudflare.md §9).
+  A fresh replay of all migrations on an empty DB has not been tried yet.
 - **Delete a shop 2026-12-01** (no migration): `/admin/offline/branches` shows "মুছে ফেলুন" on each shop when there is more than one. `DELETE api/admin/store/branches?id=` only removes an unused shop (owner's choice): refused if it is the last shop / no other open shop, has any bills, drawers, cash moves, stock history, purchases, lots, pieces, supplier stock or spendings, or any stock/reserved qty; its empty `product_stock` rows go with it. Shops with history are still closed, not deleted. Checked: tsc, eslint. Not clicked through.
 - **Register "New" menu like the purchase screen 2026-11-30** (no migration): the register header's "Add" button is now the purchase screen's "নতুন ▾" menu (New category → `NewCategory`, New product → full `NewProduct` form from `components/admin/purchases/QuickAdd.tsx`); the dashed "+" tiles open the same forms. The old small register form `pos/register/QuickAdd.tsx` is removed. Admin accounts only (as before). Checked: tsc, eslint. Not clicked through.
 - **Sell | Buy switch 2026-11-30** (no migration): `components/admin/pos/ModeSwitch.tsx` in the header of the register (`Register.tsx`) and the purchase screen (`PurchaseScreen.tsx`); shown only to people who may open both. Leaving with unsaved lines (register bill/tabs or purchase lines) asks first. Text `shop.modeSwitch.*`. Checked: tsc, eslint. Not clicked through.
@@ -248,8 +283,8 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 ## Open Questions
 
 - Website order lines store no buying price, so report profit uses today's `products.cost_price`. Store `order_items.cost_price` at order time (needs a change in the order RPC)?
-- Run `demo-data.mjs seed` (with the realistic pass) and apply `20261126110000_product_search.sql` on the live DB? (asked 2026-11-26)
-- Demo product photos: which source (own photos in `public/demo/photos/`, stock site key, generated)?
+- **Demo data removed from the live DB 2026-12-01** (owner asked; `demo-data.mjs remove`, dry run first). All `demo-*` rows are gone, so the earlier demo seed/photo questions are closed. Launch checklist step 1 is done.
+- **Users page 2026-12-01**: 14 leftover test super admins (`del-admin-*` / `delprobe-admin-*@example.test`) deleted from `profiles` + `auth.users` on the live DB (owner asked); owner's account is the only super admin now. `/admin/online/users` got bulk actions: checkboxes + select page, bar with Make Member / Make Admin / Ban / Unban / Delete, one confirm dialog; API `PATCH /api/admin/users?action=bulk {ids, op, role}` (max 100, same RPCs as single actions, skips Super Admins and yourself, returns `done`/`failed`). Page text is still English-only (not through `t()`). Not clicked through in a browser yet.
 
 - Real prices for DTF / silicon / embroidery logos, full sleeve and polo collar (placeholders: 40/40/40/60/50). Set on the Jersey prices page.
 - Apply `20261119120000` + `20261119120100` to the live DB (asked 2026-11-20). Then fill shop hours + Google Maps link on Receipt settings.
