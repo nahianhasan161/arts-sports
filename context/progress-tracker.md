@@ -27,7 +27,7 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 - Migrations live: every file in `supabase/migrations` up to `20261130100000` (2026-11-30). Never record/run `20261007230000_test_delete_fixed.sql` (one-off test, creates a fake admin). October files `20261011*`–`20261013*` are live but missing from the ledger, so a plain `apply-sql.mjs` run stops at them: use `--only <ts>` for new files.
 
 ## In Progress (uncommitted)
-- **Catalogue links page 2026-12-03** (uncommitted, not deployed): admin `/admin/online/feeds` (Marketing menu, perm `products.manage`, text `admin.feeds.*`)
+- **Catalogue links page 2026-12-03** (LIVE: commit `d84244e`, run 46951630316; APP_ENV site address confirmed https://artssportsbd.com, live canonical/robots/sitemap/feeds now use it): admin `/admin/online/feeds` (Marketing menu, perm `products.manage`, text `admin.feeds.*`)
   shows the feed links with copy buttons + setup steps for Meta (`/api/feeds/meta` CSV), Google, TikTok, Pinterest (all `/feeds/google.xml`).
   Feeds now use the request's own address when the built-in site URL is localhost (`feedSite()` in `lib/feeds/items.ts`); live feeds still said localhost on 2026-12-03.
   Also seen live 2026-12-03: `www.artssportsbd.com` 307s to itself / 504s (not on the guard route; fix in the Cloudflare dashboard).
