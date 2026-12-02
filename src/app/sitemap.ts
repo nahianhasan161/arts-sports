@@ -32,6 +32,13 @@ const STATIC_ROUTES: { path: string; priority: number; changeFrequency: "daily" 
   { path: "/terms", priority: 0.3, changeFrequency: "monthly" },
 ];
 
+/**
+ * Next prints sitemap URLs into the XML as-is (no escaping), so a raw "&"
+ * (e.g. ?category=x&sub=y) breaks the whole file. Escape every URL here.
+ */
+const xml = (u: string) =>
+  u.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+
 const abs = (u: string) => (u.startsWith("http") ? u : `${SITE_URL}${u.startsWith("/") ? "" : "/"}${u}`);
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
@@ -84,5 +91,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     });
   }
 
-  return entries;
+  return entries.map((e) => ({
+    ...e,
+    url: xml(e.url),
+    images: e.images?.map(xml),
+  }));
 }
