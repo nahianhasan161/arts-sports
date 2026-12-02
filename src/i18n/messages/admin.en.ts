@@ -5,6 +5,14 @@
  * so someone new knows what the page is for.
  */
 export const adminEn = {
+  crash: {
+    title: "This screen hit a problem",
+    retrying: "Trying again by itself…",
+    text: "Nothing you saved is lost. If it keeps happening, press Reload page, or send a photo of this screen with the line below.",
+    retry: "Try again",
+    reload: "Reload page",
+    home: "Shop home",
+  },
   shell: {
     title: "Arts Sports",
     subtitle: "Control panel",

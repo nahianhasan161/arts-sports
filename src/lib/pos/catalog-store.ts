@@ -5,15 +5,20 @@ import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import type { CatalogProduct, PosCatalog, PosProduct, PosStock } from "./types";
 import { labelHead, labelScanHead } from "./label-code";
+import { buildCatalog, loadShelf } from "./catalog-build";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 /**
  * The register's catalogue, kept on this device (IndexedDB) so the register
  * opens and searches without waiting on the network.
  *
- * - `check()` asks the server "still version X?" and swaps in the whole new
- *   catalogue only when it changed (no partial updates, so no drift).
- * - `loadStock(shop)` fetches that shop's free stock: on open, after a sale,
- *   and on a timer. Stock is never trusted for the sale itself:
+ * - `check()` builds the catalogue IN THIS BROWSER straight from Supabase
+ *   (lib/pos/catalog-build.ts, the person's own session) and swaps in the whole
+ *   new catalogue only when its version changed (no partial updates, so no
+ *   drift). The Worker does no work for it: on the free plan building it there
+ *   ran out of CPU (Error 1102). /api/admin/pos/catalog is the fallback.
+ * - `loadStock(shop)` reads that shop's free stock the same way (fallback
+ *   /api/admin/pos/stock): on open, after a sale, and on a timer. Stock is never trusted for the sale itself:
  *   pos_create_sale checks prices and stock again on the server.
  */
 
@@ -66,6 +71,18 @@ async function getJson<T>(url: string): Promise<T | null> {
   }
 }
 
+/** Runs a read with the browser Supabase client; null when there is none or it fails (then the API is asked). */
+async function inBrowser<T>(read: (db: NonNullable<ReturnType<typeof getSupabaseBrowserClient>>) => Promise<T>): Promise<T | null> {
+  const db = getSupabaseBrowserClient();
+  if (!db) return null;
+  try {
+    return await read(db);
+  } catch (e) {
+    console.warn("POS catalogue: browser read failed, asking the server", e);
+    return null;
+  }
+}
+
 let checking: Promise<void> | null = null;
 const stockCalls = new Map<string, Promise<void>>();
 
@@ -78,6 +95,14 @@ export const usePosCatalog = create<CatalogState>()(
       checkedAt: 0,
       check: (force = false) =>
         (checking ??= (async () => {
+          const local = await inBrowser((db) => buildCatalog(db));
+          // An empty list from the browser read is treated as "could not read"
+          // (e.g. no session yet), so the server copy is used instead.
+          if (local && local.products.length) {
+            if (force || local.version !== get().catalog?.version) set({ catalog: local });
+            set({ checkedAt: Date.now() });
+            return;
+          }
           const have = force ? "" : (get().catalog?.version ?? "");
           const res = await getJson<PosCatalog | { version: string; same: true }>(`/api/admin/pos/catalog${have ? `?have=${encodeURIComponent(have)}` : ""}`);
           if (res && "products" in res) set({ catalog: res });
@@ -90,7 +115,7 @@ export const usePosCatalog = create<CatalogState>()(
         const running = stockCalls.get(showroomId);
         if (running) return running;
         const call = (async () => {
-          const res = await getJson<PosStock>(`/api/admin/pos/stock?showroom_id=${encodeURIComponent(showroomId)}`);
+          const res = (await inBrowser((db) => loadShelf(db, showroomId))) ?? (await getJson<PosStock>(`/api/admin/pos/stock?showroom_id=${encodeURIComponent(showroomId)}`));
           if (res) set({ stock: { ...get().stock, [res.showroom_id]: res, ...(res.showroom_id !== showroomId ? { [showroomId]: res } : {}) } });
         })().finally(() => stockCalls.delete(showroomId));
         stockCalls.set(showroomId, call);

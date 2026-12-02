@@ -22,8 +22,31 @@ import { legacyAdminPath } from "@/lib/admin/paths";
 const STAFF_OK_MS = 60_000;
 const staffOk = new Map<string, number>();
 
+/**
+ * The real address (NEXT_PUBLIC_SITE_URL), when it is a public domain. Pages
+ * opened on the Worker's *.workers.dev address are sent there: that address
+ * skips the guard Worker (workers/guard/), so on the free plan it shows
+ * Cloudflare's raw Error 1102 instead of retrying. The dev site (its own
+ * workers.dev address, or localhost as SITE_URL) is left alone. API routes are
+ * not matched, so /api/auth/callback still finishes a sign-in there.
+ */
+const SITE = (() => {
+  try {
+    const u = new URL(process.env.NEXT_PUBLIC_SITE_URL || "");
+    return /localhost|workers\.dev$/.test(u.hostname) ? null : u;
+  } catch {
+    return null;
+  }
+})();
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  const host = request.headers.get("host") ?? request.nextUrl.host;
+  if (SITE && host.endsWith(".workers.dev") && host !== SITE.host) {
+    const url = new URL(pathname + request.nextUrl.search, SITE.origin);
+    return NextResponse.redirect(url, 308);
+  }
 
   // The admin is two apps now: /admin/online and /admin/offline.
   const moved = legacyAdminPath(pathname);
