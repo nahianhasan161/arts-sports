@@ -40,7 +40,8 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
   checks were false positives: `*.supabase.co` is a string inside supabase-js, and the project host is in the JS anyway via next.config image
   `remotePatterns`. A clean local build with a CI-style `.env.production.local` (fake values) DOES inline, so the cause is in the `APP_ENV` secret's text.
   deploy.yml now: strips CR/BOM when writing the file; "Check env file parses" (@next/env, names keys Next misses, prints names/lengths only);
-  Build exports the two NEXT_PUBLIC_SUPABASE_* values explicitly; check fails if any chunk still has `.env.NEXT_PUBLIC_SUPABASE_*`. Not pushed yet.
+  Build exports the two NEXT_PUBLIC_SUPABASE_* values explicitly; check fails if any chunk still has `.env.NEXT_PUBLIC_SUPABASE_*`.
+  Deployed via CI run 46850382014 (version c61f20e1): env parses (14 keys), chunks inlined, live sign-in JS has the project URL. Owner to try Google sign-in.
   Correct live check: `grep -l '\.env\.NEXT_PUBLIC_SUPABASE_URL'` over the sign-in page chunks must find nothing.
 - **Google sign-in broken again 2026-12-02** after CI deploy run 46838611926: live client JS has no Supabase URL (env file was loaded,
   so the GitHub `production` secret `APP_ENV` lacks/misnames `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`).
