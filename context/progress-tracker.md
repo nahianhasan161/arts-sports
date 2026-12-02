@@ -27,6 +27,10 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 - Migrations live: every file in `supabase/migrations` up to `20261130100000` (2026-11-30). Never record/run `20261007230000_test_delete_fixed.sql` (one-off test, creates a fake admin). October files `20261011*`–`20261013*` are live but missing from the ledger, so a plain `apply-sql.mjs` run stops at them: use `--only <ts>` for new files.
 
 ## In Progress (uncommitted)
+- **Catalogue links page 2026-12-03** (uncommitted, not deployed): admin `/admin/online/feeds` (Marketing menu, perm `products.manage`, text `admin.feeds.*`)
+  shows the feed links with copy buttons + setup steps for Meta (`/api/feeds/meta` CSV), Google, TikTok, Pinterest (all `/feeds/google.xml`).
+  Feeds now use the request's own address when the built-in site URL is localhost (`feedSite()` in `lib/feeds/items.ts`); live feeds still said localhost on 2026-12-03.
+  Also seen live 2026-12-03: `www.artssportsbd.com` 307s to itself / 504s (not on the guard route; fix in the Cloudflare dashboard).
 - **POS scan toast 2026-12-02** (pushed to cloudflare-migration, not deployed): a scan (scanner or camera) that adds an item shows a small note at the top, "Added: name × qty" (new count on the bill), gone after ~2 s. `Register.tsx` `scanToast`, text `shop.register.scanAdded`.
 - **POS 1102 fix 2026-12-02** (commit `043b6fa`, NOT deployed yet: needs owner OK to push to main): register catalogue + shop stock now built
   in the browser from Supabase (`lib/pos/catalog-build.ts`, shared; `catalog.ts` = server wrapper for the fallback APIs). Live-data check:

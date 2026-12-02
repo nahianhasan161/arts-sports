@@ -1,4 +1,4 @@
-import { loadFeedItems } from "@/lib/feeds/items";
+import { feedSite, loadFeedItems } from "@/lib/feeds/items";
 import { getStoreFacts } from "@/lib/seo/store-facts";
 
 /**
@@ -27,8 +27,9 @@ const esc = (v: string | number) =>
 const money = (n: number) => `${n.toFixed(2)} BDT`;
 const GENDER: Record<string, string> = { men: "male", women: "female", kids: "unisex", unisex: "unisex" };
 
-export async function GET() {
-  const [items, facts] = await Promise.all([loadFeedItems(), getStoreFacts()]);
+export async function GET(request: Request) {
+  const site = feedSite(request);
+  const [items, facts] = await Promise.all([loadFeedItems(site), getStoreFacts()]);
   if (!items) return new Response("Feed not configured", { status: 503 });
 
   const tag = (name: string, value: string | number | null | undefined) =>
@@ -72,7 +73,7 @@ export async function GET() {
 <rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">
 <channel>
 <title>${esc(facts.name)}</title>
-<link>${esc(facts.url)}</link>
+<link>${esc(site)}</link>
 <description>${esc("Custom jerseys, sportswear and sports accessories. Delivery all over Bangladesh.")}</description>
 ${body}
 </channel>

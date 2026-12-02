@@ -32,10 +32,25 @@ export interface FeedItem {
   gender: string;
 }
 
-export async function loadFeedItems(): Promise<FeedItem[] | null> {
+/**
+ * The site address product links use. Normally the configured public URL;
+ * when that is missing or still localhost (a build made without
+ * NEXT_PUBLIC_SITE_URL), the address the feed was fetched on, so Meta /
+ * Google / TikTok never receive localhost links.
+ */
+export function feedSite(request?: Request): string {
+  const configured = getServerUrl().replace(/\/+$/, "");
+  if (!request || !/\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(configured)) return configured;
+  const url = new URL(request.url);
+  const host = request.headers.get("x-forwarded-host") ?? url.host;
+  const proto = request.headers.get("x-forwarded-proto") ?? url.protocol.replace(":", "");
+  return `${proto}://${host}`;
+}
+
+export async function loadFeedItems(site: string = feedSite()): Promise<FeedItem[] | null> {
   if (!isServiceSupabaseConfigured()) return null;
   const db = getServiceSupabase();
-  const site = getServerUrl().replace(/\/+$/, "");
+  site = site.replace(/\/+$/, "");
   const abs = (url: string) => (/^https?:\/\//.test(url) ? url : `${site}${url.startsWith("/") ? "" : "/"}${url}`);
 
   const [{ data: products }, { data: variants }, { data: stock }, { data: colors }, { data: sizes }, { data: brandRows }, { data: genders }] =

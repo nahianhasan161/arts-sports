@@ -1,5 +1,5 @@
 import {
-  LayoutDashboard, Package, ShoppingCart, Tag, Users, Palette, Ruler, Percent, Ticket, Shield, Images,
+  LayoutDashboard, Package, ShoppingCart, Tag, Users, Palette, Ruler, Percent, Ticket, Rss, Shield, Images,
   CreditCard, RotateCcw, AlertCircle, KeyRound, History, PhoneCall, Settings2, Truck, Trophy,
   MessageSquareText, Shirt, Store, Boxes, Contact, LifeBuoy, Building2, ScanBarcode, SlidersHorizontal,
   Receipt, Wallet, PackagePlus, Handshake, Layers, Sticker, Factory, ChartColumnBig, ScanSearch, LayoutGrid,
@@ -89,6 +89,7 @@ export const NAV: NavGroup[] = [
     items: [
       { id: "promotions", href: `${ONLINE}/promotions`, icon: Percent },
       { id: "coupons", href: `${ONLINE}/coupons`, icon: Ticket },
+      { id: "feeds", href: `${ONLINE}/feeds`, icon: Rss, perm: "products.manage" },
     ],
   },
   {

@@ -1,4 +1,4 @@
-import { loadFeedItems } from "@/lib/feeds/items";
+import { feedSite, loadFeedItems } from "@/lib/feeds/items";
 
 /**
  * GET /api/feeds/meta  (CSV)
@@ -42,8 +42,8 @@ function csvCell(value: unknown): string {
 const money = (n: number) => `${n.toFixed(2)} BDT`;
 const GENDER: Record<string, string> = { men: "male", women: "female", kids: "unisex", unisex: "unisex" };
 
-export async function GET() {
-  const items = await loadFeedItems();
+export async function GET(request: Request) {
+  const items = await loadFeedItems(feedSite(request));
   if (!items) return new Response("Feed not configured", { status: 503 });
 
   const rows = items.map((i) => ({

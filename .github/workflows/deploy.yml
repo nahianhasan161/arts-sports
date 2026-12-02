@@ -74,6 +74,10 @@ jobs:
               console.log(`${k}: ${v ? `set (${v.length} chars${/\s|["\x27]/.test(v) ? ", HAS SPACES/QUOTES" : ""})` : "MISSING"}`);
               if (!v) bad.push(`${k} missing`);
             }
+            // Public value (canonical, sitemap, feeds, payment links): safe to print.
+            const site = (parsedEnv.NEXT_PUBLIC_SITE_URL || parsedEnv.NEXT_PUBLIC_APP_URL || "").trim();
+            console.log(`Site address: ${site || "MISSING"}`);
+            if (!site || /localhost|127\.0\.0\.1/.test(site)) console.log("::warning::NEXT_PUBLIC_SITE_URL in APP_ENV is " + (site || "missing") + ": canonical links, sitemap and feeds will not use the real domain.");
             if (bad.length) {
               console.log("::error::APP_ENV is not read correctly by Next.js: " + bad.join("; ") + ". Look at the line(s) just above for an unclosed quote.");
               process.exit(1);
