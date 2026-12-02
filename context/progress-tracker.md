@@ -35,6 +35,11 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 - **Google login lands on workers.dev 2026-12-02**: Supabase Auth `site_url` = `https://arts-sports.arts-sports.workers.dev/`; allow list has only exact
   `.../api/auth/callback` entries, but the app sends `/api/auth/callback?next=...`, so Supabase rejects it and falls back to site_url.
   Fix (Supabase dashboard → Auth → URL Configuration): Site URL `https://artssportsbd.com`, add `https://artssportsbd.com/**` (+ www, workers.dev, localhost). Pending user.
+- **ROOT CAUSE of the repeated Google sign-in breakage 2026-12-02**: Cloudflare Workers Builds (Git integration, trigger 2724e75f…, branch main,
+  `npx opennextjs-cloudflare build` + `npx wrangler deploy`, no env) deployed ~5 min after every push and overwrote the GitHub Actions deploy.
+  Fix: `npm run build` = `scripts/check-build-env.mjs && next build` (fails without NEXT_PUBLIC_SUPABASE_*, so that build can't deploy).
+  Owner should also disconnect it: Cloudflare → Workers & Pages → arts-sports → Settings → Build → Disconnect (Claude was not allowed to).
+  Site restored by GitHub re-run 46858948378 (version 796cdd7b).
 - **Google sign-in still broken on CI builds 2026-12-02 (3rd look)**: every CI build (incl. run 46846437281, `ae363db`) ships browser JS with
   `r.env.NEXT_PUBLIC_SUPABASE_URL` NOT inlined → `getSupabaseBrowserClient()` null → "Google দিয়ে সাইন ইন হয়নি". The earlier "live JS has the URL"
   checks were false positives: `*.supabase.co` is a string inside supabase-js, and the project host is in the JS anyway via next.config image

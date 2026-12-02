@@ -24,6 +24,8 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
 - `npm run dev` / `npm run build` / `npm run lint` / `npx tsc --noEmit` (typecheck)
 - Branches: `dev` = testing site (arts-sports-dev Worker, own Supabase), `main` = production. Push deploys
   (`.github/workflows/deploy.yml`, per-env secret `APP_ENV`; `docs/cloudflare.md` §9). Work on `dev`, merge to `main` to release.
+  GitHub Actions is the ONLY deployer. Cloudflare's own Git build (Workers Builds) must stay disconnected: it has no env and
+  overwrote good deploys with sign-in-broken ones. `npm run build` runs `scripts/check-build-env.mjs` first and fails without NEXT_PUBLIC_SUPABASE_*.
 - `npm run deploy` (Cloudflare, production, manual) — only when asked
 - Migrations: `node scripts/apply-sql.mjs` (pending) or `--only <timestamp>`; needs
   `SUPABASE_ACCESS_TOKEN`. Supabase CLI can't reach the DB here. Never `--force`.
