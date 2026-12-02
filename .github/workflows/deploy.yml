@@ -55,12 +55,28 @@ jobs:
       - name: Build
         run: npx opennextjs-cloudflare build
 
-      - name: Deploy
+      # `opennextjs-cloudflare deploy` = populate the R2 page cache, then
+      # `wrangler deploy`. Split here so a token without R2 permission
+      # ("Workers R2 Storage: Edit") only skips the warm-up: pages are then
+      # rendered on first visit and cached as usual. Add R2 to the token to
+      # get the warm cache back.
+      - name: Populate page cache (R2)
+        continue-on-error: true
         run: |
           if [ -n "$WRANGLER_ENV" ]; then
-            npx opennextjs-cloudflare deploy --env "$WRANGLER_ENV"
+            npx opennextjs-cloudflare populateCache remote --env "$WRANGLER_ENV"
           else
-            npx opennextjs-cloudflare deploy
+            npx opennextjs-cloudflare populateCache remote
+          fi
+
+      - name: Deploy
+        env:
+          OPEN_NEXT_DEPLOY: "true"
+        run: |
+          if [ -n "$WRANGLER_ENV" ]; then
+            npx wrangler deploy --env "$WRANGLER_ENV"
+          else
+            npx wrangler deploy
           fi
 
       - name: Remove env file
