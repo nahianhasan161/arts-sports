@@ -89,6 +89,10 @@ jobs:
           val() { grep -E "^$1=" .env.production.local | tail -1 | cut -d= -f2- | sed -E 's/^[[:space:]]*["'"'"']?//; s/["'"'"']?[[:space:]]*$//'; }
           export NEXT_PUBLIC_SUPABASE_URL="$(val NEXT_PUBLIC_SUPABASE_URL)"
           export NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="$(val NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY)"
+          # New JS file names on every deploy. Without it a fixed build reused
+          # the same names as an older broken one (layout-57386…), and Cloudflare
+          # kept serving the old copy (cached "immutable" for a year).
+          export NEXT_HASH_SALT="$GITHUB_SHA"
           npx opennextjs-cloudflare build
 
       # The browser Supabase client (Google sign-in etc.) only works when the
@@ -129,6 +133,25 @@ jobs:
           else
             npx wrangler deploy --env=""
           fi
+
+      # What visitors really get: the live sign-in page and every JS file it
+      # loads (curl -f: a 404 fails instead of being checked as "clean").
+      - name: Check live sign-in JS
+        if: github.ref_name == 'main'
+        run: |
+          sleep 15
+          base=https://artssportsbd.com
+          curl -fsS "$base/sign-in" -o page.html
+          bad=0; n=0
+          for f in $(grep -oE '/_next/static/[^"]+\.js' page.html | sort -u); do
+            n=$((n+1))
+            curl -fsS "$base$f" -o chunk.js || { echo "::error::$f could not be loaded"; bad=1; continue; }
+            if grep -qE '\.env\.NEXT_PUBLIC_SUPABASE_(URL|PUBLISHABLE_KEY)' chunk.js; then
+              echo "::error::live $f still reads NEXT_PUBLIC_SUPABASE_* at runtime (Google sign-in broken)"; bad=1
+            fi
+          done
+          echo "checked $n live JS files"
+          exit $bad
 
       - name: Remove env file
         if: always()
