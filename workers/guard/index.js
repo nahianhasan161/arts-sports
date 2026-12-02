@@ -1,0 +1,174 @@
+/**
+ * Arts Sports guard Worker.
+ *
+ * Sits in front of the main site Worker (`arts-sports`) on artssportsbd.com and
+ * calls it through a service binding (env.APP). Why: on the Workers Free plan a
+ * request may use only 10 ms CPU; when the site Worker goes over, Cloudflare
+ * would show its own "Error 1102" page. Through a binding the guard gets that as
+ * a normal exception ("Worker exceeded CPU time limit.") and keeps its own CPU
+ * budget, so it can:
+ *
+ *   1. Serve public pages from the edge cache (no site Worker run at all).
+ *   2. Retry a failed GET/HEAD after a pause (0.4 s, 1.2 s, 2.5 s).
+ *   3. Still failing: serve the last good copy of a public page, or a branded
+ *      "busy, trying again" page that reloads itself.
+ *   4. Non-GET (orders, POS bills, saves) is never retried, since the first try
+ *      may have done the work. It gets a 503 JSON `{ error }` in the app's
+ *      usual shape, so the screen shows a "try again" message.
+ *
+ * Keep this file tiny and dependency-free: its own CPU budget is also 10 ms.
+ * Deployed by .github/workflows/deploy.yml after the site Worker.
+ */
+
+const PRIVATE_PREFIXES = ["/admin", "/account", "/api", "/auth", "/sign-in", "/checkout", "/cart"];
+const STALE_TTL = 7 * 24 * 3600; // last good copy of a public page, used only when the site fails
+// Waits before each extra GET/HEAD try. The free plan lets a Worker go over
+// 10 ms now and then, then cuts it off for a short while; tries close together
+// all fail (measured: /shop uses 28-49 ms), so they are spread out.
+const RETRY_DELAYS = [400, 1200, 2500];
+// Public pages Next.js marks "no-store" only because they read the query
+// string. Their HTML is the same for every logged-out visitor (no cookies are
+// read), so the guard caches them per full URL for 60 s.
+const SHARED_DYNAMIC = ["/shop", "/privacy-policy", "/refund-policy", "/returns", "/shipping-policy", "/terms"];
+const SHARED_TTL = 60;
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    const method = request.method;
+    const safe = method === "GET" || method === "HEAD";
+    const isRsc = request.headers.has("rsc") || url.searchParams.has("_rsc");
+    const isPrivate = PRIVATE_PREFIXES.some((p) => url.pathname === p || url.pathname.startsWith(p + "/"));
+    const cacheable = method === "GET" && !isRsc && !isPrivate && !hasAuthCookie(request);
+    const cache = caches.default;
+    // Keys carry the deploy (BUILD = git SHA, set by deploy.yml): cached HTML
+    // names that build's JS files, which are gone after the next deploy.
+    const build = env.BUILD || "0";
+    const freshKey = new Request(`${url.origin}/__guard/${build}/fresh${url.pathname}${url.search}`, { method: "GET" });
+    const staleKey = new Request(`${url.origin}/__guard/${build}/stale${url.pathname}${url.search}`, { method: "GET" });
+
+    // 1. Edge cache hit: answer without waking the site Worker.
+    if (cacheable) {
+      const hit = await cache.match(freshKey);
+      if (hit) return withHeader(hit, "x-guard", "hit");
+    }
+
+    // 2. Ask the site Worker (retrying GET/HEAD on a crash / CPU limit).
+    let lastError = null;
+    const tries = safe ? RETRY_DELAYS.length : 0;
+    const shared = SHARED_DYNAMIC.includes(url.pathname);
+    for (let attempt = 0; attempt <= tries; attempt++) {
+      try {
+        const res = await env.APP.fetch(attempt === 0 ? request : new Request(request));
+        if (cacheable && res.status === 200 && isPublicHtml(res, shared)) {
+          const [a, b] = res.body.tee();
+          const out = new Response(a, res);
+          ctx.waitUntil(store(cache, freshKey, staleKey, new Response(b, res)));
+          return attempt ? withHeader(out, "x-guard", `retry-${attempt}`) : out;
+        }
+        return attempt ? withHeader(res, "x-guard", `retry-${attempt}`) : res;
+      } catch (err) {
+        lastError = err;
+        if (attempt < tries) await sleep(RETRY_DELAYS[attempt]);
+      }
+    }
+    console.error("guard: site worker failed", method, url.pathname, String(lastError));
+
+    // 3. Fallbacks.
+    if (cacheable) {
+      const stale = await cache.match(staleKey);
+      if (stale) return withHeader(stale, "x-guard", "stale");
+    }
+    if (!safe || isRsc || url.pathname.startsWith("/api/") || wantsJson(request)) {
+      return new Response(
+        JSON.stringify({
+          error: "সার্ভার এই মুহূর্তে ব্যস্ত, একটু পরে আবার চেষ্টা করুন। (Server busy, please try again.)",
+          code: "server_busy",
+          retry: true,
+        }),
+        { status: 503, headers: { "content-type": "application/json; charset=utf-8", "retry-after": "3", "cache-control": "no-store", "x-guard": "busy" } },
+      );
+    }
+    return new Response(method === "HEAD" ? null : BUSY_PAGE, {
+      status: 503,
+      headers: { "content-type": "text/html; charset=utf-8", "retry-after": "3", "cache-control": "no-store", "x-guard": "busy" },
+    });
+  },
+};
+
+function hasAuthCookie(request) {
+  const c = request.headers.get("cookie") || "";
+  return /(?:^|;\s*)sb-[^=]*auth-token/.test(c);
+}
+
+function isPublicHtml(res, shared) {
+  const type = res.headers.get("content-type") || "";
+  if (!type.includes("text/html") || res.headers.has("set-cookie")) return false;
+  if (shared) return true;
+  const cc = (res.headers.get("cache-control") || "").toLowerCase();
+  return /s-maxage=\d+/.test(cc) && !/private|no-store|no-cache/.test(cc);
+}
+
+async function store(cache, freshKey, staleKey, res) {
+  // Fresh copy: honour the page's own s-maxage (60 s on ISR pages).
+  const cc = res.headers.get("cache-control") || "";
+  const sMax = Math.min(Number(/s-maxage=(\d+)/.exec(cc)?.[1] || SHARED_TTL), 300);
+  const body = await res.arrayBuffer();
+  const base = new Headers(res.headers);
+  base.delete("set-cookie");
+  const fresh = new Headers(base);
+  fresh.set("cache-control", `public, max-age=0, s-maxage=${sMax}`);
+  const stale = new Headers(base);
+  stale.set("cache-control", `public, max-age=0, s-maxage=${STALE_TTL}`);
+  await Promise.all([
+    cache.put(freshKey, new Response(body, { status: 200, headers: fresh })),
+    cache.put(staleKey, new Response(body, { status: 200, headers: stale })),
+  ]);
+}
+
+function wantsJson(request) {
+  const a = request.headers.get("accept") || "";
+  return a.includes("application/json") && !a.includes("text/html");
+}
+
+function withHeader(res, name, value) {
+  const out = new Response(res.body, res);
+  out.headers.set(name, value);
+  return out;
+}
+
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+// Shown only when the site Worker failed 3 times and no saved copy exists.
+// Reloads itself (3 s, 5 s, 8 s...), then leaves a button. Colours = site tokens.
+const BUSY_PAGE = `<!doctype html>
+<html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>একটু অপেক্ষা করুন · Arts Sports</title>
+<style>
+:root{--bg:#fcf9f8;--card:#fff;--ink:#171717;--muted:#6b6b6b;--navy:#1e2a38;--gold:#c89b3c}
+@media (prefers-color-scheme:dark){:root{--bg:#0f141a;--card:#18202a;--ink:#f2f2f2;--muted:#a3a3a3}}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);
+font-family:system-ui,-apple-system,"Segoe UI","Noto Sans Bengali",sans-serif;padding:24px}
+.card{max-width:420px;width:100%;background:var(--card);border-radius:16px;padding:32px 28px;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.08);border-top:4px solid var(--gold)}
+.brand{font-weight:800;letter-spacing:.08em;color:var(--navy);font-size:14px;text-transform:uppercase}
+@media (prefers-color-scheme:dark){.brand{color:var(--gold)}}
+.spin{width:40px;height:40px;margin:22px auto;border:4px solid rgba(200,155,60,.25);border-top-color:var(--gold);border-radius:50%;animation:s 1s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+h1{font-size:20px;margin:0 0 8px}p{margin:4px 0;color:var(--muted);font-size:15px;line-height:1.5}
+button{margin-top:20px;background:var(--navy);color:#fff;border:0;border-radius:10px;padding:12px 22px;font-size:15px;font-weight:600;cursor:pointer}
+button:hover{opacity:.9}.en{font-size:13px;margin-top:14px}
+</style></head><body><main class="card">
+<div class="brand">Arts Sports</div><div class="spin" id="spin"></div>
+<h1>একটু অপেক্ষা করুন…</h1>
+<p id="msg">পেজটি লোড হচ্ছে, কয়েক সেকেন্ডের মধ্যে আবার চেষ্টা করা হচ্ছে।</p>
+<p class="en">Loading is taking a moment. Trying again automatically…</p>
+<button onclick="go()">আবার চেষ্টা করুন · Try again</button>
+</main><script>
+var k="guard-tries:"+location.pathname,n=+(sessionStorage.getItem(k)||0),waits=[3,5,8,13];
+function go(){sessionStorage.setItem(k,n+1);location.reload()}
+if(n<waits.length){setTimeout(go,waits[n]*1000)}else{sessionStorage.removeItem(k);
+document.getElementById("spin").style.display="none";
+document.getElementById("msg").textContent="এখনো লোড হয়নি। নিচের বোতামে চাপুন বা একটু পরে আবার আসুন।"}
+</script></body></html>`;

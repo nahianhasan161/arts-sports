@@ -134,6 +134,19 @@ jobs:
             npx wrangler deploy --env=""
           fi
 
+      # Guard Worker (workers/guard/): owns artssportsbd.com, calls the site Worker
+      # through a service binding, retries when it runs out of CPU (free plan,
+      # Error 1102) and shows a "try again" page instead of Cloudflare's error.
+      # BUILD = this commit, so its page cache never serves HTML naming JS files
+      # from an older deploy.
+      - name: Deploy guard
+        run: |
+          if [ -n "$WRANGLER_ENV" ]; then
+            npx wrangler deploy -c workers/guard/wrangler.jsonc --env "$WRANGLER_ENV" --var "BUILD:$GITHUB_SHA"
+          else
+            npx wrangler deploy -c workers/guard/wrangler.jsonc --env="" --var "BUILD:$GITHUB_SHA"
+          fi
+
       # What visitors really get: the live sign-in page and every JS file it
       # loads (curl -f: a 404 fails instead of being checked as "clean").
       - name: Check live sign-in JS

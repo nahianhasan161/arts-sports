@@ -1,0 +1,28 @@
+// Guard Worker in front of the site Worker (see index.js for why).
+// Production: owns the artssportsbd.com custom domain and calls `arts-sports`.
+// Dev: `--env dev`, its own workers.dev URL, calls `arts-sports-dev`.
+// Deployed by .github/workflows/deploy.yml right after the site Worker.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "arts-sports-guard",
+  "main": "index.js",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": true,
+  "routes": [
+    { "pattern": "artssportsbd.com", "custom_domain": true }
+  ],
+  "services": [
+    { "binding": "APP", "service": "arts-sports" }
+  ],
+  "observability": { "enabled": true },
+  "env": {
+    "dev": {
+      "name": "arts-sports-dev-guard",
+      "routes": [],
+      "workers_dev": true,
+      "services": [
+        { "binding": "APP", "service": "arts-sports-dev" }
+      ]
+    }
+  }
+}

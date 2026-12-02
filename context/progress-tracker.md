@@ -27,6 +27,19 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 - Migrations live: every file in `supabase/migrations` up to `20261130100000` (2026-11-30). Never record/run `20261007230000_test_delete_fixed.sql` (one-off test, creates a fake admin). October files `20261011*`–`20261013*` are live but missing from the ledger, so a plain `apply-sql.mjs` run stops at them: use `--only <ts>` for new files.
 
 ## In Progress (uncommitted)
+- **Error 1102 (Worker exceeded CPU) guard 2026-12-02** (not live yet): owner stays on Workers Free (10 ms CPU) for now.
+  Measured with `wrangler tail`: `/shop` renders use 28–49 ms CPU, `/api/admin/pos/catalog` was cut off at 10 ms (a real 1102). The free plan
+  lets requests go over for a while, then cuts them at 10 ms until it recovers.
+  Built `workers/guard/` (`arts-sports-guard`): owns artssportsbd.com and calls `arts-sports` through service binding `APP`. A CPU kill reaches it
+  as an exception (tested), and it keeps its own CPU budget. It (1) serves public HTML from the edge cache (ISR pages per s-maxage; `/shop` +
+  policy pages 60 s; never /admin, /account, /api, sign-in, checkout, cart or logged-in visitors), (2) retries GET/HEAD after 0.4/1.2/2.5 s,
+  (3) then serves the last good copy (7 days) or a branded bilingual "একটু অপেক্ষা করুন" page that reloads itself (3/5/8/13 s). POST/PUT etc.
+  are never retried: 503 JSON `{error, code:"server_busy"}`, shown by the existing `res.error` handling. Cache keys carry `BUILD` (= git SHA).
+  Tests: guard turned 14/20 failures of a flaky test Worker into 17 OK + 3 busy pages; real site through a test guard OK at a normal pace.
+  Rapid bursts (~60 heavy renders a minute) used up the binding's leeway for about a minute.
+  Main `wrangler.jsonc` routes now `[]`; deploy.yml step "Deploy guard" runs after the site deploy. **Go-live**: the first move of the custom domain
+  from `arts-sports` to `arts-sports-guard` must be done once (Cloudflare refuses a CI deploy that takes a domain from another Worker).
+  Rollback: put the route back in `wrangler.jsonc` and move the domain back to `arts-sports`.
 - **Camera still blocked on POS, real cause 2026-12-02** (no migration, deployed): the /admin-only `camera=(self)` rule did not help after sign-in,
   because sign-in uses `router.push` (client-side) and the POS page keeps the Permissions-Policy of the first loaded document (`/sign-in` or `/` = `camera=()`).
   `next.config.mjs` now sends `camera=(self)` on every page (third-party frames still blocked); the /admin-only rules were removed.

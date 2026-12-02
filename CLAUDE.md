@@ -16,7 +16,8 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
 ## Stack
 - Next.js 16 App Router (webpack mode), React 19, TS, Tailwind 3, shadcn/base-ui, Zustand, TipTap
 - Supabase = DB + auth. Images = Cloudflare R2 (falls back to Tigris if R2 keys unset)
-- Hosting: Cloudflare Workers via OpenNext (`wrangler.jsonc`, `open-next.config.ts`)
+- Hosting: Cloudflare Workers via OpenNext (`wrangler.jsonc`, `open-next.config.ts`). Free plan (10 ms CPU): the domain belongs to the
+  guard Worker `workers/guard/` (edge cache, retries, "try again" page instead of Error 1102), which calls `arts-sports` via a service binding
 - Next 16 differs from training data: if unsure about an API, read only the matching file
   under `node_modules/next/dist/docs/01-app/` (see AGENTS.md). Uses `src/middleware.ts`.
 

@@ -1,16 +1,17 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   // Arts Sports storefront on Cloudflare Workers, built by OpenNext.
-  // Production address: artssportsbd.com (+ www). Custom domains create their own
-  // DNS records; the zone is on Cloudflare (nameservers moved from Hostinger 2026-12-02).
-  // Also still reachable at arts-sports.arts-sports.workers.dev.
+  // Production address: artssportsbd.com (+ www), but the custom domain belongs to the
+  // GUARD Worker (workers/guard/, `arts-sports-guard`), which calls this one through a
+  // service binding, retries when it runs out of CPU (free plan, Error 1102) and shows a
+  // "try again" page instead of Cloudflare's error. Never put the domain back here:
+  // the guard deploy would then fight over it. The zone is on Cloudflare (nameservers
+  // moved from Hostinger 2026-12-02). www.artssportsbd.com is NOT a custom domain: it has
+  // its own DNS record and a Cloudflare redirect to the apex (claiming it fails with 100117).
+  // Also reachable directly (no guard) at arts-sports.arts-sports.workers.dev.
   "name": "arts-sports",
   "workers_dev": true,
-  "routes": [
-    // www.artssportsbd.com is NOT a Worker custom domain: it has its own DNS record and a
-    // Cloudflare redirect to the apex (claiming it fails deploys with code 100117).
-    { "pattern": "artssportsbd.com", "custom_domain": true }
-  ],
+  "routes": [],
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-06-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
