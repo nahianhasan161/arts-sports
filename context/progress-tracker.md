@@ -27,6 +27,13 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 - Migrations live: every file in `supabase/migrations` up to `20261130100000` (2026-11-30). Never record/run `20261007230000_test_delete_fixed.sql` (one-off test, creates a fake admin). October files `20261011*`–`20261013*` are live but missing from the ledger, so a plain `apply-sql.mjs` run stops at them: use `--only <ts>` for new files.
 
 ## In Progress (uncommitted)
+- **POS 1102 fix 2026-12-02** (commit `043b6fa`, NOT deployed yet: needs owner OK to push to main): register catalogue + shop stock now built
+  in the browser from Supabase (`lib/pos/catalog-build.ts`, shared; `catalog.ts` = server wrapper for the fallback APIs). Live-data check:
+  public-key build = service-key build (same hash, 15 products, 28 variants, prices, 40 stock rows), ~1.2 s on the device, no Worker CPU.
+  Staff (non-admin) accounts see published products only (products RLS). New `app/admin/error.tsx` (reload on stale chunks, one auto retry,
+  shows the error line; text `admin.crash.*`). Middleware 308s *.workers.dev pages to NEXT_PUBLIC_SITE_URL when that is a public domain
+  (owner set it to https://artssportsbd.com in APP_ENV 2026-12-02; was localhost, so canonical/og/robots/sitemap/payment links said localhost).
+  Supabase Auth URL config (Site URL → artssportsbd.com, allow `https://artssportsbd.com/**`) still to confirm with owner.
 - **Error 1102 (Worker exceeded CPU) guard 2026-12-02** (LIVE: commit `61d054b`, run 46884694438): owner stays on Workers Free (10 ms CPU) for now.
   Measured with `wrangler tail`: `/shop` renders use 28–49 ms CPU, `/api/admin/pos/catalog` was cut off at 10 ms (a real 1102). The free plan
   lets requests go over for a while, then cuts them at 10 ms until it recovers.
