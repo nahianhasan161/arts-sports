@@ -55,6 +55,23 @@ jobs:
       - name: Build
         run: npx opennextjs-cloudflare build
 
+      # The browser Supabase client (Google sign-in etc.) only works when the
+      # NEXT_PUBLIC_* values are inlined into the client JS at build time.
+      # Stop here instead of deploying a site whose sign-in is broken.
+      - name: Check browser Supabase config
+        run: |
+          url=$(grep -E '^NEXT_PUBLIC_SUPABASE_URL=' .env.production.local | tail -1 | cut -d= -f2- | tr -d '"'"'"' \r')
+          key=$(grep -E '^NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=' .env.production.local | tail -1 | cut -d= -f2- | tr -d '"'"'"' \r')
+          if [ -z "$url" ] || [ -z "$key" ]; then
+            echo "::error::APP_ENV has no NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY line (KEY=value, one per line)"
+            exit 1
+          fi
+          host=${url#https://}; host=${host%%/*}
+          if ! grep -rqF "$host" .next/static; then
+            echo "::error::Supabase URL is not in the browser JS; Google sign-in would fail"
+            exit 1
+          fi
+
       # `opennextjs-cloudflare deploy` = populate the R2 page cache, then
       # `wrangler deploy`. Split here so a token without R2 permission
       # ("Workers R2 Storage: Edit") only skips the warm-up: pages are then

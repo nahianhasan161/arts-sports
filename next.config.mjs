@@ -47,9 +47,13 @@ const securityHeaders = [
   { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
   {
     key: "Permissions-Policy",
-    // The storefront needs none of these. Granting them by default is an
-    // unnecessary attack surface.
-    value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+    // camera=(self): admin screens scan QR/barcodes (register, purchases,
+    // trace). It must be on for EVERY page, not just /admin: a client-side
+    // navigation (sign-in's router.push, links from the storefront) keeps the
+    // policy of the page that was first loaded, so `camera=()` on /sign-in or /
+    // blocked the camera on the POS with no prompt at all. `self` still blocks
+    // third-party frames. The rest stay off.
+    value: "camera=(self), microphone=(), geolocation=(), payment=(), usb=()",
   },
   {
     // HSTS. Cloudflare terminates TLS for us, so this only takes effect once the
@@ -92,28 +96,6 @@ const nextConfig = {
       {
         source: "/:path*",
         headers: securityHeaders,
-      },
-      {
-        // Admin screens scan QR/barcodes with the camera (register, purchases,
-        // trace). `camera=()` above blocks getUserMedia outright: the browser
-        // never even shows the permission prompt. Allow it for this site only,
-        // under /admin. Later rule wins for the same header key.
-        source: "/admin/:path*",
-        headers: [
-          {
-            key: "Permissions-Policy",
-            value: "camera=(self), microphone=(), geolocation=(), payment=(), usb=()",
-          },
-        ],
-      },
-      {
-        source: "/admin",
-        headers: [
-          {
-            key: "Permissions-Policy",
-            value: "camera=(self), microphone=(), geolocation=(), payment=(), usb=()",
-          },
-        ],
       },
     ];
   },

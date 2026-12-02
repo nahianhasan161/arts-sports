@@ -27,6 +27,16 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 - Migrations live: every file in `supabase/migrations` up to `20261130100000` (2026-11-30). Never record/run `20261007230000_test_delete_fixed.sql` (one-off test, creates a fake admin). October files `20261011*`–`20261013*` are live but missing from the ledger, so a plain `apply-sql.mjs` run stops at them: use `--only <ts>` for new files.
 
 ## In Progress (uncommitted)
+- **Camera still blocked on POS, real cause 2026-12-02** (no migration, not deployed yet): the /admin-only `camera=(self)` rule did not help after sign-in,
+  because sign-in uses `router.push` (client-side) and the POS page keeps the Permissions-Policy of the first loaded document (`/sign-in` or `/` = `camera=()`).
+  `next.config.mjs` now sends `camera=(self)` on every page (third-party frames still blocked); the /admin-only rules were removed.
+  Tested in headless Chrome with a fake camera on `/sign-in`: old header → NotAllowedError with no prompt; new header → getUserMedia OK. Needs a deploy.
+- **Google login lands on workers.dev 2026-12-02**: Supabase Auth `site_url` = `https://arts-sports.arts-sports.workers.dev/`; allow list has only exact
+  `.../api/auth/callback` entries, but the app sends `/api/auth/callback?next=...`, so Supabase rejects it and falls back to site_url.
+  Fix (Supabase dashboard → Auth → URL Configuration): Site URL `https://artssportsbd.com`, add `https://artssportsbd.com/**` (+ www, workers.dev, localhost). Pending user.
+- **Google sign-in broken again 2026-12-02** after CI deploy run 46838611926: live client JS has no Supabase URL (env file was loaded,
+  so the GitHub `production` secret `APP_ENV` lacks/misnames `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`).
+  Fixed: `APP_ENV` updated, re-run 46843301365 deployed, live JS now has the Supabase URL. Added a deploy.yml step "Check browser Supabase config" that fails the build if missing (not committed yet).
 - **Deployed live 2026-12-02 (2nd)** (manual `npm run deploy`, commit `18a408a`, also pushed to `main`): camera header fix below + **Google sign-in fix**:
   the previous live build had `NEXT_PUBLIC_SUPABASE_*` NOT inlined in the browser JS (server was fine), so `getSupabaseBrowserClient()` was null and
   the Google button failed. A fresh build inlined them. After every deploy check: live `/sign-in` JS must contain the `*.supabase.co` host.
