@@ -40,6 +40,11 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
   Main `wrangler.jsonc` routes now `[]`; deploy.yml step "Deploy guard" runs after the site deploy. Go-live: the CI guard deploy took the custom domain
   from `arts-sports` by itself (no dashboard step). Live checks OK: edge-cache hits (~0.05 s), www → apex, APIs, auth callback, RSC navigation.
   Rollback: put the route back in `wrangler.jsonc` and move the domain back to `arts-sports`.
+  Request budget (commit `11e9ce2`, run 46886970180): the guard has the build's static files as its own assets (exact names only), so JS/CSS/public
+  files are served without running a Worker (live check: 24/24 sign-in chunks OK, 0 guard runs). `/api/media/*` cached at the edge 30 days.
+  Remaining storefront links prefetch on hover only (`HoverLink`). Estimate: ~100 requests per 4-page visit before, ~40-50 now
+  (~2,000 visitors/day on 100k). Next (owner): R2 public custom domain `media.artssportsbd.com` on bucket `arts`, set `R2_PUBLIC_URL`
+  in APP_ENV, then (ask first, live DB) `node scripts/r2-set-media-prefix.mjs`; images then skip Workers entirely (~20-30 requests/visit).
 - **Camera still blocked on POS, real cause 2026-12-02** (no migration, deployed): the /admin-only `camera=(self)` rule did not help after sign-in,
   because sign-in uses `router.push` (client-side) and the POS page keeps the Permissions-Policy of the first loaded document (`/sign-in` or `/` = `camera=()`).
   `next.config.mjs` now sends `camera=(self)` on every page (third-party frames still blocked); the /admin-only rules were removed.
