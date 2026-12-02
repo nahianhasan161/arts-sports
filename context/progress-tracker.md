@@ -27,6 +27,9 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 - Migrations live: every file in `supabase/migrations` up to `20261130100000` (2026-11-30). Never record/run `20261007230000_test_delete_fixed.sql` (one-off test, creates a fake admin). October files `20261011*`–`20261013*` are live but missing from the ledger, so a plain `apply-sql.mjs` run stops at them: use `--only <ts>` for new files.
 
 ## In Progress (uncommitted)
+- **Camera real cause fixed 2026-12-02** (no migration, not deployed yet): `next.config.mjs` sent `Permissions-Policy: camera=()` on every page, so the browser
+  blocked the camera with no prompt (the ask-again button could not help). Now `/admin` and `/admin/*` send `camera=(self)`; storefront keeps `camera=()`.
+  Checked with curl on the dev server. Needs a deploy to reach the live site.
 - **Deployed live 2026-12-02** (Cloudflare version `c335bb92`, commit `3a04a64`, pushed to `cloudflare-migration`): everything in the notes below.
   Wrangler warned the `www.artssportsbd.com` custom domain could not be attached (an existing DNS record for www); www already 301s to artssportsbd.com, so the site is fine.
 - **Camera permission button 2026-12-02** (no migration): `CameraScan.tsx` (register, purchase screen, trace) always shows "ক্যামেরার অনুমতি আবার চান"

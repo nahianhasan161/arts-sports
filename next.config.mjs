@@ -93,6 +93,28 @@ const nextConfig = {
         source: "/:path*",
         headers: securityHeaders,
       },
+      {
+        // Admin screens scan QR/barcodes with the camera (register, purchases,
+        // trace). `camera=()` above blocks getUserMedia outright: the browser
+        // never even shows the permission prompt. Allow it for this site only,
+        // under /admin. Later rule wins for the same header key.
+        source: "/admin/:path*",
+        headers: [
+          {
+            key: "Permissions-Policy",
+            value: "camera=(self), microphone=(), geolocation=(), payment=(), usb=()",
+          },
+        ],
+      },
+      {
+        source: "/admin",
+        headers: [
+          {
+            key: "Permissions-Policy",
+            value: "camera=(self), microphone=(), geolocation=(), payment=(), usb=()",
+          },
+        ],
+      },
     ];
   },
 };
