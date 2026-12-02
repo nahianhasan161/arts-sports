@@ -144,6 +144,7 @@ export const adminEn = {
     copy: "Copy link",
     copied: "Copied",
     open: "Open",
+    either: "Both links have the same products. Use one of them, not both, or every product shows up twice.",
     steps: "How to add it",
     note: "Only published products with at least one picture are in the feed. Every colour/size is its own item, marked in or out of stock. Changes reach the feed within an hour; each platform then updates on the schedule you pick (choose daily or hourly).",
     meta: {
