@@ -35,6 +35,13 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 - **Google login lands on workers.dev 2026-12-02**: Supabase Auth `site_url` = `https://arts-sports.arts-sports.workers.dev/`; allow list has only exact
   `.../api/auth/callback` entries, but the app sends `/api/auth/callback?next=...`, so Supabase rejects it and falls back to site_url.
   Fix (Supabase dashboard → Auth → URL Configuration): Site URL `https://artssportsbd.com`, add `https://artssportsbd.com/**` (+ www, workers.dev, localhost). Pending user.
+- **Google sign-in still broken on CI builds 2026-12-02 (3rd look)**: every CI build (incl. run 46846437281, `ae363db`) ships browser JS with
+  `r.env.NEXT_PUBLIC_SUPABASE_URL` NOT inlined → `getSupabaseBrowserClient()` null → "Google দিয়ে সাইন ইন হয়নি". The earlier "live JS has the URL"
+  checks were false positives: `*.supabase.co` is a string inside supabase-js, and the project host is in the JS anyway via next.config image
+  `remotePatterns`. A clean local build with a CI-style `.env.production.local` (fake values) DOES inline, so the cause is in the `APP_ENV` secret's text.
+  deploy.yml now: strips CR/BOM when writing the file; "Check env file parses" (@next/env, names keys Next misses, prints names/lengths only);
+  Build exports the two NEXT_PUBLIC_SUPABASE_* values explicitly; check fails if any chunk still has `.env.NEXT_PUBLIC_SUPABASE_*`. Not pushed yet.
+  Correct live check: `grep -l '\.env\.NEXT_PUBLIC_SUPABASE_URL'` over the sign-in page chunks must find nothing.
 - **Google sign-in broken again 2026-12-02** after CI deploy run 46838611926: live client JS has no Supabase URL (env file was loaded,
   so the GitHub `production` secret `APP_ENV` lacks/misnames `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`).
   Fixed: `APP_ENV` updated, re-run 46843301365 deployed, live JS now has the Supabase URL. Added a deploy.yml step "Check browser Supabase config" that fails the build if missing (not committed yet).
