@@ -4,7 +4,7 @@ import { badgeClass, discountBadgePercent } from "@/lib/badges";
 import React, { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import { thumbUrl } from "@/lib/media/thumb";
-import Link from "next/link";
+import { HoverLink as Link } from "@/components/ui/HoverLink";
 import { useRouter } from "next/navigation";
 import {
   Home,

@@ -8,7 +8,10 @@
  * a normal exception ("Worker exceeded CPU time limit.") and keeps its own CPU
  * budget, so it can:
  *
- *   1. Serve public pages from the edge cache (no site Worker run at all).
+ *   0. Static files (JS/CSS, public/) never reach this code: the assets binding
+ *      in wrangler.jsonc serves them for free.
+ *   1. Serve public pages and product images from the edge cache (no site
+ *      Worker run at all).
  *   2. Retry a failed GET/HEAD after a pause (0.4 s, 1.2 s, 2.5 s).
  *   3. Still failing: serve the last good copy of a public page, or a branded
  *      "busy, trying again" page that reloads itself.
@@ -47,6 +50,15 @@ export default {
     const freshKey = new Request(`${url.origin}/__guard/${build}/fresh${url.pathname}${url.search}`, { method: "GET" });
     const staleKey = new Request(`${url.origin}/__guard/${build}/stale${url.pathname}${url.search}`, { method: "GET" });
 
+    // Product pictures/videos (/api/media/<folder>/<uuid>.<ext>) never change
+    // under a name, so one edge copy serves everyone for a month.
+    const isMedia = method === "GET" && url.pathname.startsWith("/api/media/") && !request.headers.has("range");
+    const mediaKey = new Request(`${url.origin}/__guard/media${url.pathname}`, { method: "GET" });
+    if (isMedia) {
+      const hit = await cache.match(mediaKey);
+      if (hit) return withHeader(hit, "x-guard", "hit");
+    }
+
     // 1. Edge cache hit: answer without waking the site Worker.
     if (cacheable) {
       const hit = await cache.match(freshKey);
@@ -60,6 +72,14 @@ export default {
     for (let attempt = 0; attempt <= tries; attempt++) {
       try {
         const res = await env.APP.fetch(attempt === 0 ? request : new Request(request));
+        if (isMedia && res.status === 200 && res.body && /immutable/.test(res.headers.get("cache-control") || "")) {
+          const [a, b] = res.body.tee();
+          const keep = new Response(b, res);
+          keep.headers.set("cache-control", "public, max-age=31536000, immutable, s-maxage=2592000");
+          keep.headers.delete("set-cookie");
+          ctx.waitUntil(cache.put(mediaKey, keep));
+          return new Response(a, res);
+        }
         if (cacheable && res.status === 200 && isPublicHtml(res, shared)) {
           const [a, b] = res.body.tee();
           const out = new Response(a, res);

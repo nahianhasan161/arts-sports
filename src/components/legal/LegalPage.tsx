@@ -1,5 +1,5 @@
 import React from "react";
-import Link from "next/link";
+import { HoverLink as Link } from "@/components/ui/HoverLink";
 import { LocaleSwitch } from "@/components/legal/LocaleSwitch";
 
 /**

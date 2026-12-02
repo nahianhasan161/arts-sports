@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { HoverLink as Link } from "@/components/ui/HoverLink";
 import { Plus } from "lucide-react";
 import { useCartStore } from "@/lib/store/cart-store";
 import { useT } from "@/i18n/client";

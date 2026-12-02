@@ -8,6 +8,11 @@
   "main": "index.js",
   "compatibility_date": "2026-06-01",
   "workers_dev": true,
+  // Same static files as the site Worker (JS/CSS, public/). Cloudflare serves a
+  // matching file before running the guard, so these requests are free and do
+  // not count toward the 100,000/day Worker requests. Built by the site build
+  // in the same CI run, so the file names always match the deployed HTML.
+  "assets": { "directory": "../../.open-next/assets", "html_handling": "none", "not_found_handling": "none" },
   "routes": [
     { "pattern": "artssportsbd.com", "custom_domain": true }
   ],

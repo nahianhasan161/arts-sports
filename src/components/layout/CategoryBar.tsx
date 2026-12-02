@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import Link from "next/link";
+import { HoverLink as Link } from "@/components/ui/HoverLink";
 import { usePathname, useSearchParams } from "next/navigation";
 import { BadgePercent, Sparkles } from "lucide-react";
 import { useT } from "@/i18n/client";

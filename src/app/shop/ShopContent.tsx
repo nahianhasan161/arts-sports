@@ -3,7 +3,7 @@
 import React, { useState, useCallback, useTransition } from "react";
 import { CategoryStrip } from "@/components/shop/CategoryStrip";
 import { InfiniteProductGrid } from "@/components/shop/InfiniteProductGrid";
-import Link from "next/link";
+import { HoverLink as Link } from "@/components/ui/HoverLink";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Home, ChevronRight, SlidersHorizontal, ArrowUpDown, X, Loader2 } from "lucide-react";
 import { ChipIcon, TermIcon } from "@/components/ui/ChipIcon";

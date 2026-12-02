@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { HoverLink as Link } from "@/components/ui/HoverLink";
 import Image from "next/image";
 import { ChevronRight, Home } from "lucide-react";
 import { ProductCard } from "@/components/product/ProductCard";
