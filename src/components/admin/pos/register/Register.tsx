@@ -132,6 +132,13 @@ export function Register() {
   const [category, setCategory] = useState("");
   // Camera scanner panel (QR or barcode read by the phone/PC camera).
   const [camera, setCamera] = useState(false);
+  // Small "added" note after a scan, so the cashier sees the new count without looking at the bill.
+  const [scanToast, setScanToast] = useState<{ id: number; name: string; qty: number } | null>(null);
+  useEffect(() => {
+    if (!scanToast) return;
+    const timer = setTimeout(() => setScanToast(null), 2200);
+    return () => clearTimeout(timer);
+  }, [scanToast]);
   const [q, setQ] = useState("");
   const [serverProducts, setProducts] = useState<PosProduct[] | null>(null);
   // Lazy loading: the grid and the category row fetch one screenful at a time.
@@ -307,6 +314,7 @@ export function Register() {
     setSelected(key);
     setMode("qty");
     setTyped(null);
+    if (scan) setScanToast({ id: Date.now(), name, qty: (current?.quantity ?? 0) + 1 });
     const lots = ref?.kind === "lot" ? [ref.no] : [];
     const units = ref?.kind === "unit" ? [ref.no] : [];
     setLines((list) => {
@@ -1479,6 +1487,14 @@ export function Register() {
             ))}
           </div>
         </Dialog>
+      )}
+
+      {scanToast && (
+        <div key={scanToast.id} role="status" aria-live="polite" className="fixed top-16 left-1/2 -translate-x-1/2 z-[60] pointer-events-none flex items-center gap-2 rounded-full bg-surface-card border border-border-light shadow-lg pl-2 pr-4 py-1.5 text-sm text-on-surface animate-in fade-in slide-in-from-top-2 max-w-[90vw]">
+          <span className="w-6 h-6 rounded-full bg-green-600 text-white flex items-center justify-center flex-shrink-0"><Check className="w-4 h-4" /></span>
+          <span className="truncate">{t("shop.register.scanAdded", { name: scanToast.name })}</span>
+          <span className="font-bold tabular-nums flex-shrink-0">× {scanToast.qty}</span>
+        </div>
       )}
 
       {camera && (

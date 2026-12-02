@@ -27,6 +27,7 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 - Migrations live: every file in `supabase/migrations` up to `20261130100000` (2026-11-30). Never record/run `20261007230000_test_delete_fixed.sql` (one-off test, creates a fake admin). October files `20261011*`–`20261013*` are live but missing from the ledger, so a plain `apply-sql.mjs` run stops at them: use `--only <ts>` for new files.
 
 ## In Progress (uncommitted)
+- **POS scan toast 2026-12-02** (pushed to cloudflare-migration, not deployed): a scan (scanner or camera) that adds an item shows a small note at the top, "Added: name × qty" (new count on the bill), gone after ~2 s. `Register.tsx` `scanToast`, text `shop.register.scanAdded`.
 - **POS 1102 fix 2026-12-02** (commit `043b6fa`, NOT deployed yet: needs owner OK to push to main): register catalogue + shop stock now built
   in the browser from Supabase (`lib/pos/catalog-build.ts`, shared; `catalog.ts` = server wrapper for the fallback APIs). Live-data check:
   public-key build = service-key build (same hash, 15 products, 28 variants, prices, 40 stock rows), ~1.2 s on the device, no Worker CPU.
