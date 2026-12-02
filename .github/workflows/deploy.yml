@@ -60,13 +60,14 @@ jobs:
           node -e '
             const fs = require("fs");
             process.env.NODE_ENV = "production";
+            const preset = new Set(Object.keys(process.env)); // Next.js keeps these, skips the file line
             const { loadEnvConfig } = require("@next/env");
             const { parsedEnv = {} } = loadEnvConfig(process.cwd(), false, { info() {}, error(e) { console.log(e); } });
             const lines = fs.readFileSync(".env.production.local", "utf8").split("\n");
             const bad = [];
             lines.forEach((l, i) => {
               const m = l.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/);
-              if (m && !(m[1] in parsedEnv)) bad.push(`line ${i + 1}: ${m[1]}`);
+              if (m && !preset.has(m[1]) && !(m[1] in parsedEnv)) bad.push(`line ${i + 1}: ${m[1]}`);
             });
             for (const k of ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"]) {
               const v = parsedEnv[k] || "";
