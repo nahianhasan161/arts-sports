@@ -27,10 +27,11 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 - Migrations live: every file in `supabase/migrations` up to `20261130100000` (2026-11-30). Never record/run `20261007230000_test_delete_fixed.sql` (one-off test, creates a fake admin). October files `20261011*`–`20261013*` are live but missing from the ledger, so a plain `apply-sql.mjs` run stops at them: use `--only <ts>` for new files.
 
 ## In Progress (uncommitted)
-- **Camera still blocked on POS, real cause 2026-12-02** (no migration, not deployed yet): the /admin-only `camera=(self)` rule did not help after sign-in,
+- **Camera still blocked on POS, real cause 2026-12-02** (no migration, deployed): the /admin-only `camera=(self)` rule did not help after sign-in,
   because sign-in uses `router.push` (client-side) and the POS page keeps the Permissions-Policy of the first loaded document (`/sign-in` or `/` = `camera=()`).
   `next.config.mjs` now sends `camera=(self)` on every page (third-party frames still blocked); the /admin-only rules were removed.
-  Tested in headless Chrome with a fake camera on `/sign-in`: old header → NotAllowedError with no prompt; new header → getUserMedia OK. Needs a deploy.
+  Tested in headless Chrome with a fake camera on `/sign-in`: old header → NotAllowedError with no prompt; new header → getUserMedia OK.
+  Deployed via CI (commit `ae363db`, run 46846437281, incl. the Supabase-config check step); live `/` and `/sign-in` send `camera=(self)`. Owner to test on a phone.
 - **Google login lands on workers.dev 2026-12-02**: Supabase Auth `site_url` = `https://arts-sports.arts-sports.workers.dev/`; allow list has only exact
   `.../api/auth/callback` entries, but the app sends `/api/auth/callback?next=...`, so Supabase rejects it and falls back to site_url.
   Fix (Supabase dashboard → Auth → URL Configuration): Site URL `https://artssportsbd.com`, add `https://artssportsbd.com/**` (+ www, workers.dev, localhost). Pending user.
