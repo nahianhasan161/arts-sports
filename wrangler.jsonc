@@ -7,8 +7,9 @@
   "name": "arts-sports",
   "workers_dev": true,
   "routes": [
-    { "pattern": "artssportsbd.com", "custom_domain": true },
-    { "pattern": "www.artssportsbd.com", "custom_domain": true }
+    // www.artssportsbd.com is NOT a Worker custom domain: it has its own DNS record and a
+    // Cloudflare redirect to the apex (claiming it fails deploys with code 100117).
+    { "pattern": "artssportsbd.com", "custom_domain": true }
   ],
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-06-01",
