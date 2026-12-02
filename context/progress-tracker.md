@@ -27,7 +27,11 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 - Migrations live: every file in `supabase/migrations` up to `20261130100000` (2026-11-30). Never record/run `20261007230000_test_delete_fixed.sql` (one-off test, creates a fake admin). October files `20261011*`–`20261013*` are live but missing from the ledger, so a plain `apply-sql.mjs` run stops at them: use `--only <ts>` for new files.
 
 ## In Progress (uncommitted)
-- **Camera real cause fixed 2026-12-02** (no migration, not deployed yet): `next.config.mjs` sent `Permissions-Policy: camera=()` on every page, so the browser
+- **Deployed live 2026-12-02 (2nd)** (manual `npm run deploy`, commit `18a408a`, also pushed to `main`): camera header fix below + **Google sign-in fix**:
+  the previous live build had `NEXT_PUBLIC_SUPABASE_*` NOT inlined in the browser JS (server was fine), so `getSupabaseBrowserClient()` was null and
+  the Google button failed. A fresh build inlined them. After every deploy check: live `/sign-in` JS must contain the `*.supabase.co` host.
+  GitHub Actions deploy to `main` still fails: `CLOUDFLARE_API_TOKEN` secret gets 401 on R2 (needs R2 edit permission), so live = manual deploys for now.
+- **Camera real cause fixed 2026-12-02** (no migration, deployed): `next.config.mjs` sent `Permissions-Policy: camera=()` on every page, so the browser
   blocked the camera with no prompt (the ask-again button could not help). Now `/admin` and `/admin/*` send `camera=(self)`; storefront keeps `camera=()`.
   Checked with curl on the dev server. Needs a deploy to reach the live site.
 - **Deployed live 2026-12-02** (Cloudflare version `c335bb92`, commit `3a04a64`, pushed to `cloudflare-migration`): everything in the notes below.
