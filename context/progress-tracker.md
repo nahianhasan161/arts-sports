@@ -36,6 +36,13 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
   Tested locally (wrangler dev, 3 Workers): shopper APIs answered by shop-api, admin APIs by the site Worker; browser: real order
   confirmation, unknown order, custom-order token, signed-out /account → sign-in. Left on the site Worker (fine): admin, `/api/media/*`
   first fetch (then edge-cached 30 days), `/preview`, pages published after the last deploy until the next one.
+  LIVE: commits db9002b (run 47195714610) + dbeeb02 (run 47197096936). Live tail during a browse journey + API calls: shop-api CPU
+  0-9 ms per request (none over 10 ms; order confirmation 4-8 ms after switching to the public client), site Worker 0 shopper requests.
+  Old `/api/media/<folder>/<file>` links now 301 to MEDIA_ORIGIN (guard var) instead of a ~255 ms proxy.
+  Still reaching the site Worker: direct visits to `arts-sports.arts-sports.workers.dev` (bots; middleware 308s them). Could set
+  `workers_dev: false` on `arts-sports` once Supabase Auth's Site URL is artssportsbd.com (still pending, see below).
+  Owner to do: add `GITHUB_PUBLISH_TOKEN` (fine-grained, this repo, Actions read+write) and `GITHUB_PUBLISH_REPO` to APP_ENV for the
+  "Publish site" button; click through a real COD order and an online payment once.
 - **Shoppers off the Worker, round 1 of 3, 2026-12-04** (owner: stay on Workers Free until real users; admin hitting the limit is fine,
   shoppers never). Measured live: any request reaching the OpenNext Worker = 10-14 ms CPU warm, 54-218 ms cold; /shop 60 ms; feeds 27 ms.
   Round 1 (browsing): public pages + RSC payloads + sitemaps/feeds/llms/robots + `/api/custom-jersey/config` saved at deploy
