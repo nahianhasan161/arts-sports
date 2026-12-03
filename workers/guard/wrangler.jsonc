@@ -21,9 +21,12 @@
     { "binding": "SHOP_API", "service": "arts-sports-shop-api" }
   ],
   "observability": { "enabled": true },
+  // Public R2 domain for old /api/media/<folder>/<file> links (same objects, bucket `arts`).
+  "vars": { "MEDIA_ORIGIN": "https://media.artssportsbd.com" },
   "env": {
     "dev": {
       "name": "arts-sports-dev-guard",
+      "vars": { "MEDIA_ORIGIN": "https://media.artssportsbd.com" },
       "routes": [],
       "workers_dev": true,
       "services": [

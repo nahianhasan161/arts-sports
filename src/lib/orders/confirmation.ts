@@ -1,5 +1,5 @@
 import "server-only";
-import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { getPublicSupabase } from "@/lib/supabase/public";
 import { syncPaymentById } from "@/lib/payments/online";
 import { getServiceSupabase, isServiceSupabaseConfigured } from "@/lib/supabase/service";
 import type { OrderConfirmation, OrderExtras, ReturnedPayment } from "./confirmation-types";
@@ -83,7 +83,9 @@ export async function loadExtras(orderId: string): Promise<OrderExtras | null> {
 }
 
 export async function loadOrder(orderId: string): Promise<OrderConfirmation | null> {
-  const supabase = await getSupabaseServerClient();
+  // Public lookup by design (PII-free, SECURITY DEFINER): the cached session-less
+  // client is enough and saves building a cookie client per request (CPU budget).
+  const supabase = getPublicSupabase();
   if (!supabase) return null;
 
   const { data, error } = await supabase.rpc("get_order_confirmation", {

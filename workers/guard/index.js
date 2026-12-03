@@ -75,6 +75,16 @@ export default {
     const freshKey = new Request(`${url.origin}/__guard/${build}/fresh${url.pathname}${url.search}`, { method: "GET" });
     const staleKey = new Request(`${url.origin}/__guard/${build}/stale${url.pathname}${url.search}`, { method: "GET" });
 
+    // Old picture links (/api/media/<folder>/<file>) → the public R2 domain that
+    // holds the same object (MEDIA_ORIGIN, e.g. https://media.artssportsbd.com).
+    // A redirect costs nothing; proxying through the site Worker cost ~255 ms CPU.
+    if (env.MEDIA_ORIGIN && safe && /^\/api\/media\/[^/]+\/[^/]+$/.test(url.pathname)) {
+      return new Response(null, {
+        status: 301,
+        headers: { location: env.MEDIA_ORIGIN.replace(/\/$/, "") + url.pathname.slice("/api/media".length), "cache-control": "public, max-age=31536000", "x-guard": "media" },
+      });
+    }
+
     // Product pictures/videos (/api/media/<folder>/<uuid>.<ext>) never change
     // under a name, so one edge copy serves everyone for a month.
     const isMedia = method === "GET" && url.pathname.startsWith("/api/media/") && !request.headers.has("range");
