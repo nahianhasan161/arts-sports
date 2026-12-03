@@ -101,11 +101,14 @@ export const metadata: Metadata = {
     ),
   },
   icons: {
-    // These used to point at /fab.ico and /apple-touch-icon.png, neither of
-    // which is in public/ — so every browser tab showed a default icon and
-    // every iOS home-screen save fell back to a screenshot.
-    icon: "/favicon.ico",
+    // Made from the round "A" logo (2026-12-03). All files live in public/;
+    // src/app/favicon.ico is the same file for Next's /favicon.ico route.
+    icon: [
+      { url: "/favicon.ico", sizes: "48x48" },
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
     shortcut: "/favicon.ico",
+    apple: "/apple-touch-icon.png",
   },
   manifest: "/manifest.json",
 };
