@@ -67,6 +67,9 @@
    `scripts/static-snapshot.mjs` and served as files by the guard (`workers/guard/`, manifest `/__static/manifest.json`).
    Public reads in the browser go straight to Supabase with the public key (`lib/storefront/reads.ts`, `getPublicSupabase()`
    works in the browser), never through `/api/*`. Edits reach the site with the next deploy (admin "Publish site").
+   Shopper API routes run in the shop API Worker (`workers/shop-api/`, same handlers without the Next.js router); a new
+   route a shopper calls goes in its `routes.ts` and the guard's `SHOP_API_ROUTES`. Per-order pages are saved shells that
+   read the id from the address and load data from an API.
    A new public page: crawlable from a link or the sitemap, renders the same HTML without cookies (if it reads the `lang`
    cookie, add it to `COOKIE_LANG_PAGES`), and does not depend on query params unless handled like `/shop` (`ShopLive`).
 8. **Loyalty points move only through `loyalty_move()`** (every change is a `loyalty_moves` row; `customers.points_balance` refuses direct writes).

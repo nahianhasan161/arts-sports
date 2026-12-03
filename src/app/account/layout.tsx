@@ -1,5 +1,6 @@
 import React from "react";
 import type { Metadata } from "next";
+import { AccountGate } from "@/components/account/AccountGate";
 
 /**
  * Keeps the customer account area out of search results.
@@ -20,5 +21,5 @@ export const metadata: Metadata = {
 };
 
 export default function AccountLayout({ children }: { children: React.ReactNode }) {
-  return <>{children}</>;
+  return <AccountGate>{children}</AccountGate>;
 }

@@ -124,6 +124,13 @@ jobs:
       - name: Save public pages (snapshot)
         run: node scripts/static-snapshot.mjs --out .open-next/assets
 
+      # Shop API Worker (workers/shop-api/): the shopper API routes (checkout,
+      # payments + webhooks, track, account, custom-jersey orders, sign-in
+      # callback) without the Next.js router, so they fit 10 ms CPU. Same env
+      # file as the site build. Also checks the guard's route list matches.
+      - name: Build shop API Worker
+        run: node scripts/build-shop-api.mjs
+
       # `opennextjs-cloudflare deploy` = populate the R2 page cache, then
       # `wrangler deploy`. Split here so a token without R2 permission
       # ("Workers R2 Storage: Edit") only skips the warm-up: pages are then
@@ -146,6 +153,15 @@ jobs:
             npx wrangler deploy --env "$WRANGLER_ENV"
           else
             npx wrangler deploy --env=""
+          fi
+
+      # Before the guard: the guard's SHOP_API binding needs this Worker.
+      - name: Deploy shop API Worker
+        run: |
+          if [ -n "$WRANGLER_ENV" ]; then
+            npx wrangler deploy -c workers/shop-api/wrangler.jsonc --env "$WRANGLER_ENV"
+          else
+            npx wrangler deploy -c workers/shop-api/wrangler.jsonc --env=""
           fi
 
       # Guard Worker (workers/guard/): owns artssportsbd.com, calls the site Worker
@@ -182,4 +198,4 @@ jobs:
 
       - name: Remove env file
         if: always()
-        run: rm -f .env.production.local
+        run: rm -rf .env.production.local .shop-api

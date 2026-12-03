@@ -135,6 +135,12 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
   (`lib/services/shop-page.ts`). Product price/stock refresh in the browser (`app/products/[slug]/LiveProduct.tsx`). Browser reads:
   `lib/storefront/reads.ts`, `lib/custom-jersey/designs-browse.ts`. Admin "Publish site" (`components/admin/PublishSite.tsx`,
   API `api/admin/publish`, env `GITHUB_PUBLISH_*`) re-runs the deploy. Architecture invariant 9.
+  Shopper APIs (checkout, payments + webhooks, track, account, returns, reviews, custom-jersey orders, `/api/auth/callback`...) run in the
+  **shop API Worker** `workers/shop-api/` (`arts-sports-shop-api`, no public URL, guard binding `SHOP_API`): same route handlers, plain router,
+  shims for next/server|headers|cache (`workers/shop-api/shims/`), env baked by `scripts/build-shop-api.mjs`. New shopper route = add to
+  `workers/shop-api/routes.ts` + guard `SHOP_API_ROUTES` (build fails if they differ). Order pages are shells: `/order/[id]/confirmed`
+  (`OrderConfirmedLoader` + `api/orders/[id]/confirmation`, data `lib/orders/confirmation.ts`), `/custom-jersey/order/[token]`;
+  `/account` is guarded in the browser (`components/account/AccountGate.tsx`), middleware guards only `/admin`.
 - Stores: `lib/store/` (cart, wishlist)
 - DB schema: `supabase/migrations/*.sql` is the truth. `supabase/schema.sql` is old/legacy.
 - `scripts/` = one-off diag/test scripts; ignore unless relevant.

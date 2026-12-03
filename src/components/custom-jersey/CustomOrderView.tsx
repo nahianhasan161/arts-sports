@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { OrderDesigns } from "./OrderDesigns";
 import { useSearchParams } from "next/navigation";
 import { AlertCircle, Check, Copy, Download, FileText, Loader2, MessageCircle, Upload } from "lucide-react";
@@ -35,7 +35,12 @@ const cardBtn = "sp-btn h-10 text-xs font-bold uppercase tracking-wider inline-f
 const ghostBtn = `${cardBtn} sp-shuttle`;
 const WHATSAPP = process.env.NEXT_PUBLIC_STORE_WHATSAPP?.replace(/[^\d]/g, "");
 
-export function CustomOrderView({ token }: { token: string }) {
+const noop = () => () => {};
+/** The order's key from the address bar: one saved page shell serves every order (the guard maps /custom-jersey/order/<token> to it). */
+const tokenFromPath = () => /^\/custom-jersey\/order\/([0-9a-f]{64})\/?$/.exec(window.location.pathname)?.[1] ?? null;
+
+export function CustomOrderView({ token: givenToken }: { token: string }) {
+  const token = useSyncExternalStore(noop, () => tokenFromPath() ?? givenToken, () => givenToken);
   const { t, locale } = useT();
   const params = useSearchParams();
   const money = (n: number) => formatMoney(n, locale);

@@ -17,7 +17,8 @@
     { "pattern": "artssportsbd.com", "custom_domain": true }
   ],
   "services": [
-    { "binding": "APP", "service": "arts-sports" }
+    { "binding": "APP", "service": "arts-sports" },
+    { "binding": "SHOP_API", "service": "arts-sports-shop-api" }
   ],
   "observability": { "enabled": true },
   "env": {
@@ -26,7 +27,8 @@
       "routes": [],
       "workers_dev": true,
       "services": [
-        { "binding": "APP", "service": "arts-sports-dev" }
+        { "binding": "APP", "service": "arts-sports-dev" },
+        { "binding": "SHOP_API", "service": "arts-sports-shop-api-dev" }
       ]
     }
   }

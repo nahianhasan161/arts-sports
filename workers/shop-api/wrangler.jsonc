@@ -1,0 +1,21 @@
+// Shop API Worker: runs the shopper API routes (checkout, payments, track,
+// account, custom-jersey orders, sign-in callback) without the Next.js router,
+// so they fit Workers Free's 10 ms CPU. No public URL: the guard calls it
+// through the SHOP_API service binding. Built by scripts/build-shop-api.mjs
+// into .shop-api/worker.js; deployed by .github/workflows/deploy.yml.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "arts-sports-shop-api",
+  "main": "../../.shop-api/worker.js",
+  "no_bundle": true,
+  "compatibility_date": "2026-06-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": false,
+  "observability": { "enabled": true },
+  "env": {
+    "dev": {
+      "name": "arts-sports-shop-api-dev",
+      "workers_dev": false
+    }
+  }
+}

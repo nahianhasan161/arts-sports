@@ -40,7 +40,22 @@ const RETRY_DELAYS = [400, 1200, 2500];
 const SHARED_DYNAMIC = ["/shop", "/privacy-policy", "/refund-policy", "/returns", "/shipping-policy", "/terms"];
 const SHARED_TTL = 60;
 // Never answered from the saved files (signed-in, per-customer, staff).
-const STATIC_SKIP = ["/admin", "/account", "/auth", "/_next", "/preview", "/order/", "/custom-jersey/order/", "/cdn-cgi"];
+const STATIC_SKIP = ["/admin", "/_next", "/preview", "/cdn-cgi"];
+// Shopper API routes run by the shop API Worker (workers/shop-api/, binding
+// SHOP_API) instead of the Next.js Worker: same handlers, no Next.js router,
+// a few ms CPU. Must match workers/shop-api/routes.ts (the build checks).
+const SHOP_API_ROUTES = [
+  "/api/checkout", "/api/checkout/lead", "/api/coupons/validate", "/api/payments", "/api/payments/online/[paymentId]",
+  "/api/payments/retrospective", "/api/payments/webhooks/[gateway]", "/api/courier/webhooks/[courier]", "/api/track",
+  "/api/account/orders", "/api/account/points", "/api/cancellations", "/api/cancellations/[id]", "/api/profile", "/api/returns",
+  "/api/reviews", "/api/reviews/photo", "/api/questions", "/api/custom-jersey/config", "/api/custom-jersey/orders",
+  "/api/custom-jersey/orders/[token]", "/api/custom-jersey/payments/[id]", "/api/custom-jersey/upload", "/api/custom-jersey/file",
+  "/api/orders/[id]/financials", "/api/orders/[id]/confirmation", "/api/auth/callback",
+];
+// Addresses only bots probe (WordPress, PHP, leaked files): answered with the
+// saved 404 page instead of waking the site Worker to render one.
+const JUNK = /\.(php\d?|asp|aspx|jsp|cgi|env|git|sql|bak|old|swp|ini|log|ya?ml|tar|gz|zip|rar|7z|DS_Store)$|^\/(wp-|wordpress|\.git|\.env|\.aws|\.ssh|vendor\/|phpmyadmin|cgi-bin|xmlrpc)/i;
+const SHOP_API_PATTERNS = SHOP_API_ROUTES.map((r) => new RegExp("^" + r.replace(/\[[^\]]+\]/g, "[^/]+") + "$"));
 // Query keys that change what /shop shows. Same list as SHOP_QUERY_KEYS in
 // src/lib/services/shop-page.ts and in scripts/static-snapshot.mjs.
 const SHOP_KEYS = ["sport", "category", "sub", "q", "search", "sort", "stock", "deals", "price_min", "price_max", "sizes", "team", "league", "player", "season", "brand", "edition"];
@@ -85,9 +100,10 @@ export default {
     let lastError = null;
     const tries = safe ? RETRY_DELAYS.length : 0;
     const shared = SHARED_DYNAMIC.includes(url.pathname);
+    const target = env.SHOP_API && SHOP_API_PATTERNS.some((re) => re.test(url.pathname)) ? env.SHOP_API : env.APP;
     for (let attempt = 0; attempt <= tries; attempt++) {
       try {
-        const res = await env.APP.fetch(attempt === 0 ? request : new Request(request));
+        const res = await target.fetch(attempt === 0 ? request : new Request(request));
         if (isMedia && res.status === 200 && res.body && /immutable/.test(res.headers.get("cache-control") || "")) {
           const [a, b] = res.body.tee();
           const keep = new Response(b, res);
@@ -153,6 +169,9 @@ function loadManifest(env, origin) {
 /** The key a page is saved under. Same rule as keyFor() in scripts/static-snapshot.mjs. */
 function keyFor(url) {
   const p = url.pathname;
+  // One saved shell per kind of order page (see SHELLS in the snapshot script).
+  if (/^\/order\/[^/]+\/confirmed\/?$/.test(p)) return "/order/*/confirmed";
+  if (/^\/custom-jersey\/order\/[0-9a-f]{64}\/?$/.test(p)) return "/custom-jersey/order/*";
   if (p === "/shop") {
     const keep = SHOP_KEYS.filter((k) => url.searchParams.get(k)).map((k) => [k, url.searchParams.get(k)]);
     keep.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
@@ -172,6 +191,16 @@ async function serveSaved(request, url, env, isRsc) {
   // A /shop filter set without its own file gets the plain /shop page; the
   // page sees the address differs and loads the list in the browser (ShopLive).
   if (!entry && url.pathname === "/shop") entry = m.pages["/shop"];
+  if (!entry && JUNK.test(url.pathname) && m.pages["__404__"]) {
+    const file = await env.ASSETS.fetch(new Request(`${url.origin}/__static/${m.pages["__404__"].f}`));
+    if (file.ok) {
+      const h = new Headers(m.headers || {});
+      h.set("content-type", "text/html; charset=utf-8");
+      h.set("cache-control", "public, max-age=3600");
+      h.set("x-guard", "static-404");
+      return new Response(request.method === "HEAD" || isRsc ? null : file.body, { status: 404, headers: h });
+    }
+  }
   if (!entry) return null;
   const head = request.method === "HEAD";
 
@@ -187,7 +216,7 @@ async function serveSaved(request, url, env, isRsc) {
     // Prefetches are skipped: the click then asks for the page itself (below).
     // No saved payload: a non-RSC answer makes Next.js load the page normally.
     const prefetch = request.headers.has("next-router-prefetch") || request.headers.has("next-router-segment-prefetch");
-    if (prefetch || !pick.r) return new Response(null, { status: 204, headers: { "x-guard": "static-skip" } });
+    if (prefetch || entry.sh || !pick.r) return new Response(null, { status: 204, headers: { "x-guard": "static-skip" } });
     const file = await env.ASSETS.fetch(new Request(`${url.origin}/__static/${pick.r}`));
     if (!file.ok) return null;
     const h = new Headers(m.headers || {});

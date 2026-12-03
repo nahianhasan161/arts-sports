@@ -57,7 +57,13 @@ const siteHost = (() => {
 })();
 
 // Never saved: signed-in, per-customer or staff pages, and Next internals.
-const SKIP = ["/admin", "/account", "/auth", "/api", "/preview", "/order/", "/custom-jersey/order/", "/_next", "/cdn-cgi", "/sign-out"];
+const SKIP = ["/admin", "/api", "/preview", "/order/", "/custom-jersey/order/", "/_next", "/cdn-cgi", "/sign-out"];
+// Pages that are the same for every order: one shell each, the browser reads
+// the order's id/token from the address. Same keys as shellKey() in the guard.
+const SHELLS = [
+  { key: "/order/*/confirmed", path: "/order/00000000-0000-0000-0000-000000000000/confirmed" },
+  { key: "/custom-jersey/order/*", path: `/custom-jersey/order/${"0".repeat(64)}` },
+];
 // Query keys that change what /shop shows (same list as SHOP_QUERY_KEYS in
 // lib/services/shop-page.ts and SHOP_KEYS in the guard).
 const SHOP_KEYS = ["sport", "category", "sub", "q", "search", "sort", "stock", "deals", "price_min", "price_max", "sizes", "team", "league", "player", "season", "brand", "edition"];
@@ -73,6 +79,7 @@ const COOKIE_LANG_PAGES = ["/custom-jersey/gallery"];
 const SEEDS = [
   "/", "/shop", "/shop?deals=true", "/custom-jersey", "/custom-jersey/gallery", "/track", "/checkout", "/returns",
   "/sign-in", "/sign-up", "/reset-password", "/privacy-policy", "/refund-policy", "/shipping-policy", "/terms",
+  "/account", "/account/returns", "/auth/callback",
 ];
 // Saved as-is (bots and a few public JSON answers). Not crawled for links.
 const FILES = [
@@ -274,6 +281,31 @@ async function main() {
       const lu = new URL(link, BASE);
       if (keyFor(lu) && crawlable(lu) && !seen.has(keyFor(lu))) queue.push(link);
     }
+  }
+
+  for (const shell of SHELLS) {
+    try {
+      const { res, body } = await get(shell.path, { accept: "text/html" });
+      if (res.status !== 200) {
+        console.log("snapshot: shell not saved", shell.key, res.status);
+        continue;
+      }
+      // sh: the guard answers a client-side navigation with 204, so the browser
+      // loads the page fully and the page reads the id from the address bar.
+      pages[shell.key] = { f: save(`${hash(shell.key)}.html`, body), t: "text/html; charset=utf-8", sh: 1 };
+    } catch (err) {
+      console.log("snapshot: shell failed", shell.key, err.message);
+    }
+  }
+
+  // The site's 404 page, for junk addresses bots probe (see JUNK in the guard).
+  try {
+    const { res, body } = await get("/__snapshot-not-found__", { accept: "text/html" });
+    if (res.status === 404 && (res.headers.get("content-type") || "").includes("text/html")) {
+      pages["__404__"] = { f: save(`${hash("__404__")}.html`, body), t: "text/html; charset=utf-8" };
+    }
+  } catch {
+    /* no saved 404 */
   }
 
   for (const file of FILES) {

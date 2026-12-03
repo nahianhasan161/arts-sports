@@ -57,7 +57,9 @@ export async function middleware(request: NextRequest) {
   }
 
   const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
-  const isProtectedRoute = isAdminRoute || pathname === "/account" || pathname.startsWith("/account/");
+  // /account is guarded in the browser (components/account/AccountGate.tsx): its pages are
+  // saved files served by the guard Worker, so shoppers never reach this middleware.
+  const isProtectedRoute = isAdminRoute;
   if (!isProtectedRoute) return NextResponse.next();
 
   const toSignIn = () => {
