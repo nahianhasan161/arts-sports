@@ -1,5 +1,6 @@
 "use client";
 
+import { suggestProducts } from "@/lib/storefront/reads";
 import { useEffect, useState } from "react";
 import { HoverLink as Link } from "@/components/ui/HoverLink";
 import { useT } from "@/i18n/client";
@@ -28,9 +29,9 @@ export function SearchSuggest({ query, open, onPick }: { query: string; open: bo
     if (q.length < 2) return;
     const ctrl = new AbortController();
     const timer = setTimeout(() => {
-      fetch(`/api/shop/suggest?q=${encodeURIComponent(q)}`, { signal: ctrl.signal })
-        .then((r) => (r.ok ? r.json() : { items: [], total: 0 }))
-        .then((d: { items: Item[]; total: number }) => setState({ q, items: d.items ?? [], total: d.total ?? 0 }))
+      // Straight from Supabase in the browser (no Worker request).
+      suggestProducts(q)
+        .then((d) => !ctrl.signal.aborted && setState({ q, items: d.items ?? [], total: d.total ?? 0 }))
         .catch(() => {});
     }, 250);
     return () => {

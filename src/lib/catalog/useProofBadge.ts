@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { proofBadges } from "@/lib/storefront/reads";
 
 export interface ProofBadge {
   bestseller: boolean;
@@ -11,7 +12,7 @@ export interface ProofBadge {
  * "Bestseller" / "New" flag for a product card.
  *
  * Cards ask one at a time; requests made in the same tick are merged into a
- * single call to /api/catalog/badges, and answers are kept for the page's
+ * single Supabase call (proofBadges, in the browser), and answers are kept for the page's
  * life. A product under the thresholds gets null, so no badge is shown.
  */
 const known = new Map<string, ProofBadge | null>();
@@ -23,9 +24,8 @@ function flush() {
   const ids = [...waiting.keys()];
   const callbacks = new Map(waiting);
   waiting.clear();
-  fetch(`/api/catalog/badges?ids=${encodeURIComponent(ids.join(","))}`)
-    .then((r) => (r.ok ? r.json() : {}))
-    .catch(() => ({}))
+  proofBadges(ids)
+    .catch(() => ({}) as Record<string, ProofBadge>)
     .then((map: Record<string, ProofBadge>) => {
       for (const id of ids) {
         const value = map[id] ?? null;

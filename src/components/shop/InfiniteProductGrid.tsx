@@ -1,5 +1,6 @@
 "use client";
 
+import { loadShopProducts, parseShopFilters } from "@/lib/services/shop-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ProductCard } from "@/components/product/ProductCard";
 import { ProductGridSkeleton } from "./Skeletons";
@@ -38,17 +39,14 @@ export function InfiniteProductGrid({
     setLoading(true);
     setFailed(false);
     try {
+      // Straight from Supabase in the browser (no Worker request).
       const qs = new URLSearchParams(queryString);
-      qs.set("offset", String(items.length));
-      qs.set("limit", String(pageSize));
-      const res = await fetch(`/api/shop/products?${qs}`);
-      if (!res.ok) throw new Error(String(res.status));
-      const json = (await res.json()) as { products: Product[]; hasMore: boolean };
+      const products = await loadShopProducts(parseShopFilters(Object.fromEntries(qs)), items.length, pageSize);
       setItems((prev) => {
         const seen = new Set(prev.map((p) => p.id));
-        return [...prev, ...json.products.filter((p) => !seen.has(p.id))];
+        return [...prev, ...products.filter((p) => !seen.has(p.id))];
       });
-      setHasMore(json.hasMore);
+      setHasMore(products.length === pageSize);
     } catch {
       setFailed(true);
     } finally {

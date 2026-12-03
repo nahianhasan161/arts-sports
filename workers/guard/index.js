@@ -10,6 +10,11 @@
  *
  *   0. Static files (JS/CSS, public/) never reach this code: the assets binding
  *      in wrangler.jsonc serves them for free.
+ *   ½. Public pages saved at deploy (scripts/static-snapshot.mjs → /__static/,
+ *      listed in /__static/manifest.json) are answered from those files: HTML,
+ *      the RSC payload of a client-side navigation, redirects, bot files. The
+ *      site Worker is not woken at all. Shoppers stay off it entirely; it is
+ *      left for admin, sign-in, checkout and anything not in the manifest.
  *   1. Serve public pages and product images from the edge cache (no site
  *      Worker run at all).
  *   2. Retry a failed GET/HEAD after a pause (0.4 s, 1.2 s, 2.5 s).
@@ -34,6 +39,11 @@ const RETRY_DELAYS = [400, 1200, 2500];
 // read), so the guard caches them per full URL for 60 s.
 const SHARED_DYNAMIC = ["/shop", "/privacy-policy", "/refund-policy", "/returns", "/shipping-policy", "/terms"];
 const SHARED_TTL = 60;
+// Never answered from the saved files (signed-in, per-customer, staff).
+const STATIC_SKIP = ["/admin", "/account", "/auth", "/_next", "/preview", "/order/", "/custom-jersey/order/", "/cdn-cgi"];
+// Query keys that change what /shop shows. Same list as SHOP_QUERY_KEYS in
+// src/lib/services/shop-page.ts and in scripts/static-snapshot.mjs.
+const SHOP_KEYS = ["sport", "category", "sub", "q", "search", "sort", "stock", "deals", "price_min", "price_max", "sizes", "team", "league", "player", "season", "brand", "edition"];
 
 export default {
   async fetch(request, env, ctx) {
@@ -57,6 +67,12 @@ export default {
     if (isMedia) {
       const hit = await cache.match(mediaKey);
       if (hit) return withHeader(hit, "x-guard", "hit");
+    }
+
+    // ½. Saved public pages (see the header comment).
+    if (safe && !STATIC_SKIP.some((p) => url.pathname === p.replace(/\/$/, "") || url.pathname.startsWith(p.endsWith("/") ? p : p + "/"))) {
+      const saved = await serveSaved(request, url, env, isRsc);
+      if (saved) return saved;
     }
 
     // 1. Edge cache hit: answer without waking the site Worker.
@@ -115,6 +131,86 @@ export default {
     });
   },
 };
+
+// ---- Saved pages -----------------------------------------------------------
+
+let manifestFor = null; // { build, promise } — one parse per isolate and deploy
+
+function loadManifest(env, origin) {
+  if (!env.ASSETS) return null;
+  const build = env.BUILD || "0";
+  if (!manifestFor || manifestFor.build !== build) {
+    manifestFor = {
+      build,
+      promise: env.ASSETS.fetch(new Request(`${origin}/__static/manifest.json`))
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+    };
+  }
+  return manifestFor.promise;
+}
+
+/** The key a page is saved under. Same rule as keyFor() in scripts/static-snapshot.mjs. */
+function keyFor(url) {
+  const p = url.pathname;
+  if (p === "/shop") {
+    const keep = SHOP_KEYS.filter((k) => url.searchParams.get(k)).map((k) => [k, url.searchParams.get(k)]);
+    keep.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+    return keep.length ? `/shop?${new URLSearchParams(keep)}` : "/shop";
+  }
+  if (p === "/custom-jersey/gallery") {
+    const c = url.searchParams.get("c");
+    return c ? `${p}?c=${encodeURIComponent(c)}` : p;
+  }
+  return p;
+}
+
+async function serveSaved(request, url, env, isRsc) {
+  const m = await loadManifest(env, url.origin);
+  if (!m || !m.pages) return null;
+  let entry = m.pages[keyFor(url)];
+  // A /shop filter set without its own file gets the plain /shop page; the
+  // page sees the address differs and loads the list in the browser (ShopLive).
+  if (!entry && url.pathname === "/shop") entry = m.pages["/shop"];
+  if (!entry) return null;
+  const head = request.method === "HEAD";
+
+  if (entry.l) {
+    if (isRsc) return new Response(null, { status: 204, headers: { "x-guard": "static-skip" } });
+    return new Response(null, { status: entry.s || 308, headers: { location: entry.l, "cache-control": "public, max-age=300", "x-guard": "static" } });
+  }
+
+  const english = /(?:^|;\s*)lang=en(?:;|$)/.test(request.headers.get("cookie") || "") && entry.en;
+  const pick = english ? entry.en : entry;
+
+  if (isRsc) {
+    // Prefetches are skipped: the click then asks for the page itself (below).
+    // No saved payload: a non-RSC answer makes Next.js load the page normally.
+    const prefetch = request.headers.has("next-router-prefetch") || request.headers.has("next-router-segment-prefetch");
+    if (prefetch || !pick.r) return new Response(null, { status: 204, headers: { "x-guard": "static-skip" } });
+    const file = await env.ASSETS.fetch(new Request(`${url.origin}/__static/${pick.r}`));
+    if (!file.ok) return null;
+    const h = new Headers(m.headers || {});
+    for (const [k, v] of Object.entries(entry.rh || {})) h.set(k, v);
+    h.set("content-type", "text/x-component");
+    h.set("vary", "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, cookie");
+    h.set("cache-control", "private, no-cache");
+    h.set("x-guard", "static");
+    return new Response(head ? null : file.body, { status: 200, headers: h });
+  }
+
+  const file = await env.ASSETS.fetch(new Request(`${url.origin}/__static/${pick.f}`));
+  if (!file.ok) return null;
+  const html = (entry.t || "").includes("text/html");
+  const h = new Headers(html ? m.headers || {} : {});
+  h.set("content-type", entry.t || "application/octet-stream");
+  // Browsers check back each time (cheap: the guard answers from files); the
+  // files change with every deploy.
+  h.set("cache-control", html ? "public, max-age=0, must-revalidate" : "public, max-age=300");
+  if (html) h.set("vary", "cookie");
+  h.set("x-guard", "static");
+  return new Response(head ? null : file.body, { status: 200, headers: h });
+}
 
 function hasAuthCookie(request) {
   const c = request.headers.get("cookie") || "";

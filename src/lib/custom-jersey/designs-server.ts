@@ -1,4 +1,3 @@
-import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DESIGN_SLUG, OTHER_CATEGORY, type DesignCategoryRow, type DesignRow } from "./designs";
 

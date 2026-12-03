@@ -18,7 +18,7 @@ import { ProductSchema } from "@/components/seo/ProductSchema";
 import { buildProductSeo } from "@/lib/seo/product-seo";
 import { getStoreFacts } from "@/lib/seo/store-facts";
 import { RelatedProducts } from "@/components/product/RelatedProducts";
-import { ProductDetailClient } from "./ProductDetailClient";
+import { LiveProduct } from "./LiveProduct";
 
 /**
  * Server half of the product detail page.
@@ -191,7 +191,7 @@ export default async function ProductDetailPage(props: ProductPageProps) {
           }).replace(/</g, "\\u003c"),
         }}
       />
-      <ProductDetailClient
+      <LiveProduct
         product={{ ...product, description: "", seo: undefined, sizes: sortSizes(product.sizes ?? [], (x) => x.size) }}
         discountPercent={discountPercent}
         category={found ? { name: found.parent.name, name_bn: found.parent.name_bn, slug: found.parent.slug || found.parent.id } : null}

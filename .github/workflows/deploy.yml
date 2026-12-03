@@ -114,6 +114,16 @@ jobs:
           fi
           echo "OK: Supabase config is inlined"
 
+      # Shoppers must never wake the Next.js Worker (Workers Free: 10 ms CPU; any
+      # request reaching it costs 10-14 ms, a page 28-60 ms). This starts the
+      # built site here, saves every public page, its navigation payload, the
+      # sitemaps/feeds and a few public JSON answers into .open-next/assets/__static/,
+      # and the guard Worker serves them as files. Never fails the deploy:
+      # without a manifest the guard forwards everything, as before.
+      # "Publish site" in admin re-runs this workflow so edits go live.
+      - name: Save public pages (snapshot)
+        run: node scripts/static-snapshot.mjs --out .open-next/assets
+
       # `opennextjs-cloudflare deploy` = populate the R2 page cache, then
       # `wrangler deploy`. Split here so a token without R2 permission
       # ("Workers R2 Storage: Edit") only skips the warm-up: pages are then

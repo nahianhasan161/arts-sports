@@ -1,5 +1,6 @@
 "use client";
 
+import { browseDesigns } from "@/lib/custom-jersey/designs-browse";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -274,8 +275,7 @@ export function CustomJerseyForm() {
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("design");
     if (!id || !/^[0-9a-f-]{36}$/i.test(id)) return;
-    fetch(`/api/custom-jersey/designs?ids=${id}`)
-      .then((r) => r.json())
+    browseDesigns({ ids: [id] })
       .then((json) => {
         const d = (json.designs ?? [])[0] as GalleryDesign | undefined;
         if (d) setFiles((prev) => (prev.some((x) => x.design_id === d.id) ? prev : [...prev, designFile(d)]));

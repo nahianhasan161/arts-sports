@@ -1,20 +1,17 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { permanentRedirect } from "next/navigation";
-import { getTerms } from "@/lib/services/catalog";
 import { unstable_cache } from "next/cache";
-import { parseShopFilters, loadShop, termCounts, findCategory, findSub, type ShopFilters } from "@/lib/services/shop-query";
+import { parseShopFilters, findCategory, findSub } from "@/lib/services/shop-query";
 import { getCategories } from "@/lib/services/products";
-import { ShopContent } from "./ShopContent";
+import { buildShop, shopQueryKey, shopViewProps, SHOP_PAGE_SIZE } from "@/lib/services/shop-page";
+import { ShopLive } from "./ShopLive";
 
 /**
  * The catalogue page. The URL is the filter state. The first screenful of
  * products is rendered on the server; the rest load from /api/shop/products
  * as the shopper scrolls.
  */
-
-/** About one screen: 4 columns x 3 rows on desktop, 2 x 6 on a phone. */
-const PAGE_SIZE = 12;
 
 /** Links of the old menu. There are no such categories any more, so they open the whole shop. */
 const OLD_CATEGORIES = new Set(["men", "women", "kids", "sports"]);
@@ -55,65 +52,26 @@ interface ShopPageProps {
   searchParams: Promise<SearchParams>;
 }
 
-/**
- * Everything the page shows for one set of filters. It takes four database
- * round trips one after another (categories/terms, the filter rows, products +
- * count, term counts), so it is cached for 60 s per filter set, like the
- * product pages: the next shopper with the same filters gets it at once.
- * Price and stock may be up to a minute old; checkout re-checks both.
- */
-async function buildShop(filters: ShopFilters) {
-  const [shop, allTerms] = await Promise.all([loadShop(filters, PAGE_SIZE), getTerms()]);
-  const [here, brandHere] = await termCounts(shop.facets.productIds, shop.brandScope);
-  const chosen = new Set(Object.values(filters.termSelection).flat());
-  const terms = allTerms.filter((x) => x.type !== "brand" && (here.has(x.id) || chosen.has(x.slug)));
-  // Brands go in the sidebar with how many products each has here.
-  const picked = new Set(filters.termSelection.brand ?? []);
-  const brands = allTerms
-    .filter((x) => x.type === "brand" && (brandHere.has(x.id) || picked.has(x.slug)))
-    .map((x) => ({ slug: x.slug, name: x.name_en, name_bn: x.name_bn, count: brandHere.get(x.id) ?? 0 }));
-  // The id list is only needed for the counts above; it is large, so it is not kept.
-  return { ...shop, facets: { ...shop.facets, productIds: [] as string[] }, brandScope: [] as string[], terms, brands };
-}
-
 /** Keyed by the filters (the arguments). Bump the version when the shape changes. */
-const cachedShop = unstable_cache(buildShop, ["shop-page-v1"], { revalidate: 60 });
+const cachedShop = unstable_cache((f: Parameters<typeof buildShop>[0]) => buildShop(f, SHOP_PAGE_SIZE), ["shop-page-v2"], { revalidate: 60 });
 
 export default async function ShopPage(props: ShopPageProps) {
   const params = await props.searchParams;
   const filters = parseShopFilters(params);
   // Typed searches are nearly all different, so caching them would only fill the cache.
-  const { terms, brands, ...shop } = filters.query.trim() ? await buildShop(filters) : await cachedShop(filters);
+  const built = filters.query.trim() ? await buildShop(filters, SHOP_PAGE_SIZE) : await cachedShop(filters);
 
-  if (!shop.category && OLD_CATEGORIES.has(filters.category.toLowerCase())) {
+  if (!built.category && OLD_CATEGORIES.has(filters.category.toLowerCase())) {
     const keep = new URLSearchParams();
     for (const [k, v] of Object.entries(params)) if (typeof v === "string" && k !== "category" && k !== "sub") keep.set(k, v);
     permanentRedirect(keep.size ? `/shop?${keep}` : "/shop");
   }
 
+  // renderedFor: which filters this HTML was made for. The guard serves this
+  // page's saved file for other filter sets too; ShopLive then reloads in the browser.
   return (
     <Suspense fallback={null}>
-      <ShopContent
-        products={shop.products}
-        total={shop.total}
-        facets={shop.facets}
-        terms={terms}
-        brands={brands}
-        termSelection={filters.termSelection}
-        parent={shop.category ? { name: shop.category.name, name_bn: shop.category.name_bn } : null}
-        category={shop.category ? shop.category.slug || shop.category.id : filters.category}
-        subCategory={shop.sub?.slug ?? ""}
-        sub={shop.sub}
-        sport={filters.sport}
-        query={filters.query}
-        sortBy={filters.sortBy}
-        inStockOnly={filters.inStockOnly}
-        dealsOnly={filters.dealsOnly}
-        sizes={filters.sizes}
-        priceMin={filters.priceMin}
-        priceMax={filters.priceMax}
-        pageSize={PAGE_SIZE}
-      />
+      <ShopLive renderedFor={shopQueryKey(params)} initial={shopViewProps(built, filters, SHOP_PAGE_SIZE)} />
     </Suspense>
   );
 }

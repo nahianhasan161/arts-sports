@@ -12,7 +12,7 @@
   // matching file before running the guard, so these requests are free and do
   // not count toward the 100,000/day Worker requests. Built by the site build
   // in the same CI run, so the file names always match the deployed HTML.
-  "assets": { "directory": "../../.open-next/assets", "html_handling": "none", "not_found_handling": "none" },
+  "assets": { "directory": "../../.open-next/assets", "binding": "ASSETS", "html_handling": "none", "not_found_handling": "none" },
   "routes": [
     { "pattern": "artssportsbd.com", "custom_domain": true }
   ],

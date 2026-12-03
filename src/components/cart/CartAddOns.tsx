@@ -1,5 +1,6 @@
 "use client";
 
+import { loadShopProducts, parseShopFilters } from "@/lib/services/shop-query";
 import { useEffect, useState } from "react";
 import { HoverLink as Link } from "@/components/ui/HoverLink";
 import { Plus } from "lucide-react";
@@ -20,10 +21,10 @@ export function CartAddOns() {
 
   useEffect(() => {
     if (cache) return;
-    fetch(`/api/shop/products?price_max=${MAX_PRICE}&stock=in&sort=popular&limit=12`)
-      .then((r) => (r.ok ? r.json() : { products: [] }))
-      .then((d: { products: Product[] }) => {
-        cache = d.products ?? [];
+    // Straight from Supabase in the browser (no Worker request).
+    loadShopProducts(parseShopFilters({ price_max: String(MAX_PRICE), stock: "in", sort: "popular" }), 0, 12)
+      .then((products: Product[]) => {
+        cache = products ?? [];
         setList(cache);
       })
       .catch(() => {});

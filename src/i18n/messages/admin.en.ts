@@ -139,6 +139,15 @@ export const adminEn = {
     settings: { name: "Settings", desc: "Delivery charges, shop details and other switches." },
     help: { name: "How to use", desc: "Step-by-step guides for every job in this panel." },
   },
+  publish: {
+    title: "Publish site",
+    desc: "Shoppers see the website from a copy saved when it was last published. Press this after you add or edit products, prices, pictures or pages; the new copy is live in about 3 minutes. Stock and price on product pages update by themselves.",
+    button: "Publish now",
+    again: "Publish again",
+    running: "Publishing…",
+    done: "Last publish finished",
+    failed: "Last publish failed (open it on GitHub to see why)",
+  },
   feeds: {
     intro: "Paste a link into Facebook, Instagram, Google, TikTok or Pinterest once. They fetch it again by themselves, so new products, price changes, discounts and stock show up without uploading anything.",
     copy: "Copy link",

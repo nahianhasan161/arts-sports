@@ -1,9 +1,11 @@
-import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 /**
- * A server-side client with no session: it reads what any visitor may read
- * (RLS as anon). Use it for catalogue and content reads on public pages.
+ * A client with no session: it reads what any visitor may read (RLS as anon).
+ * Use it for catalogue and content reads on public pages. It only uses the
+ * public NEXT_PUBLIC_* values, so the browser may use it too: the storefront
+ * reads the catalogue straight from Supabase instead of through the Worker
+ * (the free plan's 10 ms CPU limit; see workers/guard/).
  *
  * The cookie-based client made every page that used it dynamic, so nothing
  * could be cached and each visit rendered on the Worker and queried the DB.

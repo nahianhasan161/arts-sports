@@ -1,4 +1,3 @@
-import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getPublicSupabase } from "@/lib/supabase/public";
 import type { Product } from "@/types";

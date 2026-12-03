@@ -44,7 +44,7 @@ const thumbFallback = (original: string) => (e: React.SyntheticEvent<HTMLImageEl
 
 type Slide = { type: "image"; src: string } | { type: "video"; video: Video };
 
-interface ProductDetailClientProps {
+export interface ProductDetailClientProps {
   product: Product;
   discountPercent: number;
   /** For the breadcrumb; null when the category is not in the list any more. */

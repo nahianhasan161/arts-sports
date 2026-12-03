@@ -1,4 +1,3 @@
-import "server-only";
 import { getPublicSupabase } from "@/lib/supabase/public";
 import { cleanTerm, productTextFilter, searchTerms } from "@/lib/search";
 

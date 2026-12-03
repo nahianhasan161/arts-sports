@@ -54,12 +54,20 @@
 1. **Money is decided on the server**: order RPC, `pos_create_sale`, custom-jersey `estimate()`, gateway webhooks.
    Client totals are for display only. `lib/pricing.ts` must match the SQL order RPC (`scripts/test-pricing-parity.mjs`).
 2. **Stock changes only through `stock_apply()`** (or SQL functions that wrap it, e.g. `supplier_purchase()`).
-3. **Public pages stay cacheable**: they read with `getPublicSupabase()` and never read cookies/headers;
-   home/product/team/collection use `revalidate = 60`.
+3. **Public pages stay cacheable**: they read with `getPublicSupabase()` and never read cookies/headers
+   (see 9: they are saved as files at deploy).
 4. **Audited writes carry the actor**: `getServiceSupabase(user)` → `x-actor-id`; SQL can set `app.actor_id` / `app.audit_reason`.
    Corrections (purchase edit, payment void) need a reason.
 5. **Migrations can be re-run safely** (drop-if-exists before create) and are applied to the live DB only after the user says yes.
 6. **Features turn on through env keys**: a feature with missing keys switches itself off, it never crashes (see `.env.example`).
 7. Business logic lives in SQL functions + APIs so that the future Flutter app can reuse it.
+9. **Shoppers never wake the Next.js Worker** (owner decision 2026-12-04: Workers Free, 10 ms CPU, until there are real users;
+   admin hitting the limit is fine). Any request that reaches the OpenNext Worker costs 10-14 ms warm, 54-218 ms cold.
+   Public pages, their RSC payloads, sitemaps/feeds and `/api/custom-jersey/config` are saved at deploy by
+   `scripts/static-snapshot.mjs` and served as files by the guard (`workers/guard/`, manifest `/__static/manifest.json`).
+   Public reads in the browser go straight to Supabase with the public key (`lib/storefront/reads.ts`, `getPublicSupabase()`
+   works in the browser), never through `/api/*`. Edits reach the site with the next deploy (admin "Publish site").
+   A new public page: crawlable from a link or the sitemap, renders the same HTML without cookies (if it reads the `lang`
+   cookie, add it to `COOKIE_LANG_PAGES`), and does not depend on query params unless handled like `/shop` (`ShopLive`).
 8. **Loyalty points move only through `loyalty_move()`** (every change is a `loyalty_moves` row; `customers.points_balance` refuses direct writes).
    Points spent are a discount (they lower the bill/order total), never a payment method.

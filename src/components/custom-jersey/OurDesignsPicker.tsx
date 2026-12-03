@@ -1,5 +1,6 @@
 "use client";
 
+import { browseDesigns } from "@/lib/custom-jersey/designs-browse";
 import { useEffect, useState } from "react";
 import { Check, Loader2, Search, Shirt, X } from "lucide-react";
 import { AllIcon, ChipIcon } from "@/components/ui/ChipIcon";
@@ -33,12 +34,10 @@ export function OurDesignsPicker({ pickedIds, canAdd, onToggle, onClose }: {
     const controller = new AbortController();
     const timer = setTimeout(() => {
       setLoading(true);
-      const params = new URLSearchParams({ offset: String(offset), limit: "24" });
-      if (category) params.set("category", category);
-      if (q.trim()) params.set("q", q.trim());
-      fetch(`/api/custom-jersey/designs?${params}`, { signal: controller.signal })
-        .then((r) => r.json())
+      // Straight from Supabase in the browser (no Worker request).
+      browseDesigns({ offset, limit: 24, category: category || null, q: q.trim() || null })
         .then((json) => {
+          if (controller.signal.aborted) return;
           const rows = (json.designs ?? []) as GalleryDesign[];
           setItems((prev) => (offset === 0 ? rows : [...prev, ...rows]));
           setHasMore(Boolean(json.has_more));

@@ -129,6 +129,12 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
 - Loyalty points (Phase 5): `lib/loyalty.ts` (rules mirror + error text), `lib/loyalty-server.ts`, SQL `20261129120000_loyalty_points.sql` (applied live 2026-11-29):
   ledger `loyalty_moves`, `customers.points_balance`, settings `loyalty_*`. Shop = `pos_create_sale` `points`; website = `create_order_with_points`;
   custom = `custom_order_use_points`. UI: `register/PointsPanel.tsx`, `account/MyPoints.tsx`, `admin/customers/PointsCard.tsx`, API `api/account/points`.
+- Static storefront (Workers Free, 2026-12-04): `scripts/static-snapshot.mjs` (CI step "Save public pages") starts `.next/standalone/server.js`,
+  crawls public pages + sitemaps/feeds into `.open-next/assets/__static/` + `manifest.json`; the guard answers from it (HTML, RSC payload,
+  redirects; prefetches get 204). `/shop` filter sets without a file get plain `/shop` and `app/shop/ShopLive.tsx` rebuilds in the browser
+  (`lib/services/shop-page.ts`). Product price/stock refresh in the browser (`app/products/[slug]/LiveProduct.tsx`). Browser reads:
+  `lib/storefront/reads.ts`, `lib/custom-jersey/designs-browse.ts`. Admin "Publish site" (`components/admin/PublishSite.tsx`,
+  API `api/admin/publish`, env `GITHUB_PUBLISH_*`) re-runs the deploy. Architecture invariant 9.
 - Stores: `lib/store/` (cart, wishlist)
 - DB schema: `supabase/migrations/*.sql` is the truth. `supabase/schema.sql` is old/legacy.
 - `scripts/` = one-off diag/test scripts; ignore unless relevant.

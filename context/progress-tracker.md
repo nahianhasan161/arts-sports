@@ -27,6 +27,18 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 - Migrations live: every file in `supabase/migrations` up to `20261130100000` (2026-11-30). Never record/run `20261007230000_test_delete_fixed.sql` (one-off test, creates a fake admin). October files `20261011*`–`20261013*` are live but missing from the ledger, so a plain `apply-sql.mjs` run stops at them: use `--only <ts>` for new files.
 
 ## In Progress (uncommitted)
+- **Shoppers off the Worker, round 1 of 3, 2026-12-04** (owner: stay on Workers Free until real users; admin hitting the limit is fine,
+  shoppers never). Measured live: any request reaching the OpenNext Worker = 10-14 ms CPU warm, 54-218 ms cold; /shop 60 ms; feeds 27 ms.
+  Round 1 (browsing): public pages + RSC payloads + sitemaps/feeds/llms/robots + `/api/custom-jersey/config` saved at deploy
+  (`scripts/static-snapshot.mjs`, ~71 entries, ~1 min in CI) and served by the guard from `/__static/` (manifest). Browser reads straight
+  from Supabase: shop "load more", cart add-ons, search suggest, badges, size guide, design picker; `/shop` unsaved filters rebuilt in the
+  browser (`ShopLive`); product price/stock refreshed in the browser (`LiveProduct`). Admin "Publish site" card on the online dashboard
+  (needs `GITHUB_PUBLISH_TOKEN` + `GITHUB_PUBLISH_REPO` in APP_ENV; until then: GitHub → Actions → Deploy → Run workflow).
+  Tested locally: guard + app under `wrangler dev`, browser journey (home → product click → shop filters → search → custom jersey → track)
+  = 0 requests reached the app Worker, 0 console errors. Not yet saved: new reviews/questions and edits show after a publish.
+  Next: round 2 = money path (checkout, lead, coupons, payments + webhooks, order-confirmed page, track) and round 3 = custom-jersey order,
+  account, reviews/questions posts, returns, cancellations, sign-in callback. Plan: run those route handlers in a small plain Worker
+  (no Next.js router) behind the guard, so they cost a few ms.
 - **Sitemap index 2026-12-03** (LIVE: commit `cf03fa5`): `/sitemap_index.xml` + `/sitemap-index.xml` serve a sitemap index pointing to `/sitemap.xml` (`lib/seo/sitemap-index.ts`). AI crawler user-agents get 200 + full HTML from outside; if real AI bots are still blocked, check Cloudflare dashboard → Security → Bots ("Block AI bots", Bot Fight Mode, managed robots.txt).
 - **Catalogue links page 2026-12-03** (LIVE: commit `d84244e`, run 46951630316; APP_ENV site address confirmed https://artssportsbd.com, live canonical/robots/sitemap/feeds now use it): admin `/admin/online/feeds` (Marketing menu, perm `products.manage`, text `admin.feeds.*`)
   shows the feed links with copy buttons + setup steps for Meta (`/api/feeds/meta` CSV), Google, TikTok, Pinterest (all `/feeds/google.xml`).

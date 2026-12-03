@@ -1,5 +1,6 @@
 "use client";
 
+import { sizeChart } from "@/lib/storefront/reads";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { X, Globe, Loader2 } from "lucide-react";
 import { useT } from "@/i18n/client";
@@ -64,17 +65,10 @@ export default function SizeGuideModal({
       setLoading(true);
       setError(null);
       try {
-        const params = new URLSearchParams({ region: target });
-        if (categoryId) params.set("category_id", categoryId);
-        if (subCategoryId) params.set("sub_category_id", subCategoryId);
-        if (type) params.set("type", type);
-
-        const res = await fetch(`/api/sizes?${params.toString()}`);
-        const json = await res.json();
-        if (!res.ok) throw new Error("size guide");
-
-        setSizes(json.data?.sizes ?? []);
-        setMeta(json.data?.region ?? null);
+        // Read straight from Supabase in the browser (no Worker request).
+        const chart = await sizeChart({ region: target, categoryId, subCategoryId, type });
+        setSizes(chart.sizes ?? []);
+        setMeta(chart.region ?? null);
       } catch {
         setError(t("store.sizeGuide.failed"));
         setSizes([]);

@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ShoppingCart, Banknote, Store, Clock, RotateCcw, Shirt, MessageSquareText, Boxes, PackagePlus, ScanBarcode, LifeBuoy, CheckCircle2 } from "lucide-react";
 import { useT } from "@/i18n/client";
+import { PublishSite } from "@/components/admin/PublishSite";
 import { formatMoney } from "@/i18n";
 import { api } from "@/components/admin/pos/api";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -110,6 +111,7 @@ function AdminDashboard() {
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
+      <PublishSite />
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <Stat label={t("admin.dash.ordersToday")} value={num(data.orders_today, locale)} icon={ShoppingCart} tone="blue" href="/admin/online/orders" />
         <Stat label={t("admin.dash.salesToday")} value={formatMoney(Math.round(data.sales_today), locale)} icon={Banknote} tone="green" href="/admin/online/payments" />

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { liveBadges } from "@/lib/storefront/reads";
 
 export interface LiveBadge {
   badge_label: string;
@@ -28,10 +29,10 @@ function flush() {
   const calls: Promise<BadgeMap>[] = [];
   for (let i = 0; i < ids.length; i += BATCH) {
     calls.push(
-      fetch(`/api/pricing/badges?product_ids=${encodeURIComponent(ids.slice(i, i + BATCH).join(","))}`)
-        .then((res) => (res.ok ? res.json() : { data: {} }))
-        .then((json: { data?: BadgeMap }) => json.data ?? {})
-        .catch(() => ({}))
+      // Straight from Supabase in the browser (no Worker request).
+      liveBadges(ids.slice(i, i + BATCH))
+        .then((data) => data as BadgeMap)
+        .catch(() => ({}) as BadgeMap)
     );
   }
   void Promise.all(calls).then((parts) => {
