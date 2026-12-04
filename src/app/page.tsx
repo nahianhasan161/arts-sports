@@ -23,7 +23,7 @@ import {
   WhyUs,
 } from "@/components/home/HomeSections";
 import { AccessoryShowcase } from "@/components/home/AccessoryShowcase";
-import { getServerUrl } from "@/lib/config";
+import { getServerUrl, SHARE_IMAGE } from "@/lib/config";
 
 export const metadata: Metadata = {
   title: "Arts Sports | Custom Jerseys, Sportswear & Accessories in Bangladesh",
@@ -35,7 +35,7 @@ export const metadata: Metadata = {
     description: "Your team. Your jersey. Custom kits from 1 piece, with names, numbers and your logo.",
     url: getServerUrl(),
     type: "website",
-    images: [{ url: "/og-cover.jpg", width: 1200, height: 630, alt: "Arts Sports" }],
+    images: [{ url: SHARE_IMAGE, width: 1200, height: 630, alt: "Arts Sports" }],
   },
 };
 

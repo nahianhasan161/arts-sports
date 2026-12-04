@@ -90,3 +90,9 @@ export function buildUrl(path: string): string {
   const cleanPath = path.startsWith("/") ? path : `/${path}`;
   return `${base}${cleanPath}`;
 }
+/**
+ * The picture shown when a page link is shared (Facebook, WhatsApp...).
+ * Set NEXT_PUBLIC_OG_IMAGE to any image link (best 1200x630) to change it;
+ * otherwise public/og-cover.jpg. The ?v= makes apps fetch the new picture.
+ */
+export const SHARE_IMAGE = process.env.NEXT_PUBLIC_OG_IMAGE || "/og-cover.jpg?v=2";

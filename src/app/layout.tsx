@@ -9,7 +9,7 @@ import { AuthProvider } from "@/components/auth/AuthProvider";
 import { ClientProviders } from "@/components/ClientProviders";
 import { OrganizationSchema } from "@/components/seo/OrganizationSchema";
 import { Pixels } from "@/components/seo/Pixels";
-import { getServerUrl } from "@/lib/config";
+import { getServerUrl, SHARE_IMAGE } from "@/lib/config";
 import { SiteChrome } from "@/components/layout/SiteChrome";
 import { FileDropBridge } from "@/components/FileDropBridge";
 import { NavProgress } from "@/components/layout/NavProgress";
@@ -59,7 +59,7 @@ export const metadata: Metadata = {
       "Custom team jerseys with names, numbers and logo from 1 piece, plus jerseys, sportswear and sports gear. Delivery all over Bangladesh, cash on delivery.",
     images: [
       {
-        url: "/og-cover.jpg",
+        url: SHARE_IMAGE,
         width: 1200,
         height: 630,
         alt: "Arts Sports",
@@ -72,7 +72,7 @@ export const metadata: Metadata = {
     title: "Arts Sports | Custom jerseys, sportswear and gear",
     description:
       "Custom team jerseys with names, numbers and logo from 1 piece, plus jerseys, sportswear and sports gear. Delivery all over Bangladesh, cash on delivery.",
-    images: ["/og-cover.jpg"],
+    images: [SHARE_IMAGE],
   },
   // SITE_NOINDEX=1 = the testing site: never in search results.
   robots: process.env.SITE_NOINDEX === "1" ? { index: false, follow: false } : {
