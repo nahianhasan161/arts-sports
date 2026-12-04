@@ -7,10 +7,12 @@ import {
   ShieldCheck, 
   Truck, 
   RotateCcw, 
-  Headphones 
+  Headphones,
+  MapPin,
 } from "lucide-react";
 import { useT } from "@/i18n/client";
-import { MAIN_NAV, SOCIAL_LINKS, STORE_EMAIL, STORE_PHONE, STORE_PHONE_SHOWN } from "@/lib/nav";
+import { MAIN_NAV, SOCIAL_LINKS } from "@/lib/nav";
+import { ContactAddress, useStoreContact } from "@/components/contact/StoreContact";
 
 const SOCIAL_ICONS = {
   Facebook: "M22 12c0-5.52-4.48-10-10-10S2 6.48 2 12c0 4.84 3.44 8.87 8 9.8V15H8v-3h2V9.5C10 7.57 11.57 6 13.5 6H16v3h-2c-.55 0-1 .45-1 1v2h3v3h-3v6.95c5.05-.5 9-4.76 9-9.95z",
@@ -19,6 +21,7 @@ const SOCIAL_ICONS = {
 };
 
 export function Footer() {
+  const contact = useStoreContact();
   const { t } = useT();
   return (
     <footer className="relative w-full bg-primary-container text-white/75">
@@ -88,7 +91,11 @@ export function Footer() {
                 {t("site.footer.supportTitle")}
               </h4>
               <p className="text-xs text-on-primary-container mt-1">
-                {t("site.footer.supportText", { phone: STORE_PHONE_SHOWN })}
+                {t("site.footer.supportText", { phone: contact.phoneShown })}
+              </p>
+              <p className="text-xs text-on-primary-container mt-1 flex items-start gap-1">
+                <MapPin className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                <ContactAddress className="hover:text-white underline-offset-2 hover:underline" />
               </p>
             </div>
           </div>
@@ -160,7 +167,7 @@ export function Footer() {
             <Link href="/track" className="py-3 lg:py-1 text-sm hover:text-white transition-colors">
               {t("site.footer.trackOrder")}
             </Link>
-            <Link href={`mailto:${STORE_EMAIL}`} className="py-3 lg:py-1 text-sm hover:text-white transition-colors">
+            <Link href={`mailto:${contact.email}`} className="py-3 lg:py-1 text-sm hover:text-white transition-colors">
               {t("site.footer.contact")}
             </Link>
           </div>
@@ -176,11 +183,11 @@ export function Footer() {
             <Link href="/terms" className="py-3 lg:py-1 text-sm hover:text-white transition-colors">
               {t("site.footer.terms")}
             </Link>
-            <Link href="mailto:corporate@artssports.com" className="py-3 lg:py-1 text-sm hover:text-white transition-colors">
+            <Link href={`mailto:${contact.corporateEmail}`} className="py-3 lg:py-1 text-sm hover:text-white transition-colors">
               {t("site.footer.bulk")}
             </Link>
-            <a href={`tel:${STORE_PHONE}`} className="py-3 lg:py-1 text-sm hover:text-white transition-colors">
-              {STORE_PHONE_SHOWN}
+            <a href={`tel:${contact.phone}`} className="py-3 lg:py-1 text-sm hover:text-white transition-colors">
+              {contact.phoneShown}
             </a>
             <span className="text-xs text-on-primary-container">{t("site.footer.hours")}</span>
           </div>

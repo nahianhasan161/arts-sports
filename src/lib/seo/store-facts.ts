@@ -2,7 +2,8 @@ import "server-only";
 import { cache } from "react";
 import { getPublicSupabase } from "@/lib/supabase/public";
 import { getServerUrl } from "@/lib/config";
-import { RETURN_DAYS, SOCIAL_LINKS, STORE_EMAIL, STORE_PHONE } from "@/lib/nav";
+import { RETURN_DAYS, SOCIAL_LINKS } from "@/lib/nav";
+import { getStoreContact } from "@/lib/store-contact-server";
 
 /**
  * Facts about the shop that structured data, llms.txt and feeds state.
@@ -14,7 +15,10 @@ export interface StoreFacts {
   name: string;
   url: string;
   phone: string;
+  phoneShown: string;
   email: string;
+  address: string;
+  mapUrl: string;
   deliveryDhaka: number;
   deliveryOutside: number;
   freeDeliveryOver: number;
@@ -31,11 +35,15 @@ export const getStoreFacts = cache(async (): Promise<StoreFacts> => {
     const { data } = await db.rpc("checkout_settings");
     if (data && typeof data === "object") fees = { ...fees, ...(data as Partial<typeof fees>) };
   }
+  const c = await getStoreContact();
   return {
     name: "Arts Sports",
     url: getServerUrl().replace(/\/+$/, ""),
-    phone: STORE_PHONE,
-    email: STORE_EMAIL,
+    phone: c.phone,
+    phoneShown: c.phoneShown,
+    email: c.email,
+    address: c.address,
+    mapUrl: c.mapUrl,
     deliveryDhaka: Number(fees.delivery_fee_dhaka) || 70,
     deliveryOutside: Number(fees.delivery_fee_outside) || 120,
     freeDeliveryOver: Number(fees.free_delivery_over) || 0,

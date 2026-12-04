@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
+import { STORE_PHONE, STORE_PHONE_SHOWN } from "@/lib/nav";
 
 /**
  * Root error boundary.
@@ -95,10 +96,10 @@ export default function GlobalError({
         </div>
 
         <a
-          href="tel:+8801911904618"
+          href={`tel:${STORE_PHONE}`}
           className="text-xs text-primary font-semibold hover:underline pt-2"
         >
-          Need help? Call +880 1911-904618
+          Need help? Call {STORE_PHONE_SHOWN}
         </a>
       </div>
     </div>

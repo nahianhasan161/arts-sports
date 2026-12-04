@@ -1,4 +1,5 @@
 import { LegalSection } from "@/components/legal/LegalPage";
+import { ContactEmail, ContactPhone } from "@/components/contact/StoreContact";
 
 /** Terms of service, Bangla (the default language). Same content as the English version in page.tsx. */
 export const termsBn = {
@@ -91,7 +92,7 @@ export const termsBn = {
 
       <LegalSection title="১০. অভিযোগ">
         <p>
-          প্রথমে <strong>+880 1911-904618</strong> নম্বরে বা <strong>support@artssports.com</strong>-এ যোগাযোগ করুন। আমরা দুই
+          প্রথমে <ContactPhone strong /> নম্বরে বা <ContactEmail strong />-এ যোগাযোগ করুন। আমরা দুই
           কর্মদিবসের মধ্যে উত্তর দেওয়ার চেষ্টা করি, আর বেশিরভাগ অভিযোগ প্রথম যোগাযোগেই সমাধান করি।
         </p>
         <p>

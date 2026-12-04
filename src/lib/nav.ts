@@ -1,3 +1,4 @@
+import { DEFAULT_CONTACT } from "@/lib/store-contact";
 import type { NavItem } from "@/components/layout/CategoryBar";
 
 /** The customer site's main menu: header row, phone menu and footer. Rendered on the server as it is. */
@@ -11,9 +12,10 @@ export const MAIN_NAV: NavItem[] = [
 ];
 
 /** The shop's phone number, as dialled and as shown. */
-export const STORE_PHONE = "+8801911904618";
-export const STORE_PHONE_SHOWN = "01911-904618";
-export const STORE_EMAIL = "support@artssports.com";
+/** Defaults only: live values are set on Admin → Settings (lib/store-contact.ts). */
+export const STORE_PHONE = DEFAULT_CONTACT.phone;
+export const STORE_PHONE_SHOWN = DEFAULT_CONTACT.phoneShown;
+export const STORE_EMAIL = DEFAULT_CONTACT.email;
 
 /** The return window in days, as published on /returns. */
 export const RETURN_DAYS = 7;

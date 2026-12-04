@@ -3,7 +3,6 @@ import { getCategories, getProducts } from "@/lib/services/products";
 import { getCollections } from "@/lib/services/catalog";
 import { getPublicFabrics, onePiecePrice, startPrice } from "@/lib/custom-jersey/designs-public";
 import { loadPublicPricing } from "@/lib/custom-jersey/server";
-import { STORE_PHONE_SHOWN } from "@/lib/nav";
 import { getStoreFacts } from "./store-facts";
 import { clip, plainText, taka } from "./product-seo";
 
@@ -44,7 +43,8 @@ function header(b: Base): string {
     `- Delivery: ${taka(facts.deliveryDhaka)} inside Dhaka (${facts.transitDays.dhaka[0]}-${facts.transitDays.dhaka[1]} days), ${taka(facts.deliveryOutside)} outside Dhaka (${facts.transitDays.outside[0]}-${facts.transitDays.outside[1]} days).`,
     `- Payment: cash on delivery or online payment.`,
     `- Returns: ${facts.returnDays}-day return window on ready-made products (${facts.url}/returns).`,
-    `- Contact: phone ${STORE_PHONE_SHOWN} (${facts.phone}), email ${facts.email}.`,
+    `- Contact: phone ${facts.phoneShown} (${facts.phone}), email ${facts.email}.`,
+    facts.address ? `- Shop address: ${facts.address}${facts.mapUrl ? ` (map: ${facts.mapUrl})` : ""}.` : null,
     ...(facts.social.length ? [`- Social: ${facts.social.join(", ")}`] : []),
   ];
   return lines.filter((l): l is string => l !== null).join("\n");

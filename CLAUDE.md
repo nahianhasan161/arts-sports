@@ -78,7 +78,9 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
 - Audit "who": routes that write must call `getServiceSupabase(user)` (sends `x-actor-id`; `audit_row_change` records
   that person). A bare `getServiceSupabase()` write is logged as "system". SQL fns can also `set_config('app.actor_id')`
   and `app.audit_reason`. History UI: `components/admin/purchases/History.tsx`, Stock row history `inventory/ItemHistory.tsx`.
-- Storefront menu, shop phone, social links: `lib/nav.ts`. No root/shop `loading.tsx` (it hides server HTML and breaks redirects).
+- Shop contact (phone, WhatsApp, email, address, map link): Admin → Settings → app_settings `store_*`; `lib/store-contact.ts` (defaults),
+  server `getStoreContact()` (`store-contact-server.ts`), client `useStoreContact()` / `<ContactPhone|Email|Address>` (`components/contact/StoreContact.tsx`, provider in root layout).
+- Storefront menu, social links: `lib/nav.ts`. No root/shop `loading.tsx` (it hides server HTML and breaks redirects).
   Click feedback instead: `components/layout/NavProgress.tsx` (top bar, all pages) + product-card preview (`lib/store/nav-preview.ts`, `ProductPreview.tsx`, drawn by `SiteChrome`). Gold text on the storefront = `text-gold-ink` (readable), not `text-accent-gold`.
 - Labels: one shared `components/admin/inventory/LabelSheet.tsx` (QR/barcode, price, buying-price mark, sheet presets, print via portal).
   Product sport = `products.sport_id` → `sports` (API `api/admin/sports`); gender may be `unisex`. Both written by the products API after

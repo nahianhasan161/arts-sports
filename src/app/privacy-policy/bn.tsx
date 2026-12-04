@@ -1,4 +1,5 @@
 import { LegalRow, LegalSection } from "@/components/legal/LegalPage";
+import { ContactEmail, ContactPhone } from "@/components/contact/StoreContact";
 
 /** Privacy policy, Bangla (the default language). Same content as the English version in page.tsx. */
 export const privacyBn = {
@@ -9,8 +10,8 @@ export const privacyBn = {
     <>
       <LegalSection title="১. আমরা কারা">
         <p>
-          Arts Sports এই স্টোর চালায়। আপনার তথ্য নিয়ে যেকোনো প্রশ্নে <strong>support@artssports.com</strong> বা{" "}
-          <strong>+880 1911-904618</strong> নম্বরে যোগাযোগ করুন।
+          Arts Sports এই স্টোর চালায়। আপনার তথ্য নিয়ে যেকোনো প্রশ্নে <ContactEmail strong /> বা{" "}
+          <ContactPhone strong /> নম্বরে যোগাযোগ করুন।
         </p>
       </LegalSection>
 
@@ -107,7 +108,7 @@ export const privacyBn = {
           <li>যেকোনো সময় মার্কেটিং মেসেজ বন্ধ করতে।</li>
         </ul>
         <p>
-          অর্ডারের ইমেইল থেকে <strong>support@artssports.com</strong>-এ লিখুন, অথবা অর্ডার নম্বর নিয়ে ফোন করুন। ১৪ দিনের মধ্যে উত্তর দেব,
+          অর্ডারের ইমেইল থেকে <ContactEmail strong />-এ লিখুন, অথবা অর্ডার নম্বর নিয়ে ফোন করুন। ১৪ দিনের মধ্যে উত্তর দেব,
           কোনো টাকা লাগবে না।
         </p>
       </LegalSection>

@@ -1,6 +1,7 @@
 import React from "react";
 import { HoverLink as Link } from "@/components/ui/HoverLink";
 import { LocaleSwitch } from "@/components/legal/LocaleSwitch";
+import { ContactAddress, ContactEmail, ContactPhone } from "@/components/contact/StoreContact";
 
 /**
  * Shared shell for the store's policy pages, in Bangla (the default) and
@@ -67,14 +68,13 @@ function Shell({ lang, title, intro, children }: Version & { lang: Lang }) {
         <footer className="mt-space-xl pt-space-base border-t border-border-light text-xs text-text-muted">
           <p className="mb-2">
             {c.questions}{" "}
-            <a href="tel:+8801911904618" className="text-primary font-semibold hover:underline">
-              +880 1911-904618
-            </a>{" "}
+            <ContactPhone className="text-primary font-semibold hover:underline" />{" "}
             {c.hours}{" "}
-            <a href="mailto:support@artssports.com" className="text-primary font-semibold hover:underline">
-              support@artssports.com
-            </a>
+            <ContactEmail className="text-primary font-semibold hover:underline" />
             .
+          </p>
+          <p className="mb-2">
+            <ContactAddress className="hover:text-primary hover:underline" />
           </p>
           <div className="flex flex-wrap gap-x-4 gap-y-1">
             {HREFS.map((href, i) => (

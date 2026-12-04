@@ -1,5 +1,6 @@
 import { LegalPage, LegalSection } from "@/components/legal/LegalPage";
 import { termsBn } from "./bn";
+import { ContactEmail, ContactPhone } from "@/components/contact/StoreContact";
 
 export const metadata = {
   title: "শর্তাবলি",
@@ -130,8 +131,8 @@ export default function TermsPage() {
 
       <LegalSection title="10. Complaints and escalation">
         <p>
-          Contact us first on <strong>+880 1911-904618</strong> or{" "}
-          <strong>support@artssports.com</strong>. We aim to answer within two
+          Contact us first on <ContactPhone strong /> or{" "}
+          <ContactEmail strong />. We aim to answer within two
           working days and to resolve most complaints on the first contact.
         </p>
         <p>

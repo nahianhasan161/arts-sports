@@ -27,6 +27,10 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 - Migrations live: every file in `supabase/migrations` up to `20261130100000` (2026-11-30). Never record/run `20261007230000_test_delete_fixed.sql` (one-off test, creates a fake admin). October files `20261011*`–`20261013*` are live but missing from the ledger, so a plain `apply-sql.mjs` run stops at them: use `--only <ts>` for new files.
 
 ## In Progress (uncommitted)
+
+- 2026-12-05 Shop contact editable on Admin → Settings (app_settings `store_*`, no migration). New defaults: 01911904618, artssportsbd@gmail.com,
+  Bahrain Shopping Center, Tongi 1710 + Google Maps link. Header/footer/policy pages/order + custom pages/JSON-LD/llms.txt/receipts read it;
+  removed placeholder +880-1700-000000 and support@/corporate@artssports.com. Static pages update after "Publish site".
 - **Shoppers off the Worker, round 2, 2026-12-04**: every shopper API (checkout, lead, coupons, payments + gateway/courier webhooks,
   track, account orders/points, profile, returns, cancellations, reviews/questions + photo, custom-jersey config/orders/payments/upload/file,
   order financials, `/api/auth/callback`, new `/api/orders/[id]/confirmation`) runs in the shop API Worker `arts-sports-shop-api`

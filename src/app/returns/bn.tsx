@@ -1,4 +1,5 @@
 import { LegalSection } from "@/components/legal/LegalPage";
+import { ContactEmail, ContactPhone } from "@/components/contact/StoreContact";
 
 /** Return & exchange policy, Bangla (the default language). Same content as the English version in page.tsx. */
 export const returnsBn = {
@@ -45,8 +46,8 @@ export const returnsBn = {
 
       <LegalSection title="৫. কীভাবে রিটার্ন শুরু করবেন">
         <p>
-          সকাল ৯টা থেকে রাত ১০টার মধ্যে <strong>+880 1911-904618</strong> নম্বরে ফোন করুন, অথবা{" "}
-          <strong>support@artssports.com</strong>-এ ইমেইল করুন। অর্ডার নম্বর আর কোন পণ্য ফেরত দেবেন সেটা জানান। আমাদের টিম
+          সকাল ৯টা থেকে রাত ১০টার মধ্যে <ContactPhone strong /> নম্বরে ফোন করুন, অথবা{" "}
+          <ContactEmail strong />-এ ইমেইল করুন। অর্ডার নম্বর আর কোন পণ্য ফেরত দেবেন সেটা জানান। আমাদের টিম
           রিটার্ন নিশ্চিত করে কুরিয়ার দিয়ে পণ্য নিয়ে আসার ব্যবস্থা করবে।
         </p>
         <p>

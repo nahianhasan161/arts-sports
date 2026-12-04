@@ -1,5 +1,6 @@
 import { LegalPage, LegalSection } from "@/components/legal/LegalPage";
 import { privacyBn } from "./bn";
+import { ContactEmail, ContactPhone } from "@/components/contact/StoreContact";
 
 export const metadata = {
   title: "গোপনীয়তা নীতি",
@@ -21,8 +22,8 @@ export default function PrivacyPolicyPage() {
         <p>
           Arts Sports is the business that operates this store. For any
           question about your data, contact us at{" "}
-          <strong>support@artssports.com</strong> or on{" "}
-          <strong>+880 1911-904618</strong>.
+          <ContactEmail strong /> or on{" "}
+          <ContactPhone strong />.
         </p>
       </LegalSection>
 
@@ -167,7 +168,7 @@ export default function PrivacyPolicyPage() {
         </ul>
         <p>
           Make any of these requests by emailing{" "}
-          <strong>support@artssports.com</strong> from the address on your
+          <ContactEmail strong /> from the address on your
           order, or calling us with your order reference. We will respond within
           14 days and will not charge you for it.
         </p>

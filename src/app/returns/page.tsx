@@ -1,5 +1,6 @@
 import { LegalPage, LegalSection } from "@/components/legal/LegalPage";
 import { returnsBn } from "./bn";
+import { ContactEmail, ContactPhone } from "@/components/contact/StoreContact";
 
 /**
  * Return & Exchange policy.
@@ -86,8 +87,8 @@ export default function ReturnsPolicyPage() {
 
       <LegalSection title="5. How to start a return">
         <p>
-          Call <strong>+880 1911-904618</strong> between 9 AM and 10 PM, or
-          email <strong>support@artssports.com</strong>, with your order
+          Call <ContactPhone strong /> between 9 AM and 10 PM, or
+          email <ContactEmail strong />, with your order
           reference and the item you want to return. Our team will confirm the
           return and arrange collection with a courier partner.
         </p>

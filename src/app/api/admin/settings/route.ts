@@ -1,16 +1,23 @@
 import { NextResponse } from "next/server";
 import { handleAdminError } from "@/lib/admin/auth";
 import { requirePermission } from "@/lib/auth/permissions";
+import { revalidatePath } from "next/cache";
 import { DHAKA_CITY_THANAS } from "@/lib/bd-geo";
+import { CONTACT_DEFAULTS, localBdPhone } from "@/lib/store-contact";
 
 /**
  * GET /api/admin/settings   PUT /api/admin/settings { key: value, ... }
  *
  * Shop settings staff can change: delivery charges, free delivery, the
- * advance rule, risk bands, courier rules and the inside-Dhaka thana list.
+ * advance rule, risk bands, courier rules, the inside-Dhaka thana list and
+ * the shop contact details (phone, email, address, map link: lib/store-contact.ts).
  * Only these keys; anything else in app_settings is left alone.
  */
-type Rule = { kind: "number"; min: number; max: number } | { kind: "courier" } | { kind: "thanas" };
+type Rule =
+  | { kind: "number"; min: number; max: number }
+  | { kind: "courier" }
+  | { kind: "thanas" }
+  | { kind: "phone" | "email" | "url" | "text"; max: number };
 
 const RULES: Record<string, Rule> = {
   delivery_fee_dhaka: { kind: "number", min: 0, max: 1000 },
@@ -28,6 +35,14 @@ const RULES: Record<string, Rule> = {
   loyalty_point_value: { kind: "number", min: 0, max: 100 },
   loyalty_min_redeem: { kind: "number", min: 1, max: 1_000_000 },
   loyalty_max_redeem_percent: { kind: "number", min: 0, max: 100 },
+  // Shop contact. Empty = the built-in default.
+  store_phone: { kind: "phone", max: 20 },
+  store_whatsapp: { kind: "phone", max: 20 },
+  store_email: { kind: "email", max: 120 },
+  store_corporate_email: { kind: "email", max: 120 },
+  store_address: { kind: "text", max: 300 },
+  store_address_bn: { kind: "text", max: 300 },
+  store_map_url: { kind: "url", max: 500 },
 };
 
 export async function GET() {
@@ -37,6 +52,7 @@ export async function GET() {
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({
       settings: Object.fromEntries((data ?? []).map((r) => [r.key, r.value])),
+      contact_defaults: CONTACT_DEFAULTS,
       default_dhaka_thanas: DHAKA_CITY_THANAS,
     });
   } catch (error) {
@@ -65,6 +81,21 @@ export async function PUT(request: Request) {
           return NextResponse.json({ error: `${key} must be steadfast or pathao` }, { status: 400 });
         }
         value = raw;
+      } else if (rule.kind !== "thanas") {
+        const text = typeof raw === "string" ? raw.trim() : "";
+        if (text.length > rule.max) {
+          return NextResponse.json({ error: `${key} is too long (most ${rule.max} characters)` }, { status: 400 });
+        }
+        if (text && rule.kind === "phone" && !localBdPhone(text)) {
+          return NextResponse.json({ error: `${key}: enter a Bangladeshi mobile number like 01911904618` }, { status: 400 });
+        }
+        if (text && rule.kind === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text)) {
+          return NextResponse.json({ error: `${key}: not an email address` }, { status: 400 });
+        }
+        if (text && rule.kind === "url" && !/^https:\/\/\S+$/.test(text)) {
+          return NextResponse.json({ error: `${key}: the link must start with https://` }, { status: 400 });
+        }
+        value = rule.kind === "phone" && text ? (localBdPhone(text) as string) : text;
       } else {
         const list = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string" && x.trim() !== "") : [];
         value = list.length ? JSON.stringify(list.map((x) => x.trim())) : "";
@@ -81,6 +112,8 @@ export async function PUT(request: Request) {
 
     const { error } = await supabase.from("app_settings").upsert(rows, { onConflict: "key" });
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    // Contact details are in every page's header/footer.
+    if (rows.some((r) => r.key.startsWith("store_"))) revalidatePath("/", "layout");
     return NextResponse.json({ saved: rows.length });
   } catch (error) {
     return handleAdminError(error);

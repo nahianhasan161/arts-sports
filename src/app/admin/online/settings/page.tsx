@@ -20,9 +20,21 @@ const NUMBER_FIELDS: { key: string; label: string; help: string }[] = [
   { key: "loyalty_max_redeem_percent", label: "Most of a bill paid with points (%)", help: "Of the goods total, after other discounts." },
 ];
 
+// Shop contact details, shown on every page, receipts, Google and AI answers (lib/store-contact.ts).
+const CONTACT_FIELDS: { key: string; label: string; help: string; wide?: boolean; type?: string }[] = [
+  { key: "store_phone", label: "Shop phone", help: "Mobile number, e.g. 01911904618.", type: "tel" },
+  { key: "store_whatsapp", label: "WhatsApp number", help: "Empty = same as the shop phone.", type: "tel" },
+  { key: "store_email", label: "Email", help: "Shown on the policy pages and footer.", type: "email" },
+  { key: "store_corporate_email", label: "Bulk / corporate orders email", help: "Empty = same as the email above.", type: "email" },
+  { key: "store_address", label: "Address (English)", help: "The shop address.", wide: true },
+  { key: "store_address_bn", label: "Address (Bangla)", help: "Shown to Bangla visitors. Empty = the English address.", wide: true },
+  { key: "store_map_url", label: "Google Maps link", help: "Share link from Google Maps (https://maps.app.goo.gl/...). The address links to it.", wide: true, type: "url" },
+];
+
 export default function SettingsPage() {
   const [values, setValues] = useState<Record<string, string>>({});
   const [defaults, setDefaults] = useState<string[]>([]);
+  const [contactDefaults, setContactDefaults] = useState<Record<string, string>>({});
   const [thanas, setThanas] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -36,6 +48,7 @@ export default function SettingsPage() {
         if (!res.ok) throw new Error(json.error ?? "Could not load settings");
         setValues(json.settings);
         setDefaults(json.default_dhaka_thanas);
+        setContactDefaults(json.contact_defaults ?? {});
         try {
           setThanas(json.settings.dhaka_inside_thanas ? (JSON.parse(json.settings.dhaka_inside_thanas) as string[]).join("\n") : "");
         } catch {
@@ -55,6 +68,7 @@ export default function SettingsPage() {
       for (const f of NUMBER_FIELDS) if (values[f.key] !== undefined && values[f.key] !== "") body[f.key] = Number(values[f.key]);
       body.courier_dhaka = values.courier_dhaka || "pathao";
       body.courier_outside = values.courier_outside || "steadfast";
+      for (const f of CONTACT_FIELDS) body[f.key] = values[f.key] ?? "";
       body.dhaka_inside_thanas = thanas.split("\n").map((t) => t.trim()).filter(Boolean);
       const res = await fetch("/api/admin/settings", {
         method: "PUT",
@@ -77,7 +91,7 @@ export default function SettingsPage() {
     <div className="space-y-6 max-w-3xl">
       <div>
         <h1 className="font-display text-2xl font-bold text-primary">Shop Settings</h1>
-        <p className="text-xs text-text-muted mt-1">Delivery charges, fake-order rules and couriers. Changes apply to the next order.</p>
+        <p className="text-xs text-text-muted mt-1">Shop contact, delivery charges, fake-order rules and couriers. Changes apply to the next order.</p>
       </div>
 
       {error && (
@@ -90,6 +104,31 @@ export default function SettingsPage() {
         <Skeleton className="h-96 w-full rounded-xl" />
       ) : (
         <div className="bg-surface-card border border-border-light rounded-xl p-4 space-y-5">
+          <div>
+            <h2 className="font-display text-base font-bold text-primary">Shop contact</h2>
+            <p className="text-xs text-text-muted mt-0.5">
+              Shown in the header, footer, policy pages, order pages, receipts and to Google. Empty fields use the value shown in grey.
+              The public pages show changes after you press &ldquo;Publish site&rdquo;.
+            </p>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-4">
+            {CONTACT_FIELDS.map((f) => (
+              <label key={f.key} className={`text-xs space-y-1 ${f.wide ? "sm:col-span-2" : ""}`}>
+                <span className="font-semibold block">{f.label}</span>
+                <input
+                  type={f.type ?? "text"}
+                  className={field}
+                  value={values[f.key] ?? ""}
+                  placeholder={contactDefaults[f.key] ?? ""}
+                  onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
+                />
+                <span className="text-text-muted block">{f.help}</span>
+              </label>
+            ))}
+          </div>
+
+          <hr className="border-border-light" />
+          <h2 className="font-display text-base font-bold text-primary">Delivery, orders and points</h2>
           <div className="grid sm:grid-cols-2 gap-4">
             {NUMBER_FIELDS.map((f) => (
               <label key={f.key} className="text-xs space-y-1">

@@ -1,4 +1,5 @@
 import "server-only";
+import { getStoreContact } from "@/lib/store-contact-server";
 import { config as appConfig, getServerUrl } from "@/lib/config";
 import { parseReceiptSettings, RECEIPT_SETTINGS_KEY, shopMap } from "@/lib/pos/receipt-settings";
 import { getServiceSupabase, isServiceSupabaseConfigured } from "@/lib/supabase/service";
@@ -104,7 +105,7 @@ async function pickupShop(): Promise<CustomJerseyConfig["pickup"]> {
   const { data } = await getServiceSupabase().from("app_settings").select("value").eq("key", RECEIPT_SETTINGS_KEY).maybeSingle();
   const s = parseReceiptSettings(data?.value ?? null);
   const name = s.shop_name || appConfig.app.name;
-  const phone = s.phone || appConfig.business.phone;
+  const phone = s.phone || (await getStoreContact()).phoneShown;
   if (!s.address && !s.map_url) return null;
   return { name, address: s.address, phone, hours: s.hours, map: shopMap({ ...s, shop_name: name }) };
 }

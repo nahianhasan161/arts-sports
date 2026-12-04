@@ -15,6 +15,8 @@ import { FileDropBridge } from "@/components/FileDropBridge";
 import { NavProgress } from "@/components/layout/NavProgress";
 import { Suspense } from "react";
 import { PREFERENCES_SCRIPT } from "@/lib/theme";
+import { getStoreContact } from "@/lib/store-contact-server";
+import { StoreContactProvider } from "@/components/contact/StoreContact";
 
 /*
  * Fonts are downloaded at build time and served from our own domain. Not
@@ -124,11 +126,12 @@ export const viewport: Viewport = {
   maximumScale: 5,
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const contact = await getStoreContact();
   return (
     // Bangla is the main language. The script below switches to the saved
     // language and theme before the first paint, which is why the html tag
@@ -136,7 +139,7 @@ export default function RootLayout({
     <html lang="bn" className={fontSans} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: PREFERENCES_SCRIPT }} />
-        <OrganizationSchema />
+        <OrganizationSchema contact={contact} />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <link rel="dns-prefetch" href="https://lh3.googleusercontent.com" />
         <link rel="dns-prefetch" href="https://cdn.supabase.co" />
@@ -146,6 +149,7 @@ export default function RootLayout({
         <Suspense fallback={null}>
           <NavProgress />
         </Suspense>
+        <StoreContactProvider value={contact}>
         <AuthProvider>
           <ClientProviders>
             <FileDropBridge />
@@ -159,6 +163,7 @@ export default function RootLayout({
             </SiteChrome>
           </ClientProviders>
         </AuthProvider>
+        </StoreContactProvider>
       </body>
     </html>
   );

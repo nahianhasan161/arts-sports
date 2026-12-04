@@ -44,6 +44,7 @@ import { DESIGN_ACCEPT } from "@/lib/custom-jersey/files";
 import { JERSEY_TYPES, LOGO_TYPES, SPORTS, type Collar, type LogoType, type CustomJerseyConfig, type JerseyTemplate, type RosterRow, type Sleeve, type Sport, type UploadedFile } from "@/lib/custom-jersey/types";
 import { JerseyPreview, svgToPng } from "./JerseyPreview";
 import { RosterEditor } from "./RosterEditor";
+import { useStoreContact } from "@/components/contact/StoreContact";
 
 /*
  * Storefront custom jersey order form.
@@ -194,6 +195,7 @@ function logoDataUrl(file: File): Promise<string> {
 }
 
 export function CustomJerseyForm() {
+  const contact = useStoreContact();
   const { t, locale } = useT();
   const router = useRouter();
   const { user } = useAuth();
@@ -444,8 +446,8 @@ export function CustomJerseyForm() {
         <AlertCircle className="w-5 h-5 shrink-0 text-badge-discount" />
         <span>
           {t("customJersey.errors.generic")}{" "}
-          <a href="tel:+8801911904618" className="font-semibold text-on-surface underline underline-offset-2">
-            +880 1911-904618
+          <a href={`tel:${contact.phone}`} className="font-semibold text-on-surface underline underline-offset-2">
+            {contact.phoneShown}
           </a>
         </span>
       </div>
@@ -954,13 +956,13 @@ export function CustomJerseyForm() {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-light bg-surface-card px-4 py-3">
-          <a href="tel:+8801911904618" className="flex min-h-11 items-center gap-2.5 min-w-0">
+          <a href={`tel:${contact.phone}`} className="flex min-h-11 items-center gap-2.5 min-w-0">
             <span className="shrink-0 w-9 h-9 rounded-full bg-emerald-600/10 text-emerald-700 dark:text-emerald-400 flex items-center justify-center">
               <Phone className="w-4 h-4" />
             </span>
             <span className="min-w-0">
               <span className="block text-xs text-text-muted">{t("home.cj.summary.help")}</span>
-              <span className="block text-sm font-semibold text-on-surface">+880 1911-904618</span>
+              <span className="block text-sm font-semibold text-on-surface">{contact.phoneShown}</span>
             </span>
           </a>
           <Link href="/custom-jersey/gallery" className="sp-btn sp-ticket shrink-0 py-2 text-xs font-semibold">

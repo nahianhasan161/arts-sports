@@ -8,6 +8,7 @@ import { TrustBadges } from "@/components/seo/TrustBadges";
 import { FinishPaymentButton } from "@/components/payments/FinishPaymentButton";
 
 import type { ConfirmationData } from "@/lib/orders/confirmation-types";
+import { useStoreContact } from "@/components/contact/StoreContact";
 
 /**
  * The order confirmation, drawn in the browser from /api/orders/[id]/confirmation
@@ -21,13 +22,14 @@ const PAYMENT_LABELS: Record<string, string> = {
   univapayment: "bKash / Nagad (online)",
 };
 
-function storeWhatsApp(text: string): string | null {
-  const raw = (process.env.NEXT_PUBLIC_STORE_WHATSAPP ?? "").replace(/\D/g, "");
+function storeWhatsApp(text: string, fallback: string): string | null {
+  const raw = (process.env.NEXT_PUBLIC_STORE_WHATSAPP || fallback).replace(/\D/g, "");
   const number = raw.startsWith("880") ? raw : raw.startsWith("01") ? `88${raw}` : "";
   return number ? `https://wa.me/${number}?text=${encodeURIComponent(text)}` : null;
 }
 
 export function OrderConfirmedView({ data }: { data: ConfirmationData }) {
+  const contact = useStoreContact();
   const { order, extras, payment } = data;
   const paymentLabel = PAYMENT_LABELS[order.payment_method] ?? order.payment_method;
   // An order that must be paid online first is not placed until it is paid.
@@ -137,7 +139,7 @@ export function OrderConfirmedView({ data }: { data: ConfirmationData }) {
         )}
 
         {extras && extras.confirmation_status === "needs_call" && order.status !== "cancelled" && (() => {
-          const wa = storeWhatsApp(`Order #${order.order_id} confirm korchi / I confirm order #${order.order_id}`);
+          const wa = storeWhatsApp(`Order #${order.order_id} confirm korchi / I confirm order #${order.order_id}`, contact.whatsapp);
           return (
             <div className="rounded-xl border border-amber-300 bg-amber-50 p-space-base mb-space-base text-sm text-amber-900">
               <p className="font-bold">One more step: confirm your order</p>
@@ -312,11 +314,11 @@ export function OrderConfirmedView({ data }: { data: ConfirmationData }) {
             order reference when you contact us.
           </p>
           <a
-            href="tel:+8801911904618"
+            href={`tel:${contact.phone}`}
             className="sp-btn sp-whistle inline-flex items-center gap-2 py-2.5 text-xs font-bold font-display uppercase tracking-wider"
           >
             <Phone className="w-4 h-4" />
-            +880 1911-904618
+            {contact.phoneShown}
           </a>
         </div>
 

@@ -1,5 +1,6 @@
 import { getServerUrl } from "@/lib/config";
-import { RETURN_DAYS, SOCIAL_LINKS, STORE_EMAIL, STORE_PHONE } from "@/lib/nav";
+import { RETURN_DAYS, SOCIAL_LINKS } from "@/lib/nav";
+import type { StoreContact } from "@/lib/store-contact";
 
 /**
  * Who the shop is, on every page. Only what is true of the shop: the same
@@ -9,7 +10,7 @@ import { RETURN_DAYS, SOCIAL_LINKS, STORE_EMAIL, STORE_PHONE } from "@/lib/nav";
  */
 const site = getServerUrl().replace(/\/+$/, "");
 
-const organizationSchema = {
+const organizationSchema = (c: StoreContact) => ({
   "@context": "https://schema.org",
   "@type": "OnlineStore",
   "@id": `${site}/#organization`,
@@ -20,18 +21,23 @@ const organizationSchema = {
   image: `${site}/og-cover.jpg`,
   description:
     "Online sports shop in Bangladesh: custom team jerseys with names, numbers and logo from 1 piece, plus jerseys, sportswear and sports accessories. Delivery all over Bangladesh, cash on delivery.",
-  telephone: STORE_PHONE,
-  email: STORE_EMAIL,
+  telephone: c.phone,
+  email: c.email,
   currenciesAccepted: "BDT",
   paymentAccepted: "Cash on delivery, online payment",
   areaServed: { "@type": "Country", name: "Bangladesh" },
-  address: { "@type": "PostalAddress", addressCountry: "BD", addressLocality: "Dhaka" },
+  address: {
+    "@type": "PostalAddress",
+    streetAddress: c.address,
+    addressCountry: "BD",
+  },
+  ...(c.mapUrl && { hasMap: c.mapUrl }),
   knowsAbout: ["Custom jerseys", "Football jerseys", "Cricket jerseys", "Sportswear", "Sports accessories", "Team kits"],
   contactPoint: {
     "@type": "ContactPoint",
-    telephone: STORE_PHONE,
+    telephone: c.phone,
     contactType: "customer service",
-    email: STORE_EMAIL,
+    email: c.email,
     areaServed: "BD",
     availableLanguage: ["bn", "en"],
   },
@@ -45,13 +51,13 @@ const organizationSchema = {
     merchantReturnLink: `${site}/returns`,
   },
   ...(SOCIAL_LINKS.length > 0 && { sameAs: SOCIAL_LINKS.map((l) => l.href) }),
-};
+});
 
-export function OrganizationSchema() {
+export function OrganizationSchema({ contact }: { contact: StoreContact }) {
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationSchema) }}
+      dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationSchema(contact)) }}
     />
   );
 }

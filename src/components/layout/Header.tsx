@@ -27,9 +27,11 @@ import { LanguageToggle, ThemeToggle } from "@/components/layout/Preferences";
 import { AnimatedLogo } from "@/components/layout/AnimatedLogo";
 import { CategoryBar, NavIcon, useNavLabel } from "@/components/layout/CategoryBar";
 import { SearchSuggest } from "@/components/layout/SearchSuggest";
-import { MAIN_NAV, STORE_PHONE, STORE_PHONE_SHOWN } from "@/lib/nav";
+import { MAIN_NAV } from "@/lib/nav";
+import { useStoreContact } from "@/components/contact/StoreContact";
 
 export function Header() {
+  const contact = useStoreContact();
   const router = useRouter();
   const { t, locale } = useT();
   const num = (n: number) => new Intl.NumberFormat(locale === "bn" ? "bn-BD" : "en-IN").format(n);
@@ -98,7 +100,7 @@ export function Header() {
                 Only links that resolve are advertised now; the rest is
                 support contact, which does. */}
             <a
-              href={`tel:${STORE_PHONE}`}
+              href={`tel:${contact.phone}`}
               className="inline-flex min-h-[40px] md:min-h-0 items-center gap-1.5 font-bold text-secondary-container hover:text-white transition-colors"
             >
               <Smartphone className="w-3.5 h-3.5" />
@@ -115,7 +117,7 @@ export function Header() {
               <Link href="/returns" className="hover:text-white transition-colors">
                 {t("site.header.returns")}
               </Link>
-              <a href="mailto:corporate@artssports.com" className="hover:text-white transition-colors">
+              <a href={`mailto:${contact.corporateEmail}`} className="hover:text-white transition-colors">
                 {t("site.header.corporate")}
               </a>
             </div>
@@ -123,11 +125,11 @@ export function Header() {
 
           <div className="flex items-center gap-space-md">
             <a
-              href={`tel:${STORE_PHONE}`}
+              href={`tel:${contact.phone}`}
               className="hidden sm:inline-flex min-h-[40px] md:min-h-0 items-center gap-1 text-on-primary hover:text-secondary-container transition-colors"
             >
               <Phone className="w-3.5 h-3.5" />
-              <span>{STORE_PHONE_SHOWN}</span>
+              <span>{contact.phoneShown}</span>
             </a>
             <span className="hidden sm:inline-block h-3 w-px bg-on-primary-container/40"></span>
             <LanguageToggle tone="dark" />
@@ -400,7 +402,7 @@ export function Header() {
 
           {/* Chat — the only support channel that actually answers */}
           <a
-            href={`tel:${STORE_PHONE}`}
+            href={`tel:${contact.phone}`}
             onClick={() => setMobileMenuOpen(false)}
             className="sp-tab flex flex-1 flex-col items-center justify-center text-xs font-bold text-text-muted hover:text-primary transition-colors"
             aria-label={t("site.header.support")}

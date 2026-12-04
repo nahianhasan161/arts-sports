@@ -1,3 +1,4 @@
+import { DEFAULT_CONTACT } from "@/lib/store-contact";
 /**
  * Centralized application configuration.
  *
@@ -35,9 +36,10 @@ export const config = {
   business: {
     currency: "BDT",
     currencySymbol: "৳",
-    phone: "+880-1700-000000",
-    email: "support@artssports.com",
-    supportWhatsApp: "8801700000000",
+    // Defaults; live values from Admin → Settings via getStoreContact().
+    phone: DEFAULT_CONTACT.phoneShown,
+    email: DEFAULT_CONTACT.email,
+    supportWhatsApp: DEFAULT_CONTACT.whatsapp,
   },
 
   analytics: {
