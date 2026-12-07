@@ -9,6 +9,7 @@ import { AuthProvider } from "@/components/auth/AuthProvider";
 import { ClientProviders } from "@/components/ClientProviders";
 import { OrganizationSchema } from "@/components/seo/OrganizationSchema";
 import { Pixels } from "@/components/seo/Pixels";
+import { ChatWidget } from "@/components/seo/ChatWidget";
 import { getServerUrl, SHARE_IMAGE } from "@/lib/config";
 import { SiteChrome } from "@/components/layout/SiteChrome";
 import { FileDropBridge } from "@/components/FileDropBridge";
@@ -154,6 +155,7 @@ export default async function RootLayout({
           <ClientProviders>
             <FileDropBridge />
             <Pixels />
+            <ChatWidget />
             <SiteChrome
               header={<Header />}
               footer={<Footer />}
