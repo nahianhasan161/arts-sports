@@ -84,7 +84,7 @@ Checkout পাতার উপরে:
 
 **ঠিকানা:**
 - বিভাগ → জেলা → থানা/এলাকা dropdown থেকে বাছাই, সাথে বাসা/রোড লেখার ঘর।
-- ঢাকার ভেতর না বাইরে, সেটা দেখে delivery charge নিজে বসবে (৳৬০ / ৳১২০, admin বদলাতে পারবে)।
+- ঢাকার ভেতর না বাইরে, সেটা দেখে delivery charge নিজে বসবে (৳৭০ / ৳১২০, admin বদলাতে পারবে)।
 - Delivery-র আনুমানিক তারিখ দেখাবে ("রবিবার–মঙ্গলবারের মধ্যে পৌঁছাবে")।
 
 **Payment option (UnivaPayment দিয়ে, bKash/Nagad):**
@@ -92,7 +92,7 @@ Checkout পাতার উপরে:
 | Option | কী হবে |
 | --- | --- |
 | **পুরো টাকা এখন দিন** | আলাদা ছাড় নেই। Payment completed হলে order সাথে সাথে confirmed। |
-| **Cash on delivery (delivery charge আগে)** | শুধু delivery charge (৳৬০/৳১২০) UnivaPayment-এ নেওয়া হবে, বাকি টাকা পণ্য হাতে পেয়ে। Order confirmed। Checkout-এ এটাকেই COD-এর প্রধান option হিসেবে দেখানো হবে। |
+| **Cash on delivery (delivery charge আগে)** | শুধু delivery charge (৳৭০/৳১২০) UnivaPayment-এ নেওয়া হবে, বাকি টাকা পণ্য হাতে পেয়ে। Order confirmed। Checkout-এ এটাকেই COD-এর প্রধান option হিসেবে দেখানো হবে। |
 | **Cash on delivery (কিছুই আগে না)** | Order যাবে **"Call করে confirm করতে হবে"** অবস্থায়। Customer-এর সব তথ্য save থাকবে, staff call করবে। |
 
 **অসমাপ্ত checkout ধরে রাখা (lead):**

@@ -28,6 +28,22 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 
 ## In Progress (uncommitted)
 
+- 2026-12-09 Inside-Dhaka delivery = ৳70: `20261209120000_delivery_fee_dhaka_70.sql` (upsert app_settings `delivery_fee_dhaka` = '70')
+  APPLIED LIVE 2026-12-09 (owner said yes); read back: setting 70, `checkout_settings()` 70. Dev Supabase not changed. Old SQL fallbacks
+  (`setting_numeric(..., 60)` in the order RPCs) left alone: used only if the row is missing. Roadmap ৳৬০ → ৳৭০. Policy/SEO/llms text shows 70 after the next Publish.
+- 2026-12-09 "Talk to us first" logo types: `PricingConfig.ask_first` (LogoType[], default silicon + embroidery; saved [] = none; in
+  app_settings `custom_jersey_pricing`, no migration). Ticked per logo row on the Jersey prices page (`CustomJerseySetup`). On the order form
+  those pills show "Ask us" instead of the price; picking one keeps the choice and opens `components/custom-jersey/AskFirstDialog.tsx`
+  (WhatsApp with a prefilled message, call, email, `SOCIAL_LINKS` when set; contact from Admin → Settings). Text `customJersey.askFirst.*`.
+  The estimate still adds that logo's price. tsc + eslint clean; not clicked through in a browser.
+- 2026-12-09 In-place editing on /custom-jersey (owner asked: pencil on every item, + card in front to add). "Edit page" in
+  `AdminEditBar` now toggles edit mode (`lib/custom-jersey/edit-mode.ts`, zustand) instead of opening the full panel; the panel stays
+  behind "All designs & prices"; the Publish card shows under the bar while editing. Design cards (`DesignGrid` `onEdit`, used only by
+  `PopularDesigns`) and fabric cards in the order form get a pencil → the card turns into an editor (picture/paste/drop, name, category or
+  bn/en name+description+price, show on site, delete); a dashed + card comes first. Editors: `components/admin/custom-jersey/InlineEditors.tsx`
+  (next/dynamic, admin text `admin.pageEdit.inline.*`; shoppers never load it). Design/fabric admin POSTs now return the saved row
+  (`design` / `row`) so cards update at once. Upload helper shared: `lib/custom-jersey/staff-upload.ts`. tsc + eslint clean; looked at in
+  headless Chrome with edit mode forced on (cards, pencils, both editors); a real signed-in save not tried yet.
 - 2026-12-09 "Edit page" on /custom-jersey for staff: `components/custom-jersey/AdminEditBar.tsx` (strip above the hero; shows for admins, or staff
   with `custom_orders.manage` via `my_permissions()` straight from Supabase, so shoppers make no extra request) opens the lazy-loaded
   `components/admin/custom-jersey/PageEditor.tsx`: full-screen panel, tabs Designs (`DesignCatalog`) / Fabrics & prices (`CustomJerseySetup`,
@@ -457,7 +473,7 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 - 2026-11-19: Storefront look and feel (online only; offline/admin untouched, shared `RosterEditor`/`JerseyPreview`/`usePasteDrop` unchanged).
   **Custom jersey** `/custom-jersey` is now ISR (`revalidate = 60`, no cookies): `components/custom-jersey/CustomLanding.tsx` (hero, promise strip, steps, popular designs when ≥3) + rewritten `CustomJerseyForm.tsx`: 6 numbered steps with ticks, gold option cards, add-on prices from `pricing.extras`, quantity stepper + tier chips, live summary (preview of template/uploaded pictures, progress of the 3 required steps, lines, total, advance via `advanceFor`), sticky phone total bar above the bottom nav, errors shown inside the step and scrolled to, first fabric preselected. Order payload and API unchanged; flow tested with Playwright with the order/upload requests mocked (no live rows): validation → template → contact → redirect to `/custom-jersey/order/<token>?new=1`, estimate ৳4,845 matched by hand.
   **Shop/PDP/cards/header**: new text file `i18n/messages/store.{en,bn}.ts` (`store.*`). Shop header translated, broken promo banner (dead Google image, white-on-white `bg-secondary`) replaced with a custom-jersey banner. Product card + PDP: struck price/saving now use `original_price` when the badges API returns `base_price == final_price` (was "Save ৳0.00 (10% off)" and no strike); PDP hides colours when none, sold-out sizes shown dashed/struck, default size = first in stock, stock badge real, buttons translated and fixed for dark mode (`bg-primary text-white`, mobile bar `bg-white`). Header: search pill, removed off-topic "popular" chips, custom jersey gold pill in the menu, cart total via `formatMoney`. Footer logo visible in dark mode. Home: design grid hidden under 3 designs. Text in `home.cj.*`.
-  Data to fix in admin: `real-madrid` (and maybe others) has 0 stock on every size/variant while `products.stock` = 8, so the PDP now shows it sold out (desktop button now matches the mobile one, which already disabled). Live `delivery_fee_dhaka` is still ৳60 (owner wants ৳70).
+  Data to fix in admin: `real-madrid` (and maybe others) has 0 stock on every size/variant while `products.stock` = 8, so the PDP now shows it sold out (desktop button now matches the mobile one, which already disabled). Live `delivery_fee_dhaka` set to ৳70 on 2026-12-09.
 
 - 2026-11-19: Production-readiness pass (no migration). Fixed: checkout coupon never applied (page sent `coupon_code`, `/api/coupons/validate` read only `code`; now reads both) + that route had no rate limit (now `couponValidate`, 30/min); rate-limit identity now prefers `cf-connecting-ip` (a forged `x-forwarded-for` gave a fresh bucket per request), custom-jersey order Turnstile IP uses `clientIp()`; payment/custom-jersey return URLs use `getServerUrl()` instead of a `localhost:3000` fallback; added `app/global-error.tsx`; React Compiler lint rules (`set-state-in-effect`, `immutability`, `purity`) set to warn (~50 old spots, not bugs); removed stray `check-syntax.js`.
   Checked and fine: webhooks verify signatures and re-read the gateway, all `api/admin/*` routes check permissions, RLS on every table, security headers, robots/sitemap, upload size/type checks. `npm audit` highs are all in build CLIs (OpenNext, shadcn, wrangler), not the Worker bundle.

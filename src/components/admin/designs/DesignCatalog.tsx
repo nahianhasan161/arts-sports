@@ -10,26 +10,12 @@ import { MAX_DESIGN_IMAGES, OTHER_CATEGORY, categoryName, designImages, type Des
 import { DesignSlideshow } from "./DesignSlideshow";
 import { readUrlParam, useUrlState, writeUrlParams } from "@/lib/url-state";
 import { api, btnGhost, btnPrimary, field } from "@/components/admin/pos/api";
-import { optimizeImageFile } from "@/lib/media/client-optimize";
+import { uploadStaffImage } from "@/lib/custom-jersey/staff-upload";
 import { PageBar } from "@/components/admin/shell/ControlPanel";
 
 const URL_ = "/api/admin/custom-jersey/designs";
 
-/**
- * Pictures are made smaller in the browser first (like product photos): phone
- * photos are often over the 5 MB limit for gallery pictures, which made uploads fail.
- * The error names the file, so staff know which one to fix.
- */
-async function uploadImage(file: File): Promise<string> {
-  const small = await optimizeImageFile(file, { maxWidth: 2400, maxHeight: 2400, quality: 0.85 }).catch(() => file);
-  const form = new FormData();
-  form.append("file", small, small.name || file.name);
-  form.append("kind", "gallery");
-  const res = await fetch("/api/custom-jersey/upload", { method: "POST", body: form }).catch(() => null);
-  const json = res ? await res.json().catch(() => ({})) : {};
-  if (!res?.ok) throw new Error(`${file.name}: ${json.error ?? "Upload failed"}`);
-  return json.path as string;
-}
+const uploadImage = (file: File) => uploadStaffImage(file, "gallery");
 
 /** An empty design for the "new design" editor. */
 const newDesign = (category: string): DesignRow => ({ id: "", image_url: "", images: [], title: "", caption: null, category, is_published: true, display_order: 0 });

@@ -111,6 +111,10 @@ export function normalizePricing(raw: unknown): PricingConfig {
     advance_percent: Math.min(100, Math.max(0, num(r.advance_percent, d.advance_percent, 100))),
     free_revisions: Math.floor(num(r.free_revisions, d.free_revisions, 20)),
     min_per_piece: num(r.min_per_piece, d.min_per_piece),
+    // Never saved = the default list; a saved empty list means "none".
+    ask_first: Array.isArray(r.ask_first)
+      ? LOGO_TYPES.filter((lt) => (r.ask_first as unknown[]).includes(lt))
+      : [...d.ask_first],
   };
   return { ...base, options: normalizeOptions(r.options, base.extras) };
 }

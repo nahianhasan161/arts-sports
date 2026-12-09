@@ -57,7 +57,8 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
 - Custom jersey (Phase 3): `lib/custom-jersey/` (`pricing.ts` shared estimate, `server.ts` status moves/payments/notify,
   `roster.ts` CSV/xlsx import), `components/custom-jersey/`, pages `/custom-jersey`, `/custom-jersey/order/[token]`,
   admin `/admin/online/custom-orders` (board) + `/admin/online/custom-jersey` (prices); SQL `20261113100000_custom_jersey.sql`.
-  Staff "Edit page" on /custom-jersey: `AdminEditBar.tsx` → `components/admin/custom-jersey/PageEditor.tsx` (designs + `CustomJerseySetup`).
+  Staff "Edit page" on /custom-jersey: `AdminEditBar.tsx` toggles in-place edit mode (`lib/custom-jersey/edit-mode.ts`; pencil/+ on design + fabric
+  cards, editors in `components/admin/custom-jersey/InlineEditors.tsx`); "All designs & prices" opens `PageEditor.tsx` (designs + `CustomJerseySetup`).
   Its payments are in `custom_order_payments`, not `payments`. Customer access = `access_token` in the URL, no login.
   Design catalogue: admin `/admin/{online,offline}/designs` (`components/admin/designs/DesignCatalog.tsx`, API `api/admin/custom-jersey/designs`);
   categories are rows in `custom_design_categories` (staff add them), designs are `custom_gallery`; helpers `lib/custom-jersey/designs{,-server}.ts`.

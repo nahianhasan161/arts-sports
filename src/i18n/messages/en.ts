@@ -33,7 +33,27 @@ export const en = {
   },
   customJersey: {
     title: "Custom jersey",
-    adminBar: { text: "You are signed in as staff. Change the designs, fabrics and prices on this page.", edit: "Edit page" },
+    askFirst: {
+      title: "Let's talk about the {item} logo first",
+      text: "{item} depends on your logo's size, detail and colours, so we settle it with you before we make it. Message us on any of these and we'll sort it out together. You can keep filling in the form; we confirm the price when we talk.",
+      whatsapp: "WhatsApp",
+      call: "Call {phone}",
+      email: "Email",
+      ok: "OK, continue",
+      badge: "Ask us",
+      waText: "Hi, I want a custom jersey with a {item} logo. Can we talk about it?",
+    },
+    adminBar: {
+      text: "You are signed in as staff. Press Edit page, then the pencil on a design or fabric to change it, or + to add one.",
+      edit: "Edit page",
+      editingText: "Edit mode: pencil = change, + = add new. Customers see the changes after you publish.",
+      done: "Done",
+      more: "All designs & prices",
+      editItem: "Edit",
+      addDesign: "Add design",
+      addFabric: "Add fabric",
+      hidden: "Hidden",
+    },
     steps: {
       one: "Send your design or pick one of ours",
       two: "Our designer sends a mockup and the final price",

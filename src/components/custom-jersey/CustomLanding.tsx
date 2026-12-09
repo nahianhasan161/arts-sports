@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, BadgeCheck, CalendarClock, Images, Package, RefreshCw, ShieldCheck, Wallet } from "lucide-react";
 import { useT } from "@/i18n/client";
@@ -8,6 +9,7 @@ import { formatMoney } from "@/i18n";
 import { JerseyPreview } from "./JerseyPreview";
 import { DesignGrid } from "./DesignCatalogue";
 import { HowItWorks } from "@/components/home/HomeSections";
+import { useCustomJerseyEditMode } from "@/lib/custom-jersey/edit-mode";
 import type { DesignCategoryRow, DesignRow } from "@/lib/custom-jersey/designs";
 
 /*
@@ -110,8 +112,11 @@ export function CustomSteps({ advancePercent }: { advancePercent: number }) {
 
 export function PopularDesigns({ designs, categories }: { designs: DesignRow[]; categories: DesignCategoryRow[] }) {
   const { t } = useT();
+  // Staff edit mode: edits and additions change this copy, so the cards show them before the next publish.
+  const editing = useCustomJerseyEditMode((s) => s.editing);
+  const [list, setList] = useState(designs);
   // One or two cards on their own look unfinished; the form's "our designs" picker covers that case.
-  if (designs.length < 3) return null;
+  if (list.length < 3 && !editing) return null;
   return (
     <section className="max-w-container-max mx-auto px-4 sm:px-6 pt-14 sm:pt-20 w-full">
       <div className="flex items-end justify-between gap-3 mb-5">
@@ -127,7 +132,7 @@ export function PopularDesigns({ designs, categories }: { designs: DesignRow[]; 
           <ArrowRight className="w-4 h-4" />
         </Link>
       </div>
-      <DesignGrid designs={designs} categories={categories} limit={4} className="grid grid-cols-2 md:grid-cols-4 gap-x-3 gap-y-7 sm:gap-x-5 sm:gap-y-9 pt-4" />
+      <DesignGrid designs={list} categories={categories} limit={4} onEdit={editing ? setList : undefined} className="grid grid-cols-2 md:grid-cols-4 gap-x-3 gap-y-7 sm:gap-x-5 sm:gap-y-9 pt-4" />
     </section>
   );
 }

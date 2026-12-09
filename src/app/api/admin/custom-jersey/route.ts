@@ -14,7 +14,7 @@ import { PATTERNS, SPORTS } from "@/lib/custom-jersey/types";
  *
  * GET    everything, including switched-off rows
  * PUT    { pricing }                                   replace the price table
- * POST   { entity: "fabric" | "template", ...fields }   create, or update when id is given
+ * POST   { entity: "fabric" | "template", ...fields }   create, or update when id is given → { row }
  * DELETE ?entity=...&id=...
  */
 
@@ -99,9 +99,10 @@ export async function POST(request: Request) {
       return bad("Unknown entity");
     }
 
-    const { error } = id ? await db.from(table).update(row).eq("id", id) : await db.from(table).insert(row);
+    // The saved row comes back so the page's in-place editor can show it straight away.
+    const { data, error } = id ? await db.from(table).update(row).eq("id", id).select("*").single() : await db.from(table).insert(row).select("*").single();
     if (error) return bad(error.code === "23505" ? "Another one already has that name" : explainDbError(error.message), error.code === "23505" ? 409 : 500);
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, row: data });
   } catch (error) {
     return handleAdminError(error);
   }

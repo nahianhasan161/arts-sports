@@ -13,7 +13,7 @@ import { listDesigns, loadDesignCategories } from "@/lib/custom-jersey/designs-s
  *
  * GET    ?category=&q=&offset=        all categories (with counts) + one page of designs, hidden ones included
  * POST   { entity: "category", slug?, isNew?, name_en, name_bn, image_path | image_url:null, display_order, is_active }
- * POST   { entity: "design", id?, images?: (upload path | URL already on this design)[], image_path?, title, caption, category, is_published, display_order }
+ * POST   { entity: "design", id?, images?: (upload path | URL already on this design)[], image_path?, title, caption, category, is_published, display_order } → { id, design }
  * POST   { entity: "move", ids: string[], category }   move several designs to another category
  * DELETE ?entity=category&slug=   (its designs move to "other")  |  ?entity=design&id=
  */
@@ -111,11 +111,13 @@ export async function POST(request: Request) {
         row.image_url = publicUrlFor(b.image_path);
         row.images = [row.image_url];
       } else if (!id) return bad("Upload the picture first");
+      // The saved row comes back so the page's in-place editor can show it straight away.
+      const cols = "id, image_url, images, title, caption, category, is_published, display_order";
       const res = id
-        ? await db.from("custom_gallery").update(row).eq("id", id).select("id").single()
-        : await db.from("custom_gallery").insert(row).select("id").single();
+        ? await db.from("custom_gallery").update(row).eq("id", id).select(cols).single()
+        : await db.from("custom_gallery").insert(row).select(cols).single();
       if (res.error) return bad(res.error.code === "23503" ? "That category no longer exists" : explainDbError(res.error.message), 500);
-      return NextResponse.json({ ok: true, id: res.data.id });
+      return NextResponse.json({ ok: true, id: res.data.id, design: res.data });
     }
 
     if (b.entity === "move") {

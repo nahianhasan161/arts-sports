@@ -143,6 +143,12 @@ export interface PricingConfig {
    * quantity discount never takes the average price per piece below this.
    */
   min_per_piece: number;
+  /**
+   * Logo types the customer has to talk to us about before they are settled
+   * (e.g. silicon, embroidery): picking one on the site opens a box with our
+   * WhatsApp / phone / social links. The choice still goes on the order.
+   */
+  ask_first: LogoType[];
   /** Choices staff add, edit and delete themselves (POS custom jersey panel). See JerseyOptions. */
   options: JerseyOptions;
 }
@@ -212,6 +218,7 @@ export const DEFAULT_PRICING: PricingConfig = {
   advance_percent: 30,
   free_revisions: 2,
   min_per_piece: 0,
+  ask_first: ["silicon", "embroidery"],
   options: { sleeves: [], collars: [], extras: [], logos: [], sizes: [], pant_sizes: [], pants: [] },
 };
 

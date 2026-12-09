@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import { HoverLink as Link } from "@/components/ui/HoverLink";
-import { ArrowRight, ChevronLeft, ChevronRight, Images, Shirt, Sparkles, X } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, EyeOff, Images, Pencil, Plus, Shirt, Sparkles, X } from "lucide-react";
 import { AllIcon, ChipIcon } from "@/components/ui/ChipIcon";
 import { SportCard } from "@/components/product/SportCard";
 import { frameFor, type SportFrame } from "@/lib/sport-frames";
@@ -14,6 +15,9 @@ import { categoryName, designImages, OTHER_CATEGORY, type DesignCategoryRow, typ
  * "Order this design" button. Used on the home page, /custom-jersey and
  * /custom-jersey/gallery.
  */
+
+// Staff edit mode only: the in-place editor is downloaded when a pencil / + is pressed.
+const DesignInlineEditor = dynamic(() => import("@/components/admin/custom-jersey/InlineEditors").then((m) => m.DesignInlineEditor), { ssr: false });
 
 export const orderHref = (id: string) => `/custom-jersey?design=${encodeURIComponent(id)}#order`;
 
@@ -172,24 +176,46 @@ export function DesignViewer({ design, categoryLabel, onClose }: { design: Desig
  * A grid of design cards. With `tabs`, the category chips filter the designs
  * already loaded (home page / landing); the full catalogue page filters on
  * the server instead and passes `tabs={false}`.
+ * With `onEdit` (staff edit mode on /custom-jersey) every card gets a pencil
+ * that turns it into an in-place editor, and a + card comes first to add one;
+ * `onEdit` gets the changed list.
  */
 export function DesignGrid({
   designs,
   categories,
   tabs = false,
   limit,
+  onEdit,
   className = "grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3 gap-y-7 sm:gap-x-5 sm:gap-y-9 pt-4",
 }: {
   designs: DesignRow[];
   categories: Cat[];
   tabs?: boolean;
   limit?: number;
+  onEdit?: (designs: DesignRow[]) => void;
   className?: string;
 }) {
   const { t } = useT();
   const label = useCategoryLabel(categories);
   const [active, setActive] = useState<string | null>(null);
   const [open, setOpen] = useState<DesignRow | null>(null);
+  // Edit mode: the design whose card is an editor now ("new" = the + card).
+  const [editId, setEditId] = useState<string | null>(null);
+  const editor = (d: DesignRow | null) => (
+    <DesignInlineEditor
+      design={d}
+      categories={categories}
+      onCancel={() => setEditId(null)}
+      onSaved={(saved) => {
+        setEditId(null);
+        onEdit?.(d ? designs.map((x) => (x.id === saved.id ? saved : x)) : [saved, ...designs]);
+      }}
+      onDeleted={(id) => {
+        setEditId(null);
+        onEdit?.(designs.filter((x) => x.id !== id));
+      }}
+    />
+  );
 
   // Only offer chips for categories that have a design in this set.
   const used = useMemo(() => {
@@ -227,11 +253,52 @@ export function DesignGrid({
         </div>
       )}
       <ul className={className}>
-        {shown.map((d, i) => (
-          <li key={d.id}>
-            <DesignCard design={d} frame={frames[i]} categoryLabel={label(d.category)} onOpen={() => setOpen(d)} priority={!tabs && i < 4} />
+        {onEdit && (
+          <li>
+            {editId === "new" ? (
+              editor(null)
+            ) : (
+              <button
+                type="button"
+                onClick={() => setEditId("new")}
+                className="w-full h-full min-h-[16rem] rounded-xl border-2 border-dashed border-accent-gold/70 text-gold-ink hover:bg-accent-gold-soft flex flex-col items-center justify-center gap-2 font-display uppercase text-sm font-bold tracking-wider"
+              >
+                <Plus className="w-10 h-10" />
+                {t("customJersey.adminBar.addDesign")}
+              </button>
+            )}
           </li>
-        ))}
+        )}
+        {shown.map((d, i) =>
+          onEdit && editId === d.id ? (
+            <li key={d.id}>{editor(d)}</li>
+          ) : (
+            <li key={d.id} className="relative">
+              <div className={d.is_published === false ? "opacity-50" : undefined}>
+                <DesignCard design={d} frame={frames[i]} categoryLabel={label(d.category)} onOpen={() => setOpen(d)} priority={!tabs && i < 4} />
+              </div>
+              {onEdit && (
+                <>
+                  {d.is_published === false && (
+                    <span className="absolute top-3 left-3 z-10 inline-flex items-center gap-1 rounded-full bg-neutral-900/80 text-white text-xs font-semibold px-2 py-0.5">
+                      <EyeOff className="w-3 h-3" />
+                      {t("customJersey.adminBar.hidden")}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setEditId(d.id)}
+                    aria-label={`${t("customJersey.adminBar.editItem")}: ${d.title || d.caption || ""}`}
+                    title={t("customJersey.adminBar.editItem")}
+                    className="absolute -top-2 -right-2 z-20 w-10 h-10 rounded-full bg-primary text-primary-foreground shadow-lg ring-2 ring-surface-card flex items-center justify-center hover:scale-105 transition"
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                </>
+              )}
+            </li>
+          )
+        )}
       </ul>
       {open && <DesignViewer design={open} categoryLabel={label(open.category)} onClose={() => setOpen(null)} />}
     </div>

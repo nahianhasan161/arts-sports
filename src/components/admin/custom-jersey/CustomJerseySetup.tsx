@@ -5,7 +5,7 @@ import Link from "next/link";
 import { AlertCircle, ArrowLeft, ImagePlus, Plus, Trash2 } from "lucide-react";
 import { JerseyPreview } from "@/components/custom-jersey/JerseyPreview";
 import { estimate } from "@/lib/custom-jersey/pricing";
-import { PATTERNS, SPORTS, type Fabric, type JerseyTemplate, type PricingConfig } from "@/lib/custom-jersey/types";
+import { PATTERNS, SPORTS, type Fabric, type JerseyTemplate, type LogoType, type PricingConfig } from "@/lib/custom-jersey/types";
 import { taka } from "@/components/admin/custom-orders/labels";
 
 interface Setup {
@@ -217,13 +217,29 @@ export function CustomJerseySetup({ embedded = false }: { embedded?: boolean } =
             <h3 className="text-sm font-semibold mb-1">Extras, taka per piece</h3>
             <p className="text-xs text-text-muted mb-2">0 = free (shown to customers as &quot;Free&quot;).</p>
             <div className="flex flex-col gap-1.5 text-sm">
-              {EXTRAS.map((x) => (
-                <label key={x.key} className="flex items-center gap-2">
-                  <span className="w-36">{x.label}</span> ৳
-                  <input type="number" min={0} className={`${field} w-24`} value={pricing.extras[x.key]} onChange={(e) => setPricing({ ...pricing, extras: { ...pricing.extras, [x.key]: num(e.target.value) } })} />
-                </label>
-              ))}
+              {EXTRAS.map((x) => {
+                const logo = x.key.startsWith("logo_") ? (x.key.slice(5) as LogoType) : null;
+                return (
+                  <div key={x.key} className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <label className="flex items-center gap-2">
+                      <span className="w-36">{x.label}</span> ৳
+                      <input type="number" min={0} className={`${field} w-24`} value={pricing.extras[x.key]} onChange={(e) => setPricing({ ...pricing, extras: { ...pricing.extras, [x.key]: num(e.target.value) } })} />
+                    </label>
+                    {logo && (
+                      <label className="flex items-center gap-1.5 text-xs text-text-muted">
+                        <input
+                          type="checkbox"
+                          checked={pricing.ask_first.includes(logo)}
+                          onChange={(e) => setPricing({ ...pricing, ask_first: e.target.checked ? [...pricing.ask_first, logo] : pricing.ask_first.filter((l) => l !== logo) })}
+                        />
+                        Customer talks to us first
+                      </label>
+                    )}
+                  </div>
+                );
+              })}
             </div>
+            <p className="text-xs text-text-muted mt-2">Ticked logo types still go on the order. When a customer picks one, the site shows our WhatsApp, phone and social links and asks them to message us to settle it.</p>
 
             {sampleFabric && (
               <>

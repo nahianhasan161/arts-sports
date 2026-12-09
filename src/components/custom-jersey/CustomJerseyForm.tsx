@@ -3,6 +3,7 @@
 import { browseDesigns } from "@/lib/custom-jersey/designs-browse";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -15,12 +16,14 @@ import {
   Images,
   Clock,
   ExternalLink,
+  EyeOff,
   Layers,
   Loader2,
   Lock,
   MapPin,
   Minus,
   Palette,
+  Pencil,
   Phone,
   Plus,
   Printer,
@@ -28,10 +31,12 @@ import {
   Spool,
   Store,
   Truck,
+  MessageCircle,
   Upload,
   X,
 } from "lucide-react";
 import { usePasteDrop } from "./usePasteDrop";
+import { AskFirstDialog } from "./AskFirstDialog";
 import { OurDesignsPicker, type GalleryDesign } from "./OurDesignsPicker";
 import { ChipIcon, FullSleeveIcon, type ChipIconType } from "@/components/ui/ChipIcon";
 import { useT } from "@/i18n/client";
@@ -41,10 +46,14 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { normalizeBdPhone } from "@/lib/phone";
 import { advanceFor, estimate, logoPrice, makingDays } from "@/lib/custom-jersey/pricing";
 import { DESIGN_ACCEPT } from "@/lib/custom-jersey/files";
-import { JERSEY_TYPES, LOGO_TYPES, SPORTS, type Collar, type LogoType, type CustomJerseyConfig, type JerseyTemplate, type RosterRow, type Sleeve, type Sport, type UploadedFile } from "@/lib/custom-jersey/types";
+import { DEFAULT_PRICING, JERSEY_TYPES, LOGO_TYPES, SPORTS, type Collar, type LogoType, type CustomJerseyConfig, type JerseyTemplate, type RosterRow, type Sleeve, type Sport, type UploadedFile } from "@/lib/custom-jersey/types";
 import { JerseyPreview, svgToPng } from "./JerseyPreview";
 import { RosterEditor } from "./RosterEditor";
 import { useStoreContact } from "@/components/contact/StoreContact";
+import { useCustomJerseyEditMode } from "@/lib/custom-jersey/edit-mode";
+
+// Staff edit mode only: the in-place fabric editor is downloaded when a pencil / + is pressed.
+const FabricInlineEditor = dynamic(() => import("@/components/admin/custom-jersey/InlineEditors").then((m) => m.FabricInlineEditor), { ssr: false });
 
 /*
  * Storefront custom jersey order form.
@@ -221,12 +230,17 @@ export function CustomJerseyForm() {
   const frontRef = useRef<SVGSVGElement>(null);
 
   const [fabricId, setFabricId] = useState<string | null>(null);
+  // Staff "Edit page" mode: the fabric whose card is an editor now ("new" = the + card).
+  const editMode = useCustomJerseyEditMode((s) => s.editing);
+  const [fabricEdit, setFabricEdit] = useState<string | null>(null);
   const [sleeve, setSleeve] = useState<Sleeve>("short");
   const [collar, setCollar] = useState<Collar>("round");
   const [withShorts, setWithShorts] = useState(false);
   const [withNames, setWithNames] = useState(false);
   const [withNumbers, setWithNumbers] = useState(false);
   const [logoType, setLogoType] = useState<LogoType | null>(null);
+  // Logo type staff marked "talk to us first": its name while the contact box is open.
+  const [askFirst, setAskFirst] = useState<string | null>(null);
   const [collarUploading, setCollarUploading] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [useRoster, setUseRoster] = useState(false);
@@ -650,12 +664,53 @@ export function CustomJerseyForm() {
         {/* 2. Fabric */}
         <Step id="cj-fabric" n={2} title={t("home.cj.sections.fabric")} sub={t("home.cj.sections.fabricSub")} done={Boolean(fabric)} error={errorAt("cj-fabric")}>
           <div className="grid sm:grid-cols-2 gap-3">
+            {editMode &&
+              (fabricEdit === "new" ? (
+                <FabricInlineEditor
+                  fabric={null}
+                  nextOrder={(config.fabrics.at(-1)?.display_order ?? 0) + 10}
+                  onCancel={() => setFabricEdit(null)}
+                  onSaved={(saved) => {
+                    setFabricEdit(null);
+                    setConfig((c) => (c ? { ...c, fabrics: [...c.fabrics, saved] } : c));
+                  }}
+                  onDeleted={() => setFabricEdit(null)}
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setFabricEdit("new")}
+                  className="min-h-[5.5rem] rounded-xl border-2 border-dashed border-accent-gold/70 text-gold-ink hover:bg-accent-gold-soft inline-flex items-center justify-center gap-2 text-sm font-bold"
+                >
+                  <Plus className="w-6 h-6" />
+                  {t("customJersey.adminBar.addFabric")}
+                </button>
+              ))}
             {config.fabrics.map((f) => {
               const row = f as unknown as Record<string, unknown>;
               const active = fabricId === f.id;
               const description = localized(row, "description", locale);
-              return (
-                <OptionCard key={f.id} active={active} onClick={() => setFabricId(f.id)} className="flex gap-3 pr-9">
+              if (editMode && fabricEdit === f.id) {
+                return (
+                  <FabricInlineEditor
+                    key={f.id}
+                    fabric={f}
+                    nextOrder={f.display_order}
+                    onCancel={() => setFabricEdit(null)}
+                    onSaved={(saved) => {
+                      setFabricEdit(null);
+                      setConfig((c) => (c ? { ...c, fabrics: c.fabrics.map((x) => (x.id === saved.id ? saved : x)) } : c));
+                    }}
+                    onDeleted={(id) => {
+                      setFabricEdit(null);
+                      setConfig((c) => (c ? { ...c, fabrics: c.fabrics.filter((x) => x.id !== id) } : c));
+                      setFabricId((cur) => (cur === id ? null : cur));
+                    }}
+                  />
+                );
+              }
+              const card = (
+                <OptionCard key={f.id} active={active} onClick={() => setFabricId(f.id)} className={`flex gap-3 pr-9 ${editMode ? "w-full h-full" : ""} ${f.is_active === false ? "opacity-50" : ""}`}>
                   {f.image_url && (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={f.image_url} alt="" className="w-16 h-16 rounded-lg object-cover border border-border-light shrink-0" />
@@ -664,8 +719,29 @@ export function CustomJerseyForm() {
                     <strong className="text-sm text-on-surface">{localized(row, "name", locale)}</strong>
                     {description && <span className="text-xs text-text-muted leading-snug">{description}</span>}
                     <span className="text-sm font-bold text-on-surface tabular-nums">{t("customJersey.fabric.perPiece", { price: money(f.price_per_piece) })}</span>
+                    {editMode && f.is_active === false && (
+                      <span className="self-start inline-flex items-center gap-1 rounded-full bg-neutral-900/80 text-white text-xs font-semibold px-2 py-0.5">
+                        <EyeOff className="w-3 h-3" />
+                        {t("customJersey.adminBar.hidden")}
+                      </span>
+                    )}
                   </span>
                 </OptionCard>
+              );
+              if (!editMode) return card;
+              return (
+                <div key={f.id} className="relative">
+                  {card}
+                  <button
+                    type="button"
+                    onClick={() => setFabricEdit(f.id)}
+                    aria-label={`${t("customJersey.adminBar.editItem")}: ${localized(row, "name", locale)}`}
+                    title={t("customJersey.adminBar.editItem")}
+                    className="absolute -bottom-2 -right-2 z-10 w-9 h-9 rounded-full bg-primary text-primary-foreground shadow-lg ring-2 ring-surface-card flex items-center justify-center hover:scale-105 transition"
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                </div>
               );
             })}
           </div>
@@ -728,15 +804,30 @@ export function CustomJerseyForm() {
               {LOGO_TYPES.map((lt) => {
                 const price = logoPrice(config.pricing, lt);
                 const LogoIcon = LOGO_ICONS[lt];
+                // An older saved price file has no ask_first: fall back to the default list.
+                const ask = (config.pricing.ask_first ?? DEFAULT_PRICING.ask_first).includes(lt);
+                const name = t(`customJersey.options.logoTypes.${lt}`);
                 return (
-                  <Pill key={lt} active={logoType === lt} onClick={() => setLogoType(lt)}>
+                  <Pill
+                    key={lt}
+                    active={logoType === lt}
+                    onClick={() => {
+                      setLogoType(lt);
+                      if (ask) setAskFirst(name);
+                    }}
+                  >
                     <LogoIcon className="w-4 h-4 shrink-0" />
-                    {t(`customJersey.options.logoTypes.${lt}`)}
-                    <span className="text-xs opacity-70 tabular-nums">{price > 0 ? `+${money(price)}` : t("customJersey.options.free")}</span>
+                    {name}
+                    {ask ? (
+                      <span className="text-xs opacity-70 inline-flex items-center gap-0.5"><MessageCircle className="w-3 h-3" />{t("customJersey.askFirst.badge")}</span>
+                    ) : (
+                      <span className="text-xs opacity-70 tabular-nums">{price > 0 ? `+${money(price)}` : t("customJersey.options.free")}</span>
+                    )}
                   </Pill>
                 );
               })}
             </div>
+            <AskFirstDialog item={askFirst} onClose={() => setAskFirst(null)} />
           </div>
           <div className="grid sm:grid-cols-2 gap-2.5">
             <AddOn checked={withNames} onChange={setWithNames} title={t("customJersey.options.names")} price={plus(extras.name)} />
