@@ -37,9 +37,12 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
   "Write from photo" description button, new "Write with AI" alt text in the Photos library detail panel.
   Page `/admin/online/usage` (team menu, admins only): today's Neurons vs 10,000 + reset time, per feature, 14-day bars, month total; live
   Cloudflare numbers via GraphQL (Worker requests today + CPU per Worker, R2 storage per bucket, R2 Class A/B this month); Supabase limits as text.
-  NOT TESTED against Cloudflare (no keys here): the image content-part format for Llama 4 Scout and the GraphQL dataset
-  `aiInferenceAdaptiveGroups` (account-wide Neurons) are not in Cloudflare's public docs; both fail soft (text-only retry / block hidden).
-  Owner to do: create the token, add the env keys to APP_ENV, open a product → SEO → Write with AI, then check the usage page.
+  On the Worker it uses the `AI` binding (wrangler.jsonc, prod + dev): no token needed live. Checked with a scratch Worker 2026-12-09:
+  Llama 4 Scout takes `image_url` data: URIs (webp ok), replies in chat-completion shape plus `response` (parsed JSON) and
+  `usage.neurons` (Cloudflare's own count, used for the ledger; ~28 Neurons for a photo + short answer).
+  LIVE: commit 76bf76c, run 48264927641 (`env.AI` bound). Not clicked through signed in yet (needs an admin login).
+  Still unverified: GraphQL dataset `aiInferenceAdaptiveGroups` (account-wide Neurons; fails soft). The live Cloudflare numbers block
+  needs CLOUDFLARE_AI_ACCOUNT_ID + CLOUDFLARE_AI_TOKEN (Account Analytics: Read) in APP_ENV; the AI writer works without them.
 - 2026-12-09 WebMCP phase 1 (read-only tools for the browser's AI assistant): `lib/webmcp/api.ts` (feature-detects `document.modelContext` / `navigator.modelContext`,
   handles `registerTool` handle / `unregisterTool` / `provideContext` variants, no polyfill), `lib/webmcp/tools.ts` (search_products, get_product_details,
   get_delivery_fee, estimate_custom_jersey, track_order, get_store_info), mounted by `components/seo/WebMcp.tsx` in the root layout (not /admin, /preview/;
