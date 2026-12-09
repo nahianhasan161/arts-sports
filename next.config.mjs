@@ -52,8 +52,9 @@ const securityHeaders = [
     // navigation (sign-in's router.push, links from the storefront) keeps the
     // policy of the page that was first loaded, so `camera=()` on /sign-in or /
     // blocked the camera on the POS with no prompt at all. `self` still blocks
-    // third-party frames. The rest stay off.
-    value: "camera=(self), microphone=(), geolocation=(), payment=(), usb=()",
+    // third-party frames. microphone=(self): the website chat's talk (🎤) button
+    // runs in this page, not a frame. The rest stay off.
+    value: "camera=(self), microphone=(self), geolocation=(), payment=(), usb=()",
   },
   {
     // HSTS. Cloudflare terminates TLS for us, so this only takes effect once the
