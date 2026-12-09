@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { useNavPreview } from "@/lib/store/nav-preview";
 import { ProductPreview } from "@/components/product/ProductPreview";
@@ -22,6 +22,30 @@ export function SiteChrome({ header, footer, overlays, children }: { header: Rea
   useLayoutEffect(() => {
     document.documentElement.classList.toggle("pitch", !admin);
   }, [admin]);
+
+  // Back/forward keeps the browser's own scroll spot; every other move to a
+  // new page starts at the top (Next's own scroll can miss here, because the
+  // page sits in a display:contents wrapper with no box to scroll to).
+  useEffect(() => {
+    const onPop = () => {
+      poppedRef.current = true;
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  const poppedRef = useRef(false);
+  const firstRef = useRef(true);
+  useLayoutEffect(() => {
+    if (firstRef.current) {
+      firstRef.current = false;
+      return;
+    }
+    if (poppedRef.current) {
+      poppedRef.current = false;
+      return;
+    }
+    if (!window.location.hash) window.scrollTo(0, 0);
+  }, [pathname]);
 
   // The new page is here.
   useEffect(() => {
