@@ -28,6 +28,22 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 
 ## In Progress (uncommitted)
 
+- 2026-12-09 Product form "Write with AI" (owner asked: AI for specs too, plus a box to write in). `components/admin/products/AiWriteBox.tsx` on the
+  Description and Specs tabs (one shared note): staff type facts/style notes (Bangla/English), then "Write description" / "Write specs" /
+  "Description + specs" (one AI call). `lib/seo/ai-writer.ts` `writeProductCopy()` replaces `writeProductDescription` (specs come back as
+  "Name: Value" lines → merged with `mergeSpecs`, same-name rows updated, others kept). `api/admin/products/[productId]/describe` takes
+  `{ what, note, specs }` (form's unsaved specs); works without a photo when a note is given. Still needs a saved product. Nothing saved
+  until staff press Save. tsc + eslint clean; not tried against the live AI yet.
+- 2026-12-09 Home: "New arrivals" moved above the accessories section (owner asked). Shop sport filter now uses the product form's Sport
+  (`products.sport_id`): `/shop?sport=<slug>` takes any sport in the `sports` table (`lib/services/sports.ts` `getStoreSports`/`findSport`,
+  public read, 1-min memo); `sportFilter(SportRow)` = picked sport, or for products with no sport picked the old words/tag match
+  (`productInSport` = same rule in JS). New "Sport" card at the top of the shop sidebar (`SportList` in `CategoryTree.tsx`), counts per sport
+  under the current category/filters; text `store.shop.ui.{sports,allSports}`. Shop cache key → `shop-page-v3`. No migration.
+  tsc + eslint clean; checked on dev server: /shop lists sports, /shop?sport=basketball shows its 1 product (before: only football/cricket/badminton, by words).
+- 2026-12-09 Ask-first dialog = 2×2 brand buttons: Call (number), WhatsApp (number), Facebook, Instagram; email as a small line.
+  New Settings fields `store_facebook` / `store_instagram` (app_settings, no migration; `StoreContact.facebook/instagram/whatsappShown`).
+  Brand icons + `socialLinks(contact)` in `components/contact/SocialIcon.tsx` (Footer uses it too). FB/IG buttons appear only once set.
+  OrganizationSchema / store-facts still read only `SOCIAL_LINKS`. tsc + eslint clean; not clicked through.
 - 2026-12-09 Inside-Dhaka delivery = ৳70: `20261209120000_delivery_fee_dhaka_70.sql` (upsert app_settings `delivery_fee_dhaka` = '70')
   APPLIED LIVE 2026-12-09 (owner said yes); read back: setting 70, `checkout_settings()` 70. Dev Supabase not changed. Old SQL fallbacks
   (`setting_numeric(..., 60)` in the order RPCs) left alone: used only if the row is missing. Roadmap ৳৬০ → ৳৭০. Policy/SEO/llms text shows 70 after the next Publish.

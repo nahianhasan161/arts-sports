@@ -45,7 +45,7 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
 - AI writer (2026-12-09): `lib/ai/json.ts` picks Cloudflare Workers AI (`lib/ai/cloudflare.ts`, REST, env `CLOUDFLARE_AI_*`) else Claude; every
   Workers AI call is counted in Neurons in app_settings `ai_usage` (`lib/ai/usage.ts`) and stops at the 10,000 free/day. Admin page
   `/admin/online/usage` (Free limits & usage, admins only; `components/admin/usage/UsageView.tsx`, API `api/admin/usage`, Cloudflare GraphQL in
-  `lib/admin/cloudflare-usage.ts`). Uses: SEO text, product form "Write from photo" (`api/admin/products/[id]/describe`), Photos library alt text (`api/admin/media/[id]/describe`).
+  `lib/admin/cloudflare-usage.ts`). Uses: SEO text, product form "Write with AI" box on Description + Specs tabs (notes for the AI, description/specs/both; `AiWriteBox.tsx`, `writeProductCopy`, `api/admin/products/[id]/describe`), Photos library alt text (`api/admin/media/[id]/describe`).
 - SEO: `lib/seo/` (`product-seo.ts` auto text + `products.seo` override, `ai-writer.ts` prompts (via `lib/ai/json.ts`), `indexnow.ts`, `store-facts.ts`, `llms.ts`);
   product form SEO tab `SeoPanel.tsx` + API `api/admin/products/[id]/seo`; feeds `lib/feeds/items.ts` (`/api/feeds/meta`, `/feeds/google.xml`);
   `/llms.txt`, `/llms-full.txt`, sitemap, robots. SQL `20261126110000_seo_and_tracking.sql` (applied live 2026-11-27).
@@ -91,6 +91,7 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
 - Labels: one shared `components/admin/inventory/LabelSheet.tsx` (QR/barcode, price, buying-price mark, sheet presets, print via portal).
   Product sport = `products.sport_id` → `sports` (API `api/admin/sports`); gender may be `unisex`. Both written by the products API after
   `admin_save_product` (SQL `20261202100000_product_sport_unisex.sql`, applied live 2026-12-02).
+  Shop sport filter (`/shop?sport=`, sidebar "Sport" card) uses `sport_id` first, words only for products with no sport (`lib/sports.ts`, `lib/services/sports.ts`).
 - No quantity discount on custom jerseys (owner, 2026-11-29): `normalizePricing()` forces `tiers` to 0%; fabrics have no own tiers.
 - Client i18n: `useT()` from `src/i18n/client.ts` (reads the `lang` cookie). **Bangla is the default locale**; English is the switch.
   Header/footer text: `i18n/messages/site.{en,bn}.ts`. Admin menu, dashboards, branches: `admin.{en,bn}.ts`.
