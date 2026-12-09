@@ -44,7 +44,10 @@
   // Non-secret runtime settings. Secrets (Tigris or R2 keys) are set with
   // `npx wrangler secret put <NAME>`, never committed here.
   "vars": {
-    "R2_BUCKET": "arts"
+    "R2_BUCKET": "arts",
+    // Not secret. With the Worker secret CLOUDFLARE_AI_TOKEN (wrangler secret put) the
+    // admin usage page shows live Cloudflare numbers; the AI writer uses the binding.
+    "CLOUDFLARE_AI_ACCOUNT_ID": "bbdd8826994f1bf1b286e84b9ea8fd18"
   },
   // Testing site (branch `dev`): `opennextjs-cloudflare deploy --env dev`
   // → arts-sports-dev.arts-sports.workers.dev. Bindings and vars are not
@@ -75,7 +78,8 @@
         "binding": "AI"
       },
       "vars": {
-        "R2_BUCKET": "arts"
+        "R2_BUCKET": "arts",
+        "CLOUDFLARE_AI_ACCOUNT_ID": "bbdd8826994f1bf1b286e84b9ea8fd18"
       }
     }
   }
