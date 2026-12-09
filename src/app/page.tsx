@@ -16,6 +16,7 @@ import {
   HomeHero,
   HowItWorks,
   NewArrivalsHeading,
+  NewArrivalsMore,
   Perks,
   ShopCategories,
   SportsMarquee,
@@ -92,6 +93,7 @@ export default async function HomePage() {
             </div>
           )}
         </ErrorBoundary>
+        {newArrivals.length > 0 && <NewArrivalsMore />}
       </section>
 
       <CustomerReviews reviews={reviews} />

@@ -224,12 +224,6 @@ export function CatalogueShowcase({ designs, categories }: { designs: DesignRow[
           eyebrow={t("home.catalogue.eyebrow")}
           title={t("home.catalogue.title")}
           text={t("home.catalogue.text")}
-          action={
-            <Link href="/custom-jersey/gallery" className="sp-btn sp-goal self-start sm:self-auto shrink-0 h-11 font-display uppercase tracking-wider text-xs font-bold inline-flex items-center gap-2">
-              {t("home.catalogue.viewAll")}
-              <ArrowRight className="w-4 h-4" />
-            </Link>
-          }
         />
         {/* One or two cards look unfinished; the banner carries the section until there are more. */}
         {designs.length >= 3 ? (
@@ -237,6 +231,14 @@ export function CatalogueShowcase({ designs, categories }: { designs: DesignRow[
         ) : categories.length === 0 ? (
           <p className="text-sm text-text-muted text-center">{t("home.catalogue.empty")}</p>
         ) : null}
+        {designs.length >= 3 && (
+          <div className="flex justify-center">
+            <Link href="/custom-jersey/gallery" className="sp-btn sp-goal h-11 font-display uppercase tracking-wider text-xs font-bold inline-flex items-center gap-2">
+              {t("home.catalogue.viewAll")}
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+        )}
         <OwnIdeaBanner />
       </div>
     </section>
@@ -276,14 +278,14 @@ export function FabricQuality({ fabrics }: { fabrics: (Fabric & { price: number 
         eyebrow={t("home.fabric.eyebrow")}
         title={t("home.fabric.title")}
         text={t("home.fabric.text")}
-        action={
-          <Link href="/custom-jersey#order" className="sp-btn sp-goal self-start sm:self-auto shrink-0 h-11 font-display uppercase tracking-wider text-xs font-bold inline-flex items-center gap-2">
-            {t("home.fabric.cta")}
-            <ArrowRight className="w-4 h-4" />
-          </Link>
-        }
       />
       <FabricGoal fabrics={fabrics} />
+      <div className="flex justify-center pt-8">
+        <Link href="/custom-jersey#order" className="sp-btn sp-goal h-11 font-display uppercase tracking-wider text-xs font-bold inline-flex items-center gap-2">
+          {t("home.fabric.cta")}
+          <ArrowRight className="w-4 h-4" />
+        </Link>
+      </div>
     </section>
   );
 }
@@ -414,16 +416,20 @@ export function WhyUs() {
 export function NewArrivalsHeading() {
   const { t } = useT();
   return (
-    <SectionHeading
-      eyebrow={t("home.newArrivals.eyebrow")}
-      title={t("home.newArrivals.title")}
-      action={
-        <Link href="/shop?sort=newest" className="sp-btn sp-whistle self-start sm:self-auto shrink-0 h-11 inline-flex items-center gap-1.5 font-display uppercase tracking-wider text-xs font-bold">
-          {t("home.newArrivals.viewAll")}
-          <ArrowRight className="w-4 h-4" />
-        </Link>
-      }
-    />
+    <SectionHeading eyebrow={t("home.newArrivals.eyebrow")} title={t("home.newArrivals.title")} />
+  );
+}
+
+/** "View all" button, centred under the product grid. */
+export function NewArrivalsMore() {
+  const { t } = useT();
+  return (
+    <div className="flex justify-center pt-8">
+      <Link href="/shop?sort=newest" className="sp-btn sp-whistle h-11 inline-flex items-center gap-1.5 font-display uppercase tracking-wider text-xs font-bold">
+        {t("home.newArrivals.viewAll")}
+        <ArrowRight className="w-4 h-4" />
+      </Link>
+    </div>
   );
 }
 

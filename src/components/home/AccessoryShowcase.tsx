@@ -115,12 +115,6 @@ export function AccessoryShowcase({ data }: { data: AccessoryShowcaseData }) {
         eyebrow={t("home.accessories.eyebrow")}
         title={t("home.accessories.title")}
         text={t("home.accessories.text")}
-        action={
-          <Link href={href} className="sp-btn sp-bat self-start sm:self-auto shrink-0 h-11 font-display uppercase tracking-wider text-xs font-bold inline-flex items-center gap-2">
-            {t("home.accessories.viewAll")}
-            <ArrowRight className="w-4 h-4" />
-          </Link>
-        }
       />
       {sports.length > 0 && (
         <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-1 px-1 py-0.5 mb-4">
@@ -153,6 +147,12 @@ export function AccessoryShowcase({ data }: { data: AccessoryShowcaseData }) {
           );
         })}
       </ul>
+      <div className="flex justify-center pt-6">
+        <Link href={href} className="sp-btn sp-bat h-11 font-display uppercase tracking-wider text-xs font-bold inline-flex items-center gap-2">
+          {t("home.accessories.viewAll")}
+          <ArrowRight className="w-4 h-4" />
+        </Link>
+      </div>
     </section>
   );
 }
