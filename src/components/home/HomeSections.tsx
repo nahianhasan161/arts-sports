@@ -77,17 +77,17 @@ export function HomeHero({ startPrice }: { startPrice: number | null }) {
           <p className="text-base sm:text-lg text-white/80 max-w-xl">{t("home.hero.text")}</p>
           <div className="flex flex-wrap gap-3 pt-1">
             <Link
-              href="/custom-jersey#order"
+              href="/custom-jersey/gallery"
               className="sp-btn sp-jersey h-12 font-display uppercase tracking-wider text-sm font-bold inline-flex items-center gap-2"
             >
               <Palette className="w-5 h-5" />
               {t("home.hero.ctaCustom")}
             </Link>
             <Link
-              href="/custom-jersey/gallery"
+              href="/shop?category=jersey"
               className="sp-btn sp-ticket h-12 font-display uppercase tracking-wider text-sm font-bold inline-flex items-center gap-2"
             >
-              {t("home.hero.ctaCatalogue")}
+              {t("home.hero.ctaClub")}
               <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
