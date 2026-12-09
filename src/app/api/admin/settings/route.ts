@@ -43,6 +43,8 @@ const RULES: Record<string, Rule> = {
   store_address: { kind: "text", max: 300 },
   store_address_bn: { kind: "text", max: 300 },
   store_map_url: { kind: "url", max: 500 },
+  store_facebook: { kind: "url", max: 300 },
+  store_instagram: { kind: "url", max: 300 },
 };
 
 export async function GET() {

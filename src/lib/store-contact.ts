@@ -13,12 +13,18 @@ export interface StoreContact {
   phoneShown: string;
   /** WhatsApp number, digits only (8801XXXXXXXXX). */
   whatsapp: string;
+  /** WhatsApp number as shown, 01XXX-XXXXXX. */
+  whatsappShown: string;
   email: string;
   /** Bulk / corporate orders. Same as email unless staff set another. */
   corporateEmail: string;
   address: string;
   addressBn: string;
   mapUrl: string;
+  /** Facebook page link, "" = not set (no button). */
+  facebook: string;
+  /** Instagram profile link, "" = not set (no button). */
+  instagram: string;
 }
 
 export const CONTACT_KEYS = [
@@ -29,6 +35,8 @@ export const CONTACT_KEYS = [
   "store_address",
   "store_address_bn",
   "store_map_url",
+  "store_facebook",
+  "store_instagram",
 ] as const;
 export type ContactKey = (typeof CONTACT_KEYS)[number];
 
@@ -40,6 +48,8 @@ export const CONTACT_DEFAULTS: Record<ContactKey, string> = {
   store_address: "Bahrain Shopping Center, Holding - 03, Safiuddin Sarkar Academy Road, College Rd, Tongi 1710",
   store_address_bn: "",
   store_map_url: "https://maps.app.goo.gl/42yon83REsu1dhoT7",
+  store_facebook: "",
+  store_instagram: "",
 };
 
 /** 01XXXXXXXXX (any common spelling) → its 11 local digits, or null. */
@@ -57,11 +67,14 @@ export function buildContact(values: Partial<Record<ContactKey, string | null>>)
     phone: `+88${local}`,
     phoneShown: `${local.slice(0, 5)}-${local.slice(5)}`,
     whatsapp: `88${wa}`,
+    whatsappShown: `${wa.slice(0, 5)}-${wa.slice(5)}`,
     email,
     corporateEmail: v("store_corporate_email") || email,
     address: v("store_address"),
     addressBn: v("store_address_bn") || v("store_address"),
     mapUrl: v("store_map_url"),
+    facebook: v("store_facebook"),
+    instagram: v("store_instagram"),
   };
 }
 

@@ -1,48 +1,63 @@
 "use client";
 
-import { ExternalLink, Mail, MessageCircle, Phone } from "lucide-react";
+import { Mail, Phone } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useStoreContact } from "@/components/contact/StoreContact";
-import { SOCIAL_LINKS } from "@/lib/nav";
+import { BrandIcon, socialLinks } from "@/components/contact/SocialIcon";
 import { useT } from "@/i18n/client";
+
+const BRAND_BG: Record<string, string> = {
+  WhatsApp: "bg-[#25D366]",
+  Facebook: "bg-[#1877F2]",
+  Instagram: "bg-gradient-to-br from-[#F58529] via-[#DD2A7B] to-[#8134AF]",
+  YouTube: "bg-[#FF0000]",
+};
 
 /**
  * Shown when the customer picks a logo type staff marked "talk to us first"
  * (pricing.ask_first, set on the Jersey prices page). The choice stays on the
- * form; this only points them to WhatsApp / phone / email / social pages to
- * settle the details. Contact details: Admin → Settings (useStoreContact).
+ * form; this only points them to call / WhatsApp / Facebook / Instagram / email
+ * to settle the details. Contact details + social links: Admin → Settings.
  */
 export function AskFirstDialog({ item, onClose }: { item: string | null; onClose: () => void }) {
   const { t } = useT();
   const c = useStoreContact();
   const wa = item ? `https://wa.me/${c.whatsapp}?text=${encodeURIComponent(t("customJersey.askFirst.waText", { item }))}` : "";
-  const link = "h-11 px-4 rounded-xl border border-border-light bg-surface-card text-on-surface text-sm font-semibold inline-flex items-center gap-2 hover:bg-surface-subtle";
+
+  const tile = "min-h-14 px-3 py-2 rounded-xl text-white inline-flex items-center gap-2.5 hover:opacity-90 transition-opacity";
+  const ring = "w-8 h-8 shrink-0 rounded-full bg-white/20 inline-flex items-center justify-center";
+  const label = (name: string, sub?: string) => (
+    <span className="flex flex-col leading-tight min-w-0 text-left">
+      <span className="text-sm font-bold">{name}</span>
+      {sub && <span className="text-xs opacity-90 truncate">{sub}</span>}
+    </span>
+  );
 
   return (
     <Dialog open={item !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md gap-3">
         <DialogTitle className="font-display uppercase font-bold text-lg text-on-surface pr-8">{t("customJersey.askFirst.title", { item: item ?? "" })}</DialogTitle>
         <DialogDescription className="text-sm text-on-surface-variant">{t("customJersey.askFirst.text", { item: item ?? "" })}</DialogDescription>
-        <div className="flex flex-col gap-2 pt-1">
-          <a href={wa} target="_blank" rel="noopener noreferrer" className="h-11 px-4 rounded-xl bg-[#25D366] text-white text-sm font-semibold inline-flex items-center gap-2 hover:opacity-90">
-            <MessageCircle className="w-4 h-4" />
-            {t("customJersey.askFirst.whatsapp")}
+        <div className="grid grid-cols-2 gap-2 pt-1">
+          <a href={`tel:${c.phone}`} className={`${tile} bg-primary`}>
+            <span className={ring}><Phone className="w-4 h-4" /></span>
+            {label(t("customJersey.askFirst.call"), c.phoneShown)}
           </a>
-          <a href={`tel:${c.phone}`} className={link}>
-            <Phone className="w-4 h-4" />
-            {t("customJersey.askFirst.call", { phone: c.phoneShown })}
+          <a href={wa} target="_blank" rel="noopener noreferrer" className={`${tile} ${BRAND_BG.WhatsApp}`}>
+            <span className={ring}><BrandIcon name="WhatsApp" /></span>
+            {label("WhatsApp", c.whatsappShown)}
           </a>
-          <a href={`mailto:${c.email}`} className={link}>
-            <Mail className="w-4 h-4" />
-            {t("customJersey.askFirst.email")} · <span className="font-normal truncate">{c.email}</span>
-          </a>
-          {SOCIAL_LINKS.map((s) => (
-            <a key={s.name} href={s.href} target="_blank" rel="noopener noreferrer" className={link}>
-              <ExternalLink className="w-4 h-4" />
-              {s.name}
+          {socialLinks(c).map((s) => (
+            <a key={s.name} href={s.href} target="_blank" rel="noopener noreferrer" className={`${tile} ${BRAND_BG[s.name]}`}>
+              <span className={ring}><BrandIcon name={s.name} /></span>
+              {label(s.name, t("customJersey.askFirst.message"))}
             </a>
           ))}
         </div>
+        <a href={`mailto:${c.email}`} className="inline-flex items-center gap-2 text-sm text-on-surface-variant hover:text-on-surface">
+          <Mail className="w-4 h-4" />
+          {t("customJersey.askFirst.email")} · <span className="truncate">{c.email}</span>
+        </a>
         <button type="button" onClick={onClose} className="sp-btn sp-bat h-11 mt-1 font-display uppercase tracking-wider text-sm font-bold">
           {t("customJersey.askFirst.ok")}
         </button>

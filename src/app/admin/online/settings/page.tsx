@@ -29,6 +29,8 @@ const CONTACT_FIELDS: { key: string; label: string; help: string; wide?: boolean
   { key: "store_address", label: "Address (English)", help: "The shop address.", wide: true },
   { key: "store_address_bn", label: "Address (Bangla)", help: "Shown to Bangla visitors. Empty = the English address.", wide: true },
   { key: "store_map_url", label: "Google Maps link", help: "Share link from Google Maps (https://maps.app.goo.gl/...). The address links to it.", wide: true, type: "url" },
+  { key: "store_facebook", label: "Facebook page link", help: "e.g. https://facebook.com/artssportsbd. Empty = no Facebook button.", type: "url" },
+  { key: "store_instagram", label: "Instagram link", help: "e.g. https://instagram.com/artssportsbd. Empty = no Instagram button.", type: "url" },
 ];
 
 export default function SettingsPage() {
