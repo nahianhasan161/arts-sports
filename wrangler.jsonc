@@ -33,6 +33,11 @@
       "bucket_name": "artssports-next-cache"
     }
   ],
+  // Workers AI (lib/ai/cloudflare.ts): product SEO text, descriptions and photo
+  // alt text from the admin. No token needed; 10,000 free Neurons a day.
+  "ai": {
+    "binding": "AI"
+  },
   "observability": {
     "enabled": true
   },
@@ -66,6 +71,9 @@
           "bucket_name": "artssports-next-cache-dev"
         }
       ],
+      "ai": {
+        "binding": "AI"
+      },
       "vars": {
         "R2_BUCKET": "arts"
       }

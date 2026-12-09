@@ -28,6 +28,18 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 
 ## In Progress (uncommitted)
 
+- 2026-12-09 Cloudflare Workers AI writer + "Free limits & usage" page. `lib/ai/json.ts` = provider switch (Cloudflare when
+  `CLOUDFLARE_AI_ACCOUNT_ID` + `CLOUDFLARE_AI_TOKEN` set, else Claude, `AI_PROVIDER` to force). `lib/ai/cloudflare.ts` calls the OpenAI-style
+  `/ai/v1/chat/completions` with the photo as a data: URI (thumbnail first), JSON asked for in the prompt and parsed leniently (no
+  response_format: its shape on that endpoint is not documented); photo refused (400/413/415/422) → retried with words only.
+  Neurons counted per call from the reply's token usage × Cloudflare's published rate (`lib/ai/usage.ts`, app_settings `ai_usage`, 35 days,
+  no migration); calls stop at `CLOUDFLARE_AI_DAILY_LIMIT` (default 10,000). Uses: SEO text (save + "Write with AI"), new product-form
+  "Write from photo" description button, new "Write with AI" alt text in the Photos library detail panel.
+  Page `/admin/online/usage` (team menu, admins only): today's Neurons vs 10,000 + reset time, per feature, 14-day bars, month total; live
+  Cloudflare numbers via GraphQL (Worker requests today + CPU per Worker, R2 storage per bucket, R2 Class A/B this month); Supabase limits as text.
+  NOT TESTED against Cloudflare (no keys here): the image content-part format for Llama 4 Scout and the GraphQL dataset
+  `aiInferenceAdaptiveGroups` (account-wide Neurons) are not in Cloudflare's public docs; both fail soft (text-only retry / block hidden).
+  Owner to do: create the token, add the env keys to APP_ENV, open a product → SEO → Write with AI, then check the usage page.
 - 2026-12-09 WebMCP phase 1 (read-only tools for the browser's AI assistant): `lib/webmcp/api.ts` (feature-detects `document.modelContext` / `navigator.modelContext`,
   handles `registerTool` handle / `unregisterTool` / `provideContext` variants, no polyfill), `lib/webmcp/tools.ts` (search_products, get_product_details,
   get_delivery_fee, estimate_custom_jersey, track_order, get_store_info), mounted by `components/seo/WebMcp.tsx` in the root layout (not /admin, /preview/;

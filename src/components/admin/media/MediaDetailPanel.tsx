@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { AlertCircle, Package, Star, Trash2, Unlink, X } from "lucide-react";
+import { AlertCircle, Loader2, Package, Sparkles, Star, Trash2, Unlink, X } from "lucide-react";
 import type { MediaItem, MediaFolder } from "@/types";
 import AltTextField from "./AltTextField";
 
@@ -42,6 +42,28 @@ export default function MediaDetailPanel({
   const [attachTo, setAttachTo] = useState("");
   const [showDelete, setShowDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [describing, setDescribing] = useState(false);
+
+  // AI alt text from the photo itself; saved like typed text.
+  const describe = () =>
+    run(async () => {
+      setDescribing(true);
+      try {
+        const r = await fetch(`/api/admin/media/${item.id}/describe`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            url: item.url,
+            productName: products.find((p) => p.id === item.product_id)?.title ?? null,
+          }),
+        });
+        const body = (await r.json().catch(() => ({}))) as { alt?: string; error?: string };
+        if (!r.ok || !body.alt) throw new Error(body.error ?? "The AI could not describe this photo.");
+        await onPatch(item.id, { alt_text: body.alt });
+      } finally {
+        setDescribing(false);
+      }
+    });
 
   const attached = !item.unattached;
   const isPrimary = Boolean(item.is_primary);
@@ -103,9 +125,21 @@ export default function MediaDetailPanel({
         </div>
 
         <div>
-          <label className="block text-[10px] uppercase tracking-wider text-text-muted mb-1">
-            Alt text
-          </label>
+          <div className="flex items-center justify-between mb-1">
+            <label className="block text-[10px] uppercase tracking-wider text-text-muted">
+              Alt text
+            </label>
+            <button
+              type="button"
+              onClick={() => void describe()}
+              disabled={busy || describing}
+              title="Let the AI look at the photo and write the alt text"
+              className="inline-flex items-center gap-1 text-[10px] font-semibold text-primary hover:underline disabled:opacity-50"
+            >
+              {describing ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
+              Write with AI
+            </button>
+          </div>
           <AltTextField
             value={item.alt_text}
             onSave={(next) => void run(() => onPatch(item.id, { alt_text: next }))}

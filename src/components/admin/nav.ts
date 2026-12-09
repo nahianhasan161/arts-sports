@@ -2,7 +2,7 @@ import {
   LayoutDashboard, Package, ShoppingCart, Tag, Users, Palette, Ruler, Percent, Ticket, Rss, Shield, Images,
   CreditCard, RotateCcw, AlertCircle, KeyRound, History, PhoneCall, Settings2, Truck, Trophy,
   MessageSquareText, Shirt, Store, Boxes, Contact, LifeBuoy, Building2, ScanBarcode, SlidersHorizontal,
-  Receipt, Wallet, PackagePlus, Handshake, Layers, Sticker, Factory, ChartColumnBig, ScanSearch, LayoutGrid,
+  Receipt, Wallet, PackagePlus, Handshake, Layers, Sticker, Factory, ChartColumnBig, ScanSearch, LayoutGrid, Gauge,
 } from "lucide-react";
 import type { AdminMessages } from "@/i18n/messages/admin.en";
 
@@ -110,6 +110,8 @@ export const NAV: NavGroup[] = [
       { id: "userGroups", href: `${ONLINE}/user-groups`, icon: Shield },
       { id: "audit", href: `${ONLINE}/audit-log`, icon: History, perm: "audit.view" },
       { id: "settings", href: `${ONLINE}/settings`, icon: Settings2, perm: "settings.manage" },
+      // Admins only (no perm): Cloudflare/AI free-plan meters.
+      { id: "usage", href: `${ONLINE}/usage`, icon: Gauge },
       { id: "help", href: `${ONLINE}/help`, icon: LifeBuoy, open: true },
     ],
   },

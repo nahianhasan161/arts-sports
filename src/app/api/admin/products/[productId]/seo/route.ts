@@ -3,10 +3,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { handleAdminError } from "@/lib/admin/auth";
 import { requirePermission } from "@/lib/auth/permissions";
 import { getServiceSupabase } from "@/lib/supabase/service";
-import { buildProductSeo, seoInputHash, type SeoContext, type SeoFields, type StoredSeo } from "@/lib/seo/product-seo";
+import { buildProductSeo, seoInputHash, type SeoFields, type StoredSeo } from "@/lib/seo/product-seo";
+import { loadSeoInput as loadInput } from "@/lib/seo/product-input";
 import { isAiSeoConfigured, writeProductSeo } from "@/lib/seo/ai-writer";
+import { AiLimitError } from "@/lib/ai/cloudflare";
+import { aiProviderLabel } from "@/lib/ai/json";
 import { pingIndexNow } from "@/lib/seo/indexnow";
-import type { Product } from "@/types";
 
 /**
  * Search text of one product (products.seo).
@@ -23,32 +25,6 @@ import type { Product } from "@/types";
 type Params = { params: Promise<{ productId: string }> };
 
 const MISSING_COLUMN = "Search text needs migration 20261126110000_seo_and_tracking.sql. Ask to have it applied.";
-
-async function loadInput(db: SupabaseClient, productId: string): Promise<{ product: Product; ctx: SeoContext } | null> {
-  const { data: product, error } = await db.from("products").select("*").eq("id", productId).maybeSingle();
-  if (error) throw new Error(error.message);
-  if (!product) return null;
-  const p = product as Product;
-  const [{ data: terms }, { data: cat }] = await Promise.all([
-    db.from("product_terms").select("catalog_terms!inner(type, name_en)").eq("product_id", productId),
-    p.category_id
-      ? db.from("categories").select("name, name_bn").eq("id", p.category_id).maybeSingle()
-      : Promise.resolve({ data: null }),
-  ]);
-  const brand = (terms ?? [])
-    .map((r) => (r as unknown as { catalog_terms: { type: string; name_en: string } }).catalog_terms)
-    .find((t) => t?.type === "brand")?.name_en;
-  const category = cat as { name?: string; name_bn?: string | null } | null;
-  return {
-    product: p,
-    ctx: {
-      brand: brand ?? null,
-      category: category?.name ?? p.category ?? null,
-      categoryBn: category?.name_bn ?? null,
-      subCategory: p.sub_category ?? null,
-    },
-  };
-}
 
 const FIELDS: (keyof SeoFields)[] = ["title_en", "title_bn", "description_en", "description_bn", "keywords", "image_alt_en", "image_alt_bn"];
 
@@ -84,6 +60,7 @@ export async function GET(_request: Request, { params }: Params) {
       seo: input.product.seo ?? {},
       preview: buildProductSeo(input.product, input.ctx),
       aiEnabled: isAiSeoConfigured(),
+      aiProvider: aiProviderLabel(),
       columnMissing: input.product.seo === undefined,
     });
   } catch (error) {
@@ -103,9 +80,18 @@ export async function POST(request: Request, { params }: Params) {
 
     if (body.action === "suggest") {
       if (!isAiSeoConfigured()) {
-        return NextResponse.json({ error: "The AI writer is off. Set ANTHROPIC_API_KEY to turn it on." }, { status: 503 });
+        return NextResponse.json(
+          { error: "The AI writer is off. Set CLOUDFLARE_AI_ACCOUNT_ID + CLOUDFLARE_AI_TOKEN (or ANTHROPIC_API_KEY) to turn it on." },
+          { status: 503 },
+        );
       }
-      const suggestion = await writeProductSeo(product, ctx);
+      let suggestion;
+      try {
+        suggestion = await writeProductSeo(product, ctx);
+      } catch (err) {
+        if (err instanceof AiLimitError) return NextResponse.json({ error: err.message }, { status: 429 });
+        throw err;
+      }
       if (!suggestion) return NextResponse.json({ error: "The AI writer could not write this one. Try again, or type the text." }, { status: 502 });
       return NextResponse.json({ suggestion });
     }
@@ -132,7 +118,8 @@ export async function POST(request: Request, { params }: Params) {
         aiQueued = true;
         // The form closes now; the text is written in the background.
         after(async () => {
-          const written = await writeProductSeo(product, ctx);
+          // At the daily AI limit the automatic text simply stays.
+          const written = await writeProductSeo(product, ctx).catch(() => null);
           if (!written) return;
           // Staff may have typed their own text meanwhile: never overwrite it.
           const { data: latest } = await db.from("products").select("seo").eq("id", productId).maybeSingle();

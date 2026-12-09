@@ -1,24 +1,22 @@
 import "server-only";
-import Anthropic from "@anthropic-ai/sdk";
-import { jsonSchemaOutputFormat } from "@anthropic-ai/sdk/helpers/json-schema";
 import type { Product } from "@/types";
+import { aiJson, aiProvider } from "@/lib/ai/json";
 import { getServerUrl } from "@/lib/config";
 import { clip, plainText, SEO_LIMITS, type SeoContext, type SeoFields } from "./product-seo";
 
 /**
- * Writes a product's search text with Claude, from the product's own facts
- * and its main photo. On only when ANTHROPIC_API_KEY is set; without it the
- * site keeps using the automatic text from product-seo.ts.
+ * Writes a product's search text (and, on request, its description) from the
+ * product's own facts and its main photo, with the AI chosen in lib/ai/json.ts
+ * (Cloudflare Workers AI, else Claude). Without one the site keeps using the
+ * automatic text from product-seo.ts.
  *
- * One short call per product save (skipped when the facts did not change),
- * at low effort: this is copywriting from given facts, not reasoning.
+ * One short call per product save (skipped when the facts did not change).
+ * At Cloudflare's daily limit these throw AiLimitError.
  */
 
 export function isAiSeoConfigured(): boolean {
-  return Boolean(process.env.ANTHROPIC_API_KEY?.trim());
+  return aiProvider() !== null;
 }
-
-const MODEL = "claude-opus-5-5";
 
 const SCHEMA = {
   type: "object",
@@ -56,6 +54,11 @@ function absolute(url: string): string {
   return `${getServerUrl().replace(/\/+$/, "")}${url.startsWith("/") ? "" : "/"}${url}`;
 }
 
+function mainImage(product: Product): string | null {
+  const image = product.images?.find((u) => typeof u === "string" && u);
+  return image ? absolute(image) : null;
+}
+
 function factsOf(product: Product, ctx: SeoContext): string {
   const lines = [
     `Name (English): ${product.title}`,
@@ -77,52 +80,18 @@ function factsOf(product: Product, ctx: SeoContext): string {
   return lines.filter(Boolean).join("\n");
 }
 
-let client: Anthropic | null = null;
-function getClient(): Anthropic {
-  client ??= new Anthropic({ timeout: 60_000, maxRetries: 1 });
-  return client;
-}
-
-async function ask(product: Product, ctx: SeoContext, withImage: boolean): Promise<SeoFields | null> {
-  const image = product.images?.find((u) => typeof u === "string" && u);
-  const content: Anthropic.Beta.BetaContentBlockParam[] = [];
-  if (withImage && image) content.push({ type: "image", source: { type: "url", url: absolute(image) } });
-  content.push({ type: "text", text: `Product facts:\n${factsOf(product, ctx)}\n\nWrite the search text.` });
-
-  const response = await getClient().beta.messages.parse({
-    model: MODEL,
-    max_tokens: 4000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    system: SYSTEM,
-    output_config: { effort: "low", format: jsonSchemaOutputFormat(SCHEMA) },
-    messages: [{ role: "user", content }],
-  });
-  if (response.stop_reason === "refusal" || response.stop_reason === "max_tokens") return null;
-  return (response.parsed_output as SeoFields | null) ?? null;
-}
-
 /** Search text for one product, or null when the writer is off or failed (the automatic text stays). */
 export async function writeProductSeo(product: Product, ctx: SeoContext = {}): Promise<SeoFields | null> {
   if (!isAiSeoConfigured()) return null;
-  let out: SeoFields | null = null;
-  try {
-    out = await ask(product, ctx, true);
-  } catch (err) {
-    // A photo Claude cannot fetch (local dev, private bucket) is a 400: try once with words only.
-    if (err instanceof Anthropic.BadRequestError) {
-      try {
-        out = await ask(product, ctx, false);
-      } catch (retryErr) {
-        console.error("AI SEO writer failed:", retryErr instanceof Error ? retryErr.message : retryErr);
-        return null;
-      }
-    } else {
-      console.error("AI SEO writer failed:", err instanceof Error ? err.message : err);
-      return null;
-    }
-  }
-  if (!out) return null;
+  const out = (await aiJson({
+    feature: "seo",
+    system: SYSTEM,
+    text: `Product facts:\n${factsOf(product, ctx)}\n\nWrite the search text.`,
+    imageUrl: mainImage(product),
+    schema: SCHEMA as unknown as Record<string, unknown>,
+  })) as Partial<SeoFields> | null;
+  // A small model may answer with empty boxes: keep the automatic text then.
+  if (!out || (!out.title_en && !out.description_en)) return null;
   const s = (v: unknown, max: number) => clip(typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "", max);
   return {
     title_en: s(out.title_en, SEO_LIMITS.title + 4),
@@ -136,4 +105,98 @@ export async function writeProductSeo(product: Product, ctx: SeoContext = {}): P
     image_alt_en: s(out.image_alt_en, 125),
     image_alt_bn: s(out.image_alt_bn, 125),
   };
+}
+
+/* ---------- Product description from the photo ---------- */
+
+const DESCRIBE_SCHEMA = {
+  type: "object",
+  properties: {
+    intro: {
+      type: "string",
+      description: "2-3 plain English sentences: what the product is, what it looks like in the photo, who it is for.",
+    },
+    points: {
+      type: "array",
+      items: { type: "string" },
+      description: "3-6 short bullet points: design, colours, fabric, fit, sizes, use. Only facts given or plainly visible.",
+    },
+  },
+  required: ["intro", "points"],
+  additionalProperties: false,
+} as const;
+
+const DESCRIBE_SYSTEM = `You write the product description for a product page of Arts Sports, an online sports shop in Bangladesh (jerseys, sportswear, sports gear).
+
+Look at the product photo and read the facts. Rules:
+- Describe what is plainly visible: type of garment or item, colours, pattern, collar, sleeves, logos or crests you can clearly see, print style.
+- Use only the facts given for anything not visible (fabric, sizes, fit). Never invent materials, technologies, licences, player endorsements, discounts or delivery promises.
+- No prices, no shop name, no emojis, no ALL CAPS.
+- Plain, warm English a shopper in Bangladesh reads easily.`;
+
+/** Plain text inside a tag: the editor's sanitizer escapes "&" itself, so only angle brackets go. */
+function escapeHtml(s: string): string {
+  return s.replace(/[<>]/g, "");
+}
+
+/**
+ * A product description (HTML: one paragraph + a list) written from the main
+ * photo and the facts, or null when the AI is off or failed. Not saved: the
+ * form puts it in the editor for staff to check.
+ */
+export async function writeProductDescription(product: Product, ctx: SeoContext = {}): Promise<string | null> {
+  if (!isAiSeoConfigured()) return null;
+  const facts = factsOf({ ...product, description: "", short_description: "" } as Product, ctx);
+  const out = await aiJson({
+    feature: "describe",
+    system: DESCRIBE_SYSTEM,
+    text: `Product facts:\n${facts}\n\nWrite the description.`,
+    imageUrl: mainImage(product),
+    schema: DESCRIBE_SCHEMA as unknown as Record<string, unknown>,
+    maxTokens: 1200,
+  });
+  if (!out) return null;
+  const clean = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
+  const intro = clean(out.intro, 800);
+  const points = (Array.isArray(out.points) ? out.points : []).map((p) => clean(p, 200)).filter(Boolean).slice(0, 8);
+  if (!intro && points.length === 0) return null;
+  return [
+    intro && `<p>${escapeHtml(intro)}</p>`,
+    points.length > 0 && `<ul>${points.map((p) => `<li><p>${escapeHtml(p)}</p></li>`).join("")}</ul>`,
+  ]
+    .filter(Boolean)
+    .join("");
+}
+
+/* ---------- Alt text for one library photo ---------- */
+
+const ALT_SCHEMA = {
+  type: "object",
+  properties: {
+    alt: {
+      type: "string",
+      description: "English alt text: what is in the photo, for someone who cannot see it. 60-120 characters, no 'image of'.",
+    },
+  },
+  required: ["alt"],
+  additionalProperties: false,
+} as const;
+
+const ALT_SYSTEM = `You write alt text for product photos of Arts Sports, a sports shop in Bangladesh.
+Describe only what is plainly visible: the item, colours, pattern, view (front/back), any clearly readable name or number.
+Never guess brands, teams or materials you cannot see. No "image of" / "photo of", no emojis, one sentence.`;
+
+/** Alt text for a photo (absolute URL), or null when the AI is off or failed. */
+export async function writeImageAlt(imageUrl: string, productName?: string | null): Promise<string | null> {
+  if (!isAiSeoConfigured()) return null;
+  const out = await aiJson({
+    feature: "describe",
+    system: ALT_SYSTEM,
+    text: productName ? `This photo belongs to the product "${productName}". Write the alt text.` : "Write the alt text.",
+    imageUrl: absolute(imageUrl),
+    schema: ALT_SCHEMA as unknown as Record<string, unknown>,
+    maxTokens: 300,
+  });
+  const alt = typeof out?.alt === "string" ? out.alt.replace(/\s+/g, " ").trim().slice(0, 200) : "";
+  return alt || null;
 }

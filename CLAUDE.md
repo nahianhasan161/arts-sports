@@ -42,7 +42,11 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
 - Payments: `lib/payments/` (gateway interface in `gateway/`, UnivaPayment impl, `state-machine.ts`)
 - Courier: `lib/courier/` (Steadfast, Pathao). Tracking: `lib/tracking/` (`events.ts` browser fan-out to Meta/GA4/GTM dataLayer/TikTok/Pinterest,
   `server.ts` server events to Meta CAPI/TikTok/Pinterest/GA4 MP; tags in `components/seo/Pixels.tsx`, off under /admin)
-- SEO: `lib/seo/` (`product-seo.ts` auto text + `products.seo` override, `ai-writer.ts` Claude, `indexnow.ts`, `store-facts.ts`, `llms.ts`);
+- AI writer (2026-12-09): `lib/ai/json.ts` picks Cloudflare Workers AI (`lib/ai/cloudflare.ts`, REST, env `CLOUDFLARE_AI_*`) else Claude; every
+  Workers AI call is counted in Neurons in app_settings `ai_usage` (`lib/ai/usage.ts`) and stops at the 10,000 free/day. Admin page
+  `/admin/online/usage` (Free limits & usage, admins only; `components/admin/usage/UsageView.tsx`, API `api/admin/usage`, Cloudflare GraphQL in
+  `lib/admin/cloudflare-usage.ts`). Uses: SEO text, product form "Write from photo" (`api/admin/products/[id]/describe`), Photos library alt text (`api/admin/media/[id]/describe`).
+- SEO: `lib/seo/` (`product-seo.ts` auto text + `products.seo` override, `ai-writer.ts` prompts (via `lib/ai/json.ts`), `indexnow.ts`, `store-facts.ts`, `llms.ts`);
   product form SEO tab `SeoPanel.tsx` + API `api/admin/products/[id]/seo`; feeds `lib/feeds/items.ts` (`/api/feeds/meta`, `/feeds/google.xml`);
   `/llms.txt`, `/llms-full.txt`, sitemap, robots. SQL `20261126110000_seo_and_tracking.sql` (applied live 2026-11-27).
 - Pricing: `lib/pricing.ts` (must match the order RPC in SQL; `scripts/test-pricing-parity.mjs`)

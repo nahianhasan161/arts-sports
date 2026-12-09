@@ -9,7 +9,7 @@ import { SEO_LIMITS, type ProductSeo, type SeoFields, type StoredSeo } from "@/l
  * behind it.
  *
  * Nothing to do by default: every product gets search text automatically, and
- * with the AI writer on (ANTHROPIC_API_KEY) it is rewritten after each save
+ * with the AI writer on (Cloudflare Workers AI or Claude, lib/ai/json.ts) it is rewritten after each save
  * when the product changed. Typing here makes it "your text", which the AI
  * leaves alone until "Back to automatic".
  *
@@ -22,6 +22,7 @@ interface Loaded {
   seo: StoredSeo;
   preview: ProductSeo;
   aiEnabled: boolean;
+  aiProvider?: string | null;
   columnMissing: boolean;
 }
 
@@ -183,7 +184,12 @@ export function SeoPanel({
         </p>
       )}
       {productId && loaded && !loaded.aiEnabled && (
-        <p className="text-[11px] text-text-muted">AI writer is off (no ANTHROPIC_API_KEY on the server).</p>
+        <p className="text-[11px] text-text-muted">
+          AI writer is off (set CLOUDFLARE_AI_ACCOUNT_ID + CLOUDFLARE_AI_TOKEN, or ANTHROPIC_API_KEY, on the server).
+        </p>
+      )}
+      {productId && loaded?.aiEnabled && loaded.aiProvider && (
+        <p className="text-[11px] text-text-muted">AI writer: {loaded.aiProvider}</p>
       )}
 
       <div className="grid gap-4 md:grid-cols-2">
