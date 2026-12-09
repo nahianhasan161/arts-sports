@@ -6,6 +6,37 @@ import { useNavPreview } from "@/lib/store/nav-preview";
 import { ProductPreview } from "@/components/product/ProductPreview";
 
 /**
+ * Links like /custom-jersey#order: sections above the target can still grow
+ * after the first scroll (phone layouts, pictures), which pushed the order form
+ * off the screen and made the button look dead. Keeps the target in place while
+ * the page settles; stops at once when the shopper scrolls, taps or types.
+ */
+function holdHashTarget(): (() => void) | undefined {
+  const id = decodeHash(window.location.hash);
+  if (!id) return;
+  const align = () => document.getElementById(id)?.scrollIntoView({ block: "start", behavior: "instant" });
+  const watcher = new ResizeObserver(align);
+  watcher.observe(document.body);
+  const userMoves = ["wheel", "touchstart", "pointerdown", "keydown", "popstate"];
+  const stop = () => {
+    watcher.disconnect();
+    clearTimeout(timer);
+    userMoves.forEach((e) => window.removeEventListener(e, stop));
+  };
+  const timer = setTimeout(stop, 3000);
+  userMoves.forEach((e) => window.addEventListener(e, stop, { passive: true }));
+  return stop;
+}
+
+function decodeHash(hash: string): string {
+  try {
+    return decodeURIComponent(hash.slice(1));
+  } catch {
+    return "";
+  }
+}
+
+/**
  * The customer site's header, footer and drawers. The admin panel has its
  * own full-screen layout (sidebar + top bar), so none of this is shown
  * under /admin — before, the site header sat on top of the admin screens.
@@ -38,13 +69,14 @@ export function SiteChrome({ header, footer, overlays, children }: { header: Rea
   useLayoutEffect(() => {
     if (firstRef.current) {
       firstRef.current = false;
-      return;
+      return holdHashTarget();
     }
     if (poppedRef.current) {
       poppedRef.current = false;
       return;
     }
-    if (!window.location.hash) window.scrollTo(0, 0);
+    if (window.location.hash) return holdHashTarget();
+    window.scrollTo(0, 0);
   }, [pathname]);
 
   // The new page is here.
