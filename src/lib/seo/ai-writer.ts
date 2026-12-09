@@ -5,7 +5,7 @@ import { getServerUrl } from "@/lib/config";
 import { clip, plainText, SEO_LIMITS, type SeoContext, type SeoFields } from "./product-seo";
 
 /**
- * Writes a product's search text (and, on request, its description) from the
+ * Writes a product's search text (and, on request, its description and specs) from the
  * product's own facts and its main photo, with the AI chosen in lib/ai/json.ts
  * (Cloudflare Workers AI, else Claude). Without one the site keeps using the
  * automatic text from product-seo.ts.
@@ -107,30 +107,44 @@ export async function writeProductSeo(product: Product, ctx: SeoContext = {}): P
   };
 }
 
-/* ---------- Product description from the photo ---------- */
+/* ---------- Product description + specs from the photo and staff notes ---------- */
 
-const DESCRIBE_SCHEMA = {
-  type: "object",
-  properties: {
-    intro: {
-      type: "string",
-      description: "2-3 plain English sentences: what the product is, what it looks like in the photo, who it is for.",
-    },
-    points: {
-      type: "array",
-      items: { type: "string" },
-      description: "3-6 short bullet points: design, colours, fabric, fit, sizes, use. Only facts given or plainly visible.",
-    },
+const COPY_PROPS = {
+  intro: {
+    type: "string",
+    description: "2-3 plain English sentences: what the product is, what it looks like in the photo, who it is for.",
   },
-  required: ["intro", "points"],
-  additionalProperties: false,
+  points: {
+    type: "array",
+    items: { type: "string" },
+    description: "3-6 short bullet points: design, colours, fabric, fit, sizes, use. Only facts given or plainly visible.",
+  },
+  specs: {
+    type: "array",
+    items: { type: "string" },
+    description:
+      'Product specs, one per item as "Name: Value" (e.g. "Fabric: Polyester mesh", "Sleeve: Short", "Collar: V-neck"). 4-12 items, only facts given or plainly visible.',
+  },
 } as const;
 
-const DESCRIBE_SYSTEM = `You write the product description for a product page of Arts Sports, an online sports shop in Bangladesh (jerseys, sportswear, sports gear).
+function copySchema(want: { description: boolean; specs: boolean }): Record<string, unknown> {
+  const keys = [...(want.description ? (["intro", "points"] as const) : []), ...(want.specs ? (["specs"] as const) : [])];
+  return {
+    type: "object",
+    properties: Object.fromEntries(keys.map((k) => [k, COPY_PROPS[k]])),
+    required: keys,
+    additionalProperties: false,
+  };
+}
 
-Look at the product photo and read the facts. Rules:
+const COPY_SYSTEM = `You write product text for a product page of Arts Sports, an online sports shop in Bangladesh (jerseys, sportswear, sports gear).
+
+Look at the product photo (when there is one), read the facts and the staff notes. Rules:
 - Describe what is plainly visible: type of garment or item, colours, pattern, collar, sleeves, logos or crests you can clearly see, print style.
-- Use only the facts given for anything not visible (fabric, sizes, fit). Never invent materials, technologies, licences, player endorsements, discounts or delivery promises.
+- Staff notes come from the shop and are true: use every fact in them (fabric, GSM, features, sizes, use). They may be in Bangla or Banglish; still write in English.
+- Use only the facts given and the notes for anything not visible. Never invent materials, technologies, licences, player endorsements, discounts or delivery promises.
+- Specs: short names (Fabric, GSM, Sleeve, Collar, Fit, Print, Weight, Material, Size range...) and short values. Keep the specs that already exist unless the notes change them. Skip a spec rather than guess it.
+- If the staff notes ask for a style or a focus (shorter, more sporty, mention a team), follow it within these rules.
 - No prices, no shop name, no emojis, no ALL CAPS.
 - Plain, warm English a shopper in Bangladesh reads easily.`;
 
@@ -139,33 +153,80 @@ function escapeHtml(s: string): string {
   return s.replace(/[<>]/g, "");
 }
 
+export interface ProductCopyOptions {
+  /** What staff typed for the AI: facts, features, how to write it. */
+  note?: string;
+  description?: boolean;
+  specs?: boolean;
+  /** The specs in the form now (maybe not saved yet), used instead of the saved ones. */
+  currentSpecs?: { key: string; value: string }[];
+}
+
+export interface ProductCopy {
+  /** Description HTML (one paragraph + a list), when asked for. */
+  html?: string;
+  /** Spec rows, when asked for. */
+  specs?: { key: string; value: string }[];
+}
+
 /**
- * A product description (HTML: one paragraph + a list) written from the main
- * photo and the facts, or null when the AI is off or failed. Not saved: the
- * form puts it in the editor for staff to check.
+ * A product description and/or specs written from the main photo, the facts
+ * and the staff notes, or null when the AI is off or failed. Not saved: the
+ * form puts them in the editor for staff to check.
  */
-export async function writeProductDescription(product: Product, ctx: SeoContext = {}): Promise<string | null> {
+export async function writeProductCopy(
+  product: Product,
+  ctx: SeoContext = {},
+  opts: ProductCopyOptions = {},
+): Promise<ProductCopy | null> {
   if (!isAiSeoConfigured()) return null;
-  const facts = factsOf({ ...product, description: "", short_description: "" } as Product, ctx);
+  const want = { description: opts.description !== false, specs: Boolean(opts.specs) };
+  if (!want.description && !want.specs) return null;
+  const specs =
+    opts.currentSpecs !== undefined
+      ? Object.fromEntries(opts.currentSpecs.filter((s) => s.key.trim()).map((s) => [s.key.trim(), s.value.trim()]))
+      : product.specs;
+  const facts = factsOf({ ...product, specs, description: "", short_description: "" } as Product, ctx);
+  const note = opts.note?.trim().slice(0, 2000);
+  const task = [want.description && "the description", want.specs && "the specs"].filter(Boolean).join(" and ");
   const out = await aiJson({
     feature: "describe",
-    system: DESCRIBE_SYSTEM,
-    text: `Product facts:\n${facts}\n\nWrite the description.`,
+    system: COPY_SYSTEM,
+    text: `Product facts:\n${facts}${note ? `\n\nStaff notes:\n${note}` : ""}\n\nWrite ${task}.`,
     imageUrl: mainImage(product),
-    schema: DESCRIBE_SCHEMA as unknown as Record<string, unknown>,
-    maxTokens: 1200,
+    schema: copySchema(want),
+    maxTokens: want.specs && want.description ? 1800 : 1200,
   });
   if (!out) return null;
   const clean = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
-  const intro = clean(out.intro, 800);
-  const points = (Array.isArray(out.points) ? out.points : []).map((p) => clean(p, 200)).filter(Boolean).slice(0, 8);
-  if (!intro && points.length === 0) return null;
-  return [
-    intro && `<p>${escapeHtml(intro)}</p>`,
-    points.length > 0 && `<ul>${points.map((p) => `<li><p>${escapeHtml(p)}</p></li>`).join("")}</ul>`,
-  ]
-    .filter(Boolean)
-    .join("");
+  const result: ProductCopy = {};
+  if (want.description) {
+    const intro = clean(out.intro, 800);
+    const points = (Array.isArray(out.points) ? out.points : []).map((p) => clean(p, 200)).filter(Boolean).slice(0, 8);
+    if (intro || points.length > 0) {
+      result.html = [
+        intro && `<p>${escapeHtml(intro)}</p>`,
+        points.length > 0 && `<ul>${points.map((p) => `<li><p>${escapeHtml(p)}</p></li>`).join("")}</ul>`,
+      ]
+        .filter(Boolean)
+        .join("");
+    }
+  }
+  if (want.specs) {
+    const rows = (Array.isArray(out.specs) ? out.specs : [])
+      .map((line) => {
+        const text = clean(line, 160);
+        const at = text.indexOf(":");
+        if (at <= 0) return null;
+        const key = text.slice(0, at).trim().slice(0, 60);
+        const value = text.slice(at + 1).trim().slice(0, 120);
+        return key && value ? { key, value } : null;
+      })
+      .filter((r): r is { key: string; value: string } => r !== null)
+      .slice(0, 16);
+    if (rows.length > 0) result.specs = rows;
+  }
+  return result.html || result.specs ? result : null;
 }
 
 /* ---------- Alt text for one library photo ---------- */

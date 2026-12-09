@@ -26,9 +26,10 @@
 
 import { appendImageFiles } from "@/lib/media/client-optimize";
 import { looksLikeSpecList, parseSpecPaste, specsToText, type SpecPair } from "@/lib/products/spec-paste";
+import { AiWriteBox, type AiWriteWhat } from "./AiWriteBox";
 import ProductVideoManager, { releaseStagedVideos, uploadStagedVideos, type StagedVideo } from "./ProductVideoManager";
 import { useCallback, useEffect, useMemo, useReducer, useState, type ClipboardEvent } from "react";
-import { X, Check, ArrowLeft, ImagePlus, Plus, Loader2, Eye, Sparkles } from "lucide-react";
+import { X, Check, ArrowLeft, ImagePlus, Plus, Loader2, Eye } from "lucide-react";
 import StagedImagePicker, { stageImageFiles, type StagedImage } from "@/components/admin/products/StagedImagePicker";
 import ProductMediaManager from "@/components/admin/ProductMediaManager";
 import { RichTextEditor } from "@/components/admin/products/RichTextEditor";
@@ -763,9 +764,10 @@ export function ProductFormModal({
   };
   // Search text: automatic unless the SEO tab was edited (sent after the save).
   const [seoDraft, setSeoDraft] = useState<SeoDraft>({ mode: "keep" });
-  // Description tab: "Write from photo" (AI looks at the saved main photo).
-  const [describing, setDescribing] = useState(false);
-  const [describeError, setDescribeError] = useState("");
+  // Description + Specs tabs: "Write with AI" (notes + the saved main photo + facts).
+  const [aiNote, setAiNote] = useState("");
+  const [aiBusy, setAiBusy] = useState<AiWriteWhat | null>(null);
+  const [aiError, setAiError] = useState("");
   // Brand = a "brand" term from the catalog page; saved after the product.
   const [brands, setBrands] = useState<{ id: string; name_en: string }[] | null>(null);
   const [brandId, setBrandId] = useState("");
@@ -1489,6 +1491,43 @@ export function ProductFormModal({
     }
   };
 
+  // Description + Specs tabs: "Write with AI" (declared here, after the memos, for the React Compiler).
+  const runAi = async (what: AiWriteWhat, description: string, specs: SpecPair[]) => {
+    if (!product?.id) return;
+    const hasText = description.replace(/<[^>]*>/g, "").trim().length > 0;
+    if (what !== "specs" && hasText && !confirm("Replace the description with one written by the AI?")) return;
+    setAiBusy(what);
+    setAiError("");
+    try {
+      const r = await fetch(`/api/admin/products/${product.id}/describe`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          what,
+          note: aiNote,
+          specs: specs.map((s) => ({ key: s.key, value: s.value })),
+        }),
+      });
+      const body = (await r.json().catch(() => ({}))) as { html?: string; specs?: SpecPair[]; error?: string };
+      if (!r.ok) throw new Error(body.error ?? "The AI could not write this.");
+      const gotText = what !== "specs" && Boolean(body.html);
+      const gotSpecs = what !== "description" && (body.specs?.length ?? 0) > 0;
+      if (!gotText && !gotSpecs) throw new Error("The AI could not write this. Try again, or add a few words in the box.");
+      if (gotText) set("description", body.html!);
+      if (gotSpecs) {
+        dispatch({ type: "mergeSpecs", pairs: body.specs! });
+        setSpecNote(`${body.specs!.length} specs written by the AI. Check them before saving.`);
+      }
+      if (what === "both" && (!gotText || !gotSpecs)) {
+        setAiError(gotText ? "The description is in; the AI gave no specs this time." : "The specs are in; the AI gave no description this time.");
+      }
+    } catch (e) {
+      setAiError(e instanceof Error ? e.message : "The AI could not write this.");
+    } finally {
+      setAiBusy(null);
+    }
+  };
+
   return (
     // Full-screen form in the style of an ERP record: a top bar with the
     // breadcrumb and Save/Discard, one card with the big name field, and tabs
@@ -2183,35 +2222,19 @@ export function ProductFormModal({
               <label htmlFor="pf-description" className={`${labelClass} mb-0`}>
                 Description
               </label>
-              {isEdit && product?.id && (
-                <button
-                  type="button"
-                  disabled={submitting || describing}
-                  title="The AI looks at the main photo (as last saved) and the product details, and writes a description for you to check."
-                  onClick={async () => {
-                    const hasText = state.description.replace(/<[^>]*>/g, "").trim().length > 0;
-                    if (hasText && !confirm("Replace the description with one written from the photo?")) return;
-                    setDescribing(true);
-                    setDescribeError("");
-                    try {
-                      const r = await fetch(`/api/admin/products/${product.id}/describe`, { method: "POST" });
-                      const body = (await r.json().catch(() => ({}))) as { html?: string; error?: string };
-                      if (!r.ok || !body.html) throw new Error(body.error ?? "The AI could not write a description.");
-                      set("description", body.html);
-                    } catch (e) {
-                      setDescribeError(e instanceof Error ? e.message : "The AI could not write a description.");
-                    } finally {
-                      setDescribing(false);
-                    }
-                  }}
-                  className="ml-auto inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-border-light text-xs font-semibold hover:bg-surface-container disabled:opacity-50"
-                >
-                  {describing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-                  Write from photo
-                </button>
-              )}
             </div>
-            {describeError && <p className="text-xs text-red-600 mb-1.5">{describeError}</p>}
+            <div className="mb-3">
+              <AiWriteBox
+                tab="description"
+                note={aiNote}
+                onNoteChange={setAiNote}
+                onWrite={(what) => void runAi(what, state.description, state.specs)}
+                busy={aiBusy}
+                error={aiError}
+                disabled={submitting}
+                saved={Boolean(isEdit && product?.id)}
+              />
+            </div>
             <RichTextEditor
               value={state.description}
               onChange={(html) => set("description", html)}
@@ -2328,6 +2351,18 @@ export function ProductFormModal({
               Tip: copy the two columns (name and value) from Google Sheets or Excel and paste into any box below. Every row is filled at once.
               Lines like &quot;Weight: 85 g&quot; work too.
             </p>
+            <div className="mb-3">
+              <AiWriteBox
+                tab="specs"
+                note={aiNote}
+                onNoteChange={setAiNote}
+                onWrite={(what) => void runAi(what, state.description, state.specs)}
+                busy={aiBusy}
+                error={aiError}
+                disabled={submitting}
+                saved={Boolean(isEdit && product?.id)}
+              />
+            </div>
             {specPasteOpen && (
               <div className="mb-3 space-y-2 p-3 rounded-lg border border-border-light bg-surface-subtle">
                 <textarea
