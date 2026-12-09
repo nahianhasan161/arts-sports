@@ -66,6 +66,13 @@ const money = (n: number) => `৳${n.toLocaleString("en-IN", { maximumFractionDi
 
 type Filter = "all" | "stock" | "out" | "off";
 
+/** Picked in the "Add variations" box but not added yet. */
+export interface PendingVariants {
+  set: VariantSet;
+  /** Over the colour × size limit, so it cannot be saved. */
+  tooMany: boolean;
+}
+
 export interface VariantEditorProps {
   colors: ColorOption[];
   sizes: SizeOption[];
@@ -81,6 +88,12 @@ export interface VariantEditorProps {
   /** Find-or-create a colour / size by name. */
   makeColor: (name: string, hex: string) => Promise<Made>;
   makeSize: (name: string, type: string) => Promise<Made>;
+  /**
+   * Told what the open "Add variations" box would make (null = nothing), so
+   * saving the product keeps picks the admin did not press Add for.
+   * Must be a stable function.
+   */
+  onPendingChange?: (pending: PendingVariants | null) => void;
   /** Extra bits per colour (pictures): a small badge in its heading and a block under it. */
   colorBadge?: (colorId: string) => ReactNode;
   colorExtra?: (colorId: string) => ReactNode;
@@ -98,6 +111,7 @@ export function VariantEditor({
   onSizeGroupChange,
   makeColor,
   makeSize,
+  onPendingChange,
   colorBadge,
   colorExtra,
 }: VariantEditorProps) {
@@ -256,6 +270,7 @@ export function VariantEditor({
           onSizeGroupChange={onSizeGroupChange}
           makeColor={makeColor}
           makeSize={makeSize}
+          onPendingChange={onPendingChange}
           nameOf={nameOf}
           canClose={rows.length > 0}
           onClose={() => setComposer(false)}
@@ -676,6 +691,7 @@ function AddVariations({
   onSizeGroupChange,
   makeColor,
   makeSize,
+  onPendingChange,
   nameOf,
   canClose,
   onClose,
@@ -690,6 +706,7 @@ function AddVariations({
   onSizeGroupChange: (type: string) => void;
   makeColor: (name: string, hex: string) => Promise<Made>;
   makeSize: (name: string, type: string) => Promise<Made>;
+  onPendingChange?: (pending: PendingVariants | null) => void;
   nameOf: (p: Pair) => string;
   canClose: boolean;
   onClose: () => void;
@@ -737,6 +754,12 @@ function AddVariations({
   const preview = addVariants(value, pairs, template);
   const total = storedCount(preview.set.colorIds, preview.set.sizeIds);
   const tooMany = total > VARIANT_LIMIT;
+
+  // Every render: the picks, stock, price and the list itself all change it.
+  useEffect(() => {
+    onPendingChange?.(preview.added.length > 0 ? { set: preview.set, tooMany } : null);
+  });
+  useEffect(() => () => onPendingChange?.(null), [onPendingChange]);
 
   const toggle = (list: string[], set: (l: string[]) => void, id: string) =>
     set(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
@@ -1002,6 +1025,7 @@ function AddVariations({
             <p className="text-[11px] text-text-muted">
               {preview.added.length} new
               {preview.kept.length > 0 && ` · ${preview.kept.length} already added (left as they are)`}
+              {preview.added.length > 0 && !tooMany && " · saving the product adds these too"}
             </p>
           </>
         )}

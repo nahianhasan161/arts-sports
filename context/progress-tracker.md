@@ -484,6 +484,7 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 
 ## Session Notes
 
+- 2026-12-10: Product form: colours/sizes picked in "Add variations" without pressing "Add N variations" were dropped silently on Save (product saved with no variations). Save now adds them (`onPendingChange` in `VariantEditor.tsx` → `pendingVariants` in `ProductFormModal.tsx`). No SQL change; the save RPC was checked live in a rolled-back call (sizes only, colour × size incl. the new 4XL).
 - 2026-11-28: Product form had no buying price field and its payload had no `cost_price`, so `admin_save_product` set `products.cost_price = NULL` on every save (also wiping what a supplier purchase wrote). Added "Buying price" next to Price in `ProductFormModal.tsx` (blank = NULL, loads/saves `cost_price`). No SQL change.
 - 2026-11-20: Owner's fix list (see In Progress). Decision: logo type lives in `estimate_breakdown.logoType`, not a new `custom_orders` column, because `ORDER_COLUMNS` is an explicit list and a missing column would break every order read before the migration.
 - 2026-11-19: Storefront look and feel (online only; offline/admin untouched, shared `RosterEditor`/`JerseyPreview`/`usePasteDrop` unchanged).

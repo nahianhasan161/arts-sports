@@ -28,12 +28,13 @@ import { appendImageFiles } from "@/lib/media/client-optimize";
 import { looksLikeSpecList, parseSpecPaste, specsToText, type SpecPair } from "@/lib/products/spec-paste";
 import { AiWriteBox, type AiWriteWhat } from "./AiWriteBox";
 import ProductVideoManager, { releaseStagedVideos, uploadStagedVideos, type StagedVideo } from "./ProductVideoManager";
-import { useCallback, useEffect, useMemo, useReducer, useState, type ClipboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ClipboardEvent } from "react";
 import { X, Check, ArrowLeft, ImagePlus, Plus, Loader2, Eye } from "lucide-react";
 import StagedImagePicker, { stageImageFiles, type StagedImage } from "@/components/admin/products/StagedImagePicker";
 import ProductMediaManager from "@/components/admin/ProductMediaManager";
 import { RichTextEditor } from "@/components/admin/products/RichTextEditor";
 import { guessSizeGroup } from "@/components/admin/products/SizePicker";
+import type { PendingVariants } from "@/components/admin/products/VariantEditor";
 import { VariationsPanel, type DefaultChoice, type MediaChoice } from "@/components/admin/products/ColorPhotos";
 import { entryKey, readColorMedia, readDefaultVariant, videoEntry } from "@/lib/products/color-images";
 import { readVideos, videoPoster, VIDEO_HOST_LABEL, type ProductVideo } from "@/lib/media/video";
@@ -1110,6 +1111,13 @@ export function ProductFormModal({
     };
   });
 
+  // Colours / sizes picked in "Add variations" but not added yet. Saving the
+  // product adds them too; they used to be lost without a word.
+  const pendingVariants = useRef<PendingVariants | null>(null);
+  const onPendingVariants = useCallback((p: PendingVariants | null) => {
+    pendingVariants.current = p;
+  }, []);
+
   // The categories arrive after the form mounts, so a product can be opened
   // before its parent is known. Until they do, the sub-category dropdown is
   // empty and the id is left alone: rewriting it here is what used to drop a
@@ -1244,7 +1252,7 @@ export function ProductFormModal({
    * matrix and the product total is useful to see, but it is labelled as
    * derived and it is not sent.
    */
-  const buildPayload = () => {
+  const buildPayload = (variants: VariantSet) => {
     const specs: Record<string, string> = {};
     for (const { key, value } of state.specs) {
       const k = key.trim();
@@ -1282,12 +1290,12 @@ export function ProductFormModal({
       gender: state.gender,
       sport_id: state.sportId || null,
       specs,
-      color_ids: state.colorIds,
-      size_ids: state.sizeIds,
+      color_ids: variants.colorIds,
+      size_ids: variants.sizeIds,
       promotion_ids: state.promotionIds,
       // Every selected pair is sent, including the ones at zero stock, so the
       // matrix the server builds is the one on screen.
-      variants: Object.entries(state.matrix).map(([key, cell]) => {
+      variants: Object.entries(variants.matrix).map(([key, cell]) => {
         const [colorId, sizeId] = key.split(":");
         return {
           color_id: colorId === "-" ? null : colorId,
@@ -1389,12 +1397,20 @@ export function ProductFormModal({
       return;
     }
 
+    const pending = pendingVariants.current;
+    if (pending?.tooMany) {
+      setTab("variants");
+      setFormError("The variations you picked are over the limit for one product. Pick fewer, or clear them.");
+      return;
+    }
+    const variants: VariantSet = pending?.set ?? { colorIds: state.colorIds, sizeIds: state.sizeIds, matrix: state.matrix };
+
     setSubmitting(true);
     try {
       const response = await fetch("/api/admin/products", {
         method: isEdit ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(buildPayload()),
+        body: JSON.stringify(buildPayload(variants)),
       });
       const data: { error?: string; warning?: string; data?: { id?: string } } = await response.json();
       if (!response.ok) {
@@ -1440,7 +1456,7 @@ export function ProductFormModal({
       // Colour media, only the product's current colours, only when changed.
       if (savedId) {
         const names = new Set(
-          colors.filter((c) => state.colorIds.includes(c.id)).map((c) => c.name.trim().toLowerCase()),
+          colors.filter((c) => variants.colorIds.includes(c.id)).map((c) => c.name.trim().toLowerCase()),
         );
         const toEntry = (key: string): string | undefined => {
           if (isEdit) return key;
@@ -2294,6 +2310,7 @@ export function ProductFormModal({
                 onSizeGroupChange: setSizeGroupPicked,
                 makeColor,
                 makeSize,
+                onPendingChange: onPendingVariants,
               }}
             />
           </div>
