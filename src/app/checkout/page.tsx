@@ -4,7 +4,7 @@ import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } fr
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AlertCircle, ArrowLeft, Check, Coins, Loader2, Lock, MapPin, ShieldCheck, Tag, Truck } from "lucide-react";
+import { AlertCircle, ArrowLeft, Check, Coins, Loader2, Lock, MapPin, ShieldCheck, Sparkles, Tag, Truck } from "lucide-react";
 import { useCartStore } from "@/lib/store/cart-store";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
@@ -24,6 +24,7 @@ import { openPaymentPopup } from "@/lib/payments/popup";
 import type { CartItem, PaymentPlan } from "@/types";
 import { maxRedeemable, pointsValue, type LoyaltyRules } from "@/lib/loyalty";
 import { normalizeBdPhone } from "@/lib/phone";
+import { PREFILL_EVENT, takePrefill, type CheckoutPrefill } from "@/lib/webmcp/checkout-prefill";
 
 /**
  * One-page checkout (roadmap Phase 1.1).
@@ -112,6 +113,9 @@ function CheckoutInner() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   // Phone: the summary opens from its total line at the top.
   const [summaryOpen, setSummaryOpen] = useState(false);
+  // Details the browser's AI assistant filled in (WebMCP fill_checkout); the shopper still places the order.
+  const prefill = useRef<CheckoutPrefill | null>(null);
+  const [agentFilled, setAgentFilled] = useState(false);
   const sessionId = useRef<string>("");
   const initiated = useRef(false);
 
@@ -163,6 +167,34 @@ function CheckoutInner() {
           line: data.address_line ?? "",
         });
       });
+  }, [user]);
+
+  // Filled by the browser's AI assistant (lib/webmcp/checkout-prefill.ts): on
+  // open, when it fills again while the page is open, and once more after the
+  // signed-in details above load, so they don't overwrite what the shopper gave it.
+  useEffect(() => {
+    const apply = (p: CheckoutPrefill | null) => {
+      if (!p) return;
+      prefill.current = p;
+      if (p.name) setName(p.name);
+      if (p.phone) setPhone(p.phone);
+      if (p.email) setEmail(p.email);
+      if (p.district) {
+        setAddress((cur) => ({
+          division: p.division ?? cur.division,
+          district: p.district ?? cur.district,
+          thana: p.thana ?? "",
+          line: p.line ?? cur.line,
+        }));
+      } else if (p.line) setAddress((cur) => ({ ...cur, line: p.line! }));
+      if (p.notes) setNotes(p.notes);
+      setErrors({});
+      setAgentFilled(true);
+    };
+    apply(takePrefill() ?? prefill.current);
+    const onFill = (e: Event) => apply(takePrefill() ?? ((e as CustomEvent<CheckoutPrefill>).detail || null));
+    window.addEventListener(PREFILL_EVENT, onFill);
+    return () => window.removeEventListener(PREFILL_EVENT, onFill);
   }, [user]);
 
   // The signed-in customer's points, for the "use points" box.
@@ -486,6 +518,11 @@ function CheckoutInner() {
                   <GoogleSignInButton returnTo={buyNowMode ? "/checkout?mode=buynow" : "/checkout"} />
                 </div>
               </section>
+            )}
+            {agentFilled && (
+              <p role="status" className="text-sm bg-accent-gold/10 border border-accent-gold/40 text-on-surface rounded-xl px-3 py-2.5 flex items-start gap-2">
+                <Sparkles className="w-4 h-4 mt-0.5 shrink-0 text-gold-ink" /> {t("buy.checkout.agentFilled")}
+              </p>
             )}
             {user && (
               <p className="text-xs text-text-muted flex items-center gap-1.5">

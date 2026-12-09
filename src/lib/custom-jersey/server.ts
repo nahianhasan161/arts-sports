@@ -239,6 +239,23 @@ export async function moveOrder(
 }
 
 /**
+ * A staff correction that does not change the status: kept in custom_order_events
+ * with from_status = to_status, so the History list shows what was changed and by whom.
+ */
+export async function logOrderEdit(order: Pick<OrderRow, "id" | "status">, actor: Actor, changes: string[]): Promise<void> {
+  if (changes.length === 0) return;
+  const db = getServiceSupabase();
+  await db.from("custom_order_events").insert({
+    custom_order_id: order.id,
+    from_status: order.status,
+    to_status: order.status,
+    actor: actor.kind,
+    actor_id: actor.id ?? null,
+    note: `Edited: ${changes.join("; ")}`.slice(0, 4000),
+  });
+}
+
+/**
  * An approved order whose advance is already covered (no advance, or paid enough) goes
  * into the production queue now, like the payment RPC does when the advance comes in.
  * Returns true when it moved.

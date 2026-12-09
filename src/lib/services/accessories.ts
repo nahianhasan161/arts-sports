@@ -3,8 +3,8 @@ import { getPublicSupabase } from "@/lib/supabase/public";
 
 /**
  * Accessories by sport for the home page. An accessory is an ordinary product
- * in the top-level category whose slug contains "accessories"; that category's
- * sub-categories are the sports (Football, Cricket, ...). Staff manage both on
+ * in the top-level category whose slug contains "accessories"; the tabs are
+ * the product's sport (`products.sport_id` → `sports`). Staff manage both on
  * the Categories page. Cookie-free, so the home page stays cacheable.
  */
 
@@ -49,23 +49,23 @@ export async function getAccessoryShowcase(): Promise<AccessoryShowcaseData | nu
   const parent = parents?.find((c) => c.slug === "accessories") ?? parents?.[0];
   if (!parent) return null;
 
+  // Tabs = the product's sport (Product form → Sport, table `sports`), not sub-categories.
   const { data: sportRows } = await db
-    .from("categories")
-    .select("id, slug, name, name_bn")
-    .eq("parent_id", parent.id)
+    .from("sports")
+    .select("id, slug, name:name_en, name_bn")
     .eq("is_active", true)
     .order("display_order")
-    .order("name");
+    .order("name_en");
   const sports = (sportRows ?? []) as AccessorySport[];
 
   const read = async (sportId: string | null) => {
     let q = db
       .from("products")
-      .select("id, slug, title, title_bn, price, original_price, images, stock, sport_id:sub_category_id")
+      .select("id, slug, title, title_bn, price, original_price, images, stock, sport_id")
       .is("deleted_at", null)
       .eq("status", "published")
       .eq("category_id", parent.id);
-    q = sportId ? q.eq("sub_category_id", sportId) : q.is("sub_category_id", null);
+    q = sportId ? q.eq("sport_id", sportId) : q.is("sport_id", null);
     const { data } = await q.order("published_at", { ascending: false, nullsFirst: false }).limit(PER_SPORT);
     return (data ?? []) as AccessoryItem[];
   };

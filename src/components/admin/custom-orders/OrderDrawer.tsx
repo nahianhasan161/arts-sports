@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { OrderDesigns } from "@/components/custom-jersey/OrderDesigns";
-import { AlertCircle, ArrowLeft, ArrowRight, Copy, Download, ImagePlus, Loader2, X } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, Copy, Download, ImagePlus, Loader2, Pencil, X } from "lucide-react";
 import { JerseyPreview } from "@/components/custom-jersey/JerseyPreview";
 import { measureText, sizeLabel, sizeSummary } from "@/lib/custom-jersey/pricing";
-import { BEFORE_APPROVAL, STAFF_TRANSITIONS, isOverdue, logoTypeOf, type LogoType, type CustomOrderDetail, type CustomOrderStatus, type Pattern } from "@/lib/custom-jersey/types";
+import { BEFORE_APPROVAL, CLOSED, SIZES, BOYS_SIZES, STAFF_TRANSITIONS, isOverdue, logoTypeOf, type LogoType, type CustomOrderDetail, type CustomOrderStatus, type Pattern } from "@/lib/custom-jersey/types";
 import { STATUS_LABEL, taka } from "./labels";
 import { maxRedeemable, pointsValue, type LoyaltyRules } from "@/lib/loyalty";
 
@@ -62,6 +62,7 @@ export function OrderDrawer({
   const [pay, setPay] = useState({ amount: "", method: "cash", trx_id: "", note: "" });
   const [side, setSide] = useState<"front" | "back">("front");
   const [galleryCaption, setGalleryCaption] = useState("");
+  const [editing, setEditing] = useState(false);
 
   const apply = useCallback((json: Payload) => {
     setData(json);
@@ -203,8 +204,21 @@ export function OrderDrawer({
           <div className="p-4 flex flex-col gap-5">
             {/* Customer */}
             <section className="bg-surface-card rounded-xl border border-border-light p-4">
-              <h3 className={sectionTitle}>Customer</h3>
-              <p className="text-sm font-semibold">{o.customer_name}</p>
+              <div className="flex items-center justify-between">
+                <h3 className={`${sectionTitle} mb-0`}>Customer</h3>
+                {!CLOSED.includes(o.status) && !editing && (
+                  <button className={outline} onClick={() => setEditing(true)}><Pencil className="w-3.5 h-3.5" /> Edit order</button>
+                )}
+              </div>
+              {editing && (
+                <EditDetails
+                  order={o}
+                  busy={busy !== null}
+                  onCancel={() => setEditing(false)}
+                  onSave={async (body) => { if (await act("edit", body)) setEditing(false); }}
+                />
+              )}
+              <p className="text-sm font-semibold mt-2">{o.customer_name}</p>
               <p className="text-sm">
                 <a href={`tel:${o.customer_phone}`} className="underline underline-offset-2 tabular-nums">{o.customer_phone}</a>
                 {" · "}
@@ -550,8 +564,8 @@ export function OrderDrawer({
                 {o.events.map((e) => (
                   <li key={e.id} className="flex flex-wrap gap-x-2">
                     <span className="text-text-muted tabular-nums">{new Date(e.created_at).toLocaleString("en-GB")}</span>
-                    <strong>{STATUS_LABEL[e.to_status as CustomOrderStatus] ?? e.to_status}</strong>
-                    <span className="text-text-muted">by {e.actor}{e.note ? ` · ${e.note}` : ""}</span>
+                    <strong>{e.from_status === e.to_status ? "Edited" : STATUS_LABEL[e.to_status as CustomOrderStatus] ?? e.to_status}</strong>
+                    <span className="text-text-muted">by {e.actor}{e.note ? ` · ${e.from_status === e.to_status ? e.note.replace(/^Edited: /, "") : e.note}` : ""}</span>
                   </li>
                 ))}
               </ul>
@@ -591,5 +605,104 @@ function AdvancePicker({ total, current, busy, onSave }: { total: number; curren
         <button type="button" className={chip(false)} disabled={busy || !ownOk} onClick={() => ownAmount !== null && void onSave(ownAmount).then((ok) => ok && setOwn(""))}>Set</button>
       </div>
     </div>
+  );
+}
+
+type RosterEdit = { id: string; player_name: string; player_number: string; size: string; sleeve: "short" | "full"; pant_size?: string };
+
+/** Fix mistakes in what was taken: customer, delivery, date, notes and the team list. The server logs every change. */
+function EditDetails({ order: o, busy, onCancel, onSave }: { order: CustomOrderDetail; busy: boolean; onCancel: () => void; onSave: (body: Record<string, unknown>) => Promise<void> }) {
+  const [f, setF] = useState({
+    customer_name: o.customer_name,
+    customer_phone: o.customer_phone,
+    customer_email: o.customer_email ?? "",
+    delivery_method: o.delivery_method,
+    delivery_zone: o.delivery_zone ?? "dhaka",
+    delivery_address: o.delivery_address ?? "",
+    needed_by: o.needed_by ?? "",
+    notes: o.notes ?? "",
+  });
+  const [roster, setRoster] = useState<RosterEdit[]>(() =>
+    o.roster.map((r) => ({ id: r.id, player_name: r.player_name ?? "", player_number: r.player_number ?? "", size: r.size, sleeve: r.sleeve, ...("pant_size" in r ? { pant_size: r.pant_size ?? "" } : {}) }))
+  );
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((p) => ({ ...p, [k]: e.target.value }));
+  const setRow = (i: number, patch: Partial<RosterEdit>) => setRoster((rows) => rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const sizes = [...SIZES, ...BOYS_SIZES, "CUSTOM"];
+  const label = "text-xs font-semibold flex flex-col gap-1";
+
+  return (
+    <form
+      className="mt-3 flex flex-col gap-3 bg-surface-subtle/50 rounded-lg p-3 border border-border-light"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void onSave({ ...f, delivery_zone: f.delivery_method === "pickup" ? null : f.delivery_zone, roster });
+      }}
+    >
+      <div className="grid sm:grid-cols-2 gap-3">
+        <label className={label}>Name<input className={field} value={f.customer_name} onChange={set("customer_name")} required minLength={2} /></label>
+        <label className={label}>Phone<input className={`${field} tabular-nums`} value={f.customer_phone} onChange={set("customer_phone")} required inputMode="tel" /></label>
+        <label className={label}>Email<input className={field} type="email" value={f.customer_email} onChange={set("customer_email")} /></label>
+        <label className={label}>Needed by<input className={field} type="date" value={f.needed_by} onChange={set("needed_by")} /></label>
+        <label className={label}>
+          Delivery
+          <select className={field} value={f.delivery_method} onChange={set("delivery_method")}>
+            <option value="delivery">Delivery</option>
+            <option value="pickup">Collects from the shop</option>
+          </select>
+        </label>
+        {f.delivery_method === "delivery" && (
+          <label className={label}>
+            Area
+            <select className={field} value={f.delivery_zone} onChange={set("delivery_zone")}>
+              <option value="dhaka">Inside Dhaka</option>
+              <option value="outside">Outside Dhaka</option>
+            </select>
+          </label>
+        )}
+      </div>
+      {f.delivery_method === "delivery" && (
+        <label className={label}>Address<textarea className={field} rows={2} value={f.delivery_address} onChange={set("delivery_address")} /></label>
+      )}
+      <label className={label}>Customer notes<textarea className={field} rows={3} value={f.notes} onChange={set("notes")} /></label>
+      <p className="text-[11px] text-text-muted">Changing the area does not change the delivery charge; set that under Payments if needed.</p>
+
+      {roster.length > 0 && (
+        <div>
+          <p className="text-xs font-semibold mb-1">Team list</p>
+          <div className="max-h-72 overflow-y-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="text-left text-[11px] uppercase text-text-muted"><th>#</th><th>Name</th><th>No.</th><th>Size</th><th>Sleeve</th>{roster.some((r) => r.pant_size !== undefined) && <th>Pant</th>}</tr></thead>
+              <tbody>
+                {roster.map((r, i) => (
+                  <tr key={r.id} className="border-t border-border-light">
+                    <td className="py-1 pr-1 text-text-muted tabular-nums">{i + 1}</td>
+                    <td className="pr-1"><input className={`${field} w-full py-1`} value={r.player_name} maxLength={40} onChange={(e) => setRow(i, { player_name: e.target.value })} /></td>
+                    <td className="pr-1"><input className={`${field} w-14 py-1 tabular-nums`} value={r.player_number} maxLength={4} onChange={(e) => setRow(i, { player_number: e.target.value })} /></td>
+                    <td className="pr-1">
+                      <select className={`${field} py-1`} value={r.size} onChange={(e) => setRow(i, { size: e.target.value })}>
+                        {!sizes.includes(r.size) && <option value={r.size}>{r.size}</option>}
+                        {sizes.map((s) => <option key={s} value={s}>{s}</option>)}
+                      </select>
+                    </td>
+                    <td className="pr-1">
+                      <select className={`${field} py-1`} value={r.sleeve} onChange={(e) => setRow(i, { sleeve: e.target.value as RosterEdit["sleeve"] })}>
+                        <option value="short">short</option>
+                        <option value="full">full</option>
+                      </select>
+                    </td>
+                    {r.pant_size !== undefined && <td><input className={`${field} w-16 py-1`} value={r.pant_size} maxLength={12} onChange={(e) => setRow(i, { pant_size: e.target.value })} /></td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      <div className="flex gap-2 justify-end">
+        <button type="button" className={outline} disabled={busy} onClick={onCancel}>Cancel</button>
+        <button type="submit" className={primary} disabled={busy}>{busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null} Save changes</button>
+      </div>
+    </form>
   );
 }

@@ -28,6 +28,19 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 
 ## In Progress (uncommitted)
 
+- 2026-12-09 WebMCP phase 1 (read-only tools for the browser's AI assistant): `lib/webmcp/api.ts` (feature-detects `document.modelContext` / `navigator.modelContext`,
+  handles `registerTool` handle / `unregisterTool` / `provideContext` variants, no polyfill), `lib/webmcp/tools.ts` (search_products, get_product_details,
+  get_delivery_fee, estimate_custom_jersey, track_order, get_store_info), mounted by `components/seo/WebMcp.tsx` in the root layout (not /admin, /preview/;
+  tools code lazy-loaded only when the browser has WebMCP; `NEXT_PUBLIC_WEBMCP=off` turns it off). Same reads as the pages: Supabase public key,
+  saved `/api/custom-jersey/config`, `/api/track` on shop-api; nothing reaches the Next.js Worker. Tested in headless Chrome with a stubbed modelContext
+  against dev: all 6 register, answers correct, survive client navigation.
+  Phase 2 done same day: `lib/webmcp/cart-tools.ts` (add_to_cart with the product page's colour/size/stock/price rules, get_cart, update_cart_item,
+  fill_checkout). fill_checkout checks phone + district/thana (English or Bangla, via bd-geo), hands details over with `lib/webmcp/checkout-prefill.ts`
+  (sessionStorage + event), opens /checkout, closes the cart drawer; the checkout page fills its fields and shows a notice (`buy.checkout.agentFilled`).
+  It never submits: shopper presses Place order. Note: a filled valid phone triggers the normal lead capture (`/api/checkout/lead`), same as typing.
+  Tested in headless Chrome (stubbed modelContext) against dev: full flow search → add → qty → fill → form filled + notice, refill while on checkout,
+  error paths (missing colour, bad thana, bad phone, unknown item). Not tested: a product with sizes in stock (dev DB had none).
+- 2026-12-09 Custom order edit: drawer "Edit order" (customer name/phone/email, delivery, area, address, needed-by, notes, team list name/no./size/sleeve/pant) via PATCH action `edit`; not on delivered/rejected/cancelled. Every edit (and the old `update` action) is logged in `custom_order_events` with from_status = to_status (`logOrderEdit`), shown as "Edited" in History. No migration.
 - 2026-12-05 Shop contact editable on Admin → Settings (app_settings `store_*`, no migration). New defaults: 01911904618, artssportsbd@gmail.com,
   Bahrain Shopping Center, Tongi 1710 + Google Maps link. Header/footer/policy pages/order + custom pages/JSON-LD/llms.txt/receipts read it;
   removed placeholder +880-1700-000000 and support@/corporate@artssports.com. Static pages update after "Publish site".

@@ -103,11 +103,10 @@ export function AccessoryShowcase({ data }: { data: AccessoryShowcaseData }) {
   );
   const ids = useMemo(() => data.items.map((i) => i.id), [data]);
   const live = useLiveBadges(ids);
-  const activeSport = sports.find((s) => s.id === active);
 
   const chip = (on: boolean) =>
     `sp-chip ${on ? "sp-on" : ""} shrink-0 h-9 inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider`;
-  const href = `/shop?category=${encodeURIComponent(data.categorySlug)}${activeSport ? `&sub=${encodeURIComponent(activeSport.name)}` : ""}`;
+  const href = `/shop?category=${encodeURIComponent(data.categorySlug)}`;
 
   return (
     <section id="accessories" className="max-w-container-max mx-auto px-4 sm:px-6 pt-16 sm:pt-24 w-full scroll-mt-20">

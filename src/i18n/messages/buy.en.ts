@@ -48,6 +48,7 @@ export const buyEn = {
     google: "Sign in with Google",
     googleText: "Your name and last address are filled in for you. You can also order without an account below.",
     signedIn: "Signed in as {email}",
+    agentFilled: "Your browser's assistant filled in these details. Please check them, then press Place order yourself.",
     details: "Your details",
     name: "Full name",
     phone: "Mobile number",

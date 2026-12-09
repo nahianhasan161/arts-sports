@@ -9,6 +9,7 @@ import {
   dueFor,
   findOrder,
   loadDetail,
+  logOrderEdit,
   moveOrder,
   notifyCustomOrder,
   queueIfAdvanceCovered,
@@ -17,7 +18,8 @@ import {
   type OrderRow,
 } from "@/lib/custom-jersey/server";
 import { parseAdvance } from "@/lib/custom-jersey/pricing";
-import { BEFORE_APPROVAL, orderTotal, STAFF_TRANSITIONS, STATUSES, type CustomOrderStatus } from "@/lib/custom-jersey/types";
+import { normalizeBdPhone } from "@/lib/phone";
+import { BEFORE_APPROVAL, CLOSED, orderTotal, STAFF_TRANSITIONS, STATUSES, type CustomOrderStatus } from "@/lib/custom-jersey/types";
 import { formatMoney, resolveLocale } from "@/i18n";
 import { loadLoyaltyRules } from "@/lib/loyalty-server";
 import { POINTS_NOT_SET_UP, explainPointsError, pointsNotSetUp } from "@/lib/loyalty";
@@ -29,11 +31,45 @@ import { POINTS_NOT_SET_UP, explainPointsError, pointsNotSetUp } from "@/lib/loy
  *         send_mockup   { images: paths[], note?, final_price }
  *         update        { final_price?, delivery_charge?, advance_amount?, assigned_to?, due_date?, staff_note? }
  *                       advance_amount: 0..total (0 = no advance); only until production starts
+ *         edit          { customer_name?, customer_phone?, customer_email?, delivery_method?, delivery_zone?,
+ *                         delivery_address?, needed_by?, notes?, roster?: [{ id, player_name, player_number, size, sleeve, pant_size? }] }
+ *                       fix mistakes in what was taken; every change is written to History
  *         message       { body }
  *         payment       { amount, method, kind?, trx_id?, note? }   cash/card/wallet taken by staff
  *         gallery_add   { image: path, caption? }       needs the customer's consent
  *         points        { points }                      loyalty points off the price (0 = give them back)
  */
+
+const FIELD_LABEL: Record<string, string> = {
+  customer_name: "name",
+  customer_phone: "phone",
+  customer_email: "email",
+  delivery_method: "delivery",
+  delivery_zone: "area",
+  delivery_address: "address",
+  needed_by: "needed by",
+  notes: "notes",
+  final_price: "final price",
+  delivery_charge: "delivery charge",
+  advance_amount: "advance",
+  assigned_to: "responsible",
+  due_date: "due date",
+  staff_note: "staff note",
+};
+
+/** "label: old → new" for every field the patch really changes. */
+function diffFields(before: Record<string, unknown>, patch: Record<string, unknown>): string[] {
+  const show = (v: unknown) => {
+    if (v === null || v === undefined || v === "") return "—";
+    const s = String(v);
+    return s.length > 80 ? `${s.slice(0, 80)}…` : s;
+  };
+  const same = (a: unknown, b: unknown) =>
+    (a ?? "") === (b ?? "") || (typeof b === "number" && a !== null && a !== undefined && Number(a) === b);
+  return Object.entries(patch)
+    .filter(([k, v]) => !same(before[k], v))
+    .map(([k, v]) => (k === "notes" || k === "staff_note" || k === "assigned_to" ? `${FIELD_LABEL[k] ?? k}: changed` : `${FIELD_LABEL[k] ?? k}: ${show(before[k])} → ${show(v)}`));
+}
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 const PAY_METHODS = ["cash", "card", "bkash", "nagad", "bank", "cod"];
@@ -180,6 +216,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         if (Object.keys(patch).length === 0) return bad("Nothing to change");
         const { error } = await db.from("custom_orders").update(patch).eq("id", order.id);
         if (error) return bad(error.message, 500);
+        await logOrderEdit(order, staff, diffFields(order as unknown as Record<string, unknown>, patch));
         // Waiting for an advance that is now 0 (or already paid): start production.
         if (advanceSet && order.status === "approved") {
           const note = Number(patch.advance_amount) === 0 ? "No advance" : "Advance changed; already paid";
@@ -187,6 +224,90 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
             await notifyCustomOrder(order, "custom_stage", { stage: stageLabel("queued", order.locale) });
           }
         }
+        break;
+      }
+
+      case "edit": {
+        if (CLOSED.includes(order.status)) return bad("A finished or cancelled order cannot be edited");
+        const patch: Record<string, unknown> = {};
+        if (b.customer_name !== undefined) {
+          const v = text(b.customer_name, 120);
+          if (v.length < 2) return bad("Enter the customer's name");
+          patch.customer_name = v;
+        }
+        if (b.customer_phone !== undefined) {
+          const v = normalizeBdPhone(text(b.customer_phone, 20));
+          if (!v) return bad("Phone must look like 01XXXXXXXXX");
+          patch.customer_phone = v;
+        }
+        if (b.customer_email !== undefined) {
+          const v = text(b.customer_email, 200);
+          if (v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return bad("Email is not valid");
+          patch.customer_email = v || null;
+        }
+        if (b.delivery_method !== undefined) {
+          if (b.delivery_method !== "delivery" && b.delivery_method !== "pickup") return bad("Choose delivery or pickup");
+          patch.delivery_method = b.delivery_method;
+        }
+        if (b.delivery_zone !== undefined) {
+          if (b.delivery_zone !== null && b.delivery_zone !== "" && b.delivery_zone !== "dhaka" && b.delivery_zone !== "outside") return bad("Choose the delivery area");
+          patch.delivery_zone = b.delivery_zone || null;
+        }
+        if (b.delivery_address !== undefined) patch.delivery_address = text(b.delivery_address, 500) || null;
+        if (b.needed_by !== undefined) {
+          const d = text(b.needed_by, 10);
+          if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) return bad("Needed-by is not a valid date");
+          patch.needed_by = d || null;
+        }
+        if (b.notes !== undefined) patch.notes = text(b.notes, 4000) || null;
+
+        const changes = diffFields(order as unknown as Record<string, unknown>, patch);
+        for (const k of Object.keys(patch)) if (!changes.some((c) => c.startsWith(`${FIELD_LABEL[k] ?? k}:`))) delete patch[k];
+
+        // Team list: change name / number / size / sleeve / pant of existing rows.
+        const rosterUpdates: { id: string; row: Record<string, unknown> }[] = [];
+        if (Array.isArray(b.roster)) {
+          const detail = await loadDetail(order, "staff");
+          const byId = new Map(detail.roster.map((r, i) => [r.id, { r, n: i + 1 }]));
+          for (const raw of b.roster.slice(0, 2000) as Record<string, unknown>[]) {
+            const hit = byId.get(String(raw?.id ?? ""));
+            if (!hit) continue;
+            const row: Record<string, unknown> = {};
+            const diffs: string[] = [];
+            const set = (key: string, label: string, v: unknown, old: unknown) => {
+              if ((v ?? "") === (old ?? "")) return;
+              row[key] = v;
+              diffs.push(`${label} ${old || "—"} → ${v || "—"}`);
+            };
+            if (raw.player_name !== undefined) set("player_name", "name", text(raw.player_name, 40) || null, hit.r.player_name);
+            if (raw.player_number !== undefined) set("player_number", "no.", text(raw.player_number, 4) || null, hit.r.player_number);
+            if (raw.size !== undefined) {
+              const v = text(raw.size, 12);
+              if (!v) return bad(`Row ${hit.n}: choose a size`);
+              set("size", "size", v, hit.r.size);
+            }
+            if (raw.sleeve !== undefined) {
+              if (raw.sleeve !== "short" && raw.sleeve !== "full") return bad(`Row ${hit.n}: sleeve must be short or full`);
+              set("sleeve", "sleeve", raw.sleeve, hit.r.sleeve);
+            }
+            if (raw.pant_size !== undefined && "pant_size" in hit.r) set("pant_size", "pant", text(raw.pant_size, 12) || null, hit.r.pant_size);
+            if (diffs.length) {
+              rosterUpdates.push({ id: hit.r.id, row });
+              changes.push(`player ${hit.n}: ${diffs.join(", ")}`);
+            }
+          }
+        }
+
+        if (changes.length === 0) return bad("Nothing to change");
+        if (Object.keys(patch).length) {
+          const { error } = await db.from("custom_orders").update(patch).eq("id", order.id).eq("status", order.status);
+          if (error) return bad(error.message, 500);
+        }
+        for (const u of rosterUpdates) {
+          const { error } = await db.from("custom_order_roster").update(u.row).eq("id", u.id).eq("custom_order_id", order.id);
+          if (error) return bad(error.message, 500);
+        }
+        await logOrderEdit(order, staff, changes);
         break;
       }
 

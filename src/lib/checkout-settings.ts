@@ -30,6 +30,11 @@ async function read(): Promise<CheckoutSettings> {
   return error || !data ? DEFAULT_CHECKOUT_SETTINGS : { ...DEFAULT_CHECKOUT_SETTINGS, ...(data as Partial<CheckoutSettings>) };
 }
 
+/** The settings once, outside React (shared cache with the hook). */
+export function loadCheckoutSettings(): Promise<CheckoutSettings> {
+  return load();
+}
+
 function load(): Promise<CheckoutSettings> {
   if (!cache) {
     cache = read();

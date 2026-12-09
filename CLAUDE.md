@@ -143,6 +143,8 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
   `workers/shop-api/routes.ts` + guard `SHOP_API_ROUTES` (build fails if they differ). Order pages are shells: `/order/[id]/confirmed`
   (`OrderConfirmedLoader` + `api/orders/[id]/confirmation`, data `lib/orders/confirmation.ts`), `/custom-jersey/order/[token]`;
   `/account` is guarded in the browser (`components/account/AccountGate.tsx`), middleware guards only `/admin`.
+- WebMCP (browser AI assistant tools): `lib/webmcp/` (`tools.ts` read-only, `cart-tools.ts` cart + `fill_checkout` → `checkout-prefill.ts` → checkout page; never places the order),
+  mounted by `components/seo/WebMcp.tsx`; API name still moving, only `api.ts` touches it.
 - Stores: `lib/store/` (cart, wishlist)
 - DB schema: `supabase/migrations/*.sql` is the truth. `supabase/schema.sql` is old/legacy.
 - `scripts/` = one-off diag/test scripts; ignore unless relevant.
