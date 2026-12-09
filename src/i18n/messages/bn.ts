@@ -27,6 +27,7 @@ export const bn: SiteMessages = {
   },
   customJersey: {
     title: "কাস্টম জার্সি",
+    adminBar: { text: "আপনি স্টাফ হিসেবে লগইন করা। এই পেজের design, কাপড় আর দাম বদলাতে বা নতুন যোগ করতে পারেন।", edit: "পেজ এডিট" },
     steps: {
       one: "নিজের design পাঠান বা আমাদের থেকে একটা বাছুন",
       two: "আমাদের designer mockup আর চূড়ান্ত দাম পাঠাবে",

@@ -41,7 +41,7 @@ async function uploadImage(file: File, kind: "fabric"): Promise<string> {
   return json.path as string;
 }
 
-export default function CustomJerseySetupPage() {
+export function CustomJerseySetup({ embedded = false }: { embedded?: boolean } = {}) {
   const [setup, setSetup] = useState<Setup | null>(null);
   const [pricing, setPricing] = useState<PricingConfig | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -127,7 +127,7 @@ export default function CustomJerseySetupPage() {
   return (
     <div className="p-space-base max-w-4xl space-y-8">
       <div>
-        <Link href="/admin/online/custom-orders" className="inline-flex items-center gap-1 text-xs text-text-muted mb-2"><ArrowLeft className="w-3.5 h-3.5" /> Custom orders</Link>
+        {!embedded && <Link href="/admin/online/custom-orders" className="inline-flex items-center gap-1 text-xs text-text-muted mb-2"><ArrowLeft className="w-3.5 h-3.5" /> Custom orders</Link>}
         <h1 className="font-display text-xl uppercase font-bold text-primary mb-1">Custom jersey setup</h1>
         <p className="text-sm text-text-muted">Fabrics, the price table and the design templates customers can pick. The site shows these prices as an estimate; the final price is set on each order.</p>
         {error && <div className="flex items-center gap-2 text-sm text-badge-discount bg-badge-discount/10 rounded-lg px-3 py-2 mt-3" role="alert"><AlertCircle className="w-4 h-4 shrink-0" /> {error}</div>}

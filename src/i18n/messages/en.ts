@@ -33,6 +33,7 @@ export const en = {
   },
   customJersey: {
     title: "Custom jersey",
+    adminBar: { text: "You are signed in as staff. Change the designs, fabrics and prices on this page.", edit: "Edit page" },
     steps: {
       one: "Send your design or pick one of ours",
       two: "Our designer sends a mockup and the final price",

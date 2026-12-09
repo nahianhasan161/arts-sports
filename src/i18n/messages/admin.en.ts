@@ -140,6 +140,13 @@ export const adminEn = {
     settings: { name: "Settings", desc: "Delivery charges, shop details and other switches." },
     help: { name: "How to use", desc: "Step-by-step guides for every job in this panel." },
   },
+  pageEdit: {
+    title: "Edit custom jersey page",
+    designs: "Designs",
+    setup: "Fabrics & prices",
+    close: "Close",
+    note: "Saved changes show on the page after you publish.",
+  },
   publish: {
     title: "Publish site",
     desc: "Shoppers see the website from a copy saved when it was last published. Press this after you add or edit products, prices, pictures or pages; the new copy is live in about 3 minutes. Stock and price on product pages update by themselves.",

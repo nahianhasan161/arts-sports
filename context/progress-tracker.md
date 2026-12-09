@@ -28,6 +28,11 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 
 ## In Progress (uncommitted)
 
+- 2026-12-09 "Edit page" on /custom-jersey for staff: `components/custom-jersey/AdminEditBar.tsx` (strip above the hero; shows for admins, or staff
+  with `custom_orders.manage` via `my_permissions()` straight from Supabase, so shoppers make no extra request) opens the lazy-loaded
+  `components/admin/custom-jersey/PageEditor.tsx`: full-screen panel, tabs Designs (`DesignCatalog`) / Fabrics & prices (`CustomJerseySetup`,
+  moved out of `app/admin/online/custom-jersey/page.tsx`, which now wraps it) + the Publish site card (changes show after publish).
+  Text: `customJersey.adminBar.*`, `admin.pageEdit.*`. No migration, no new API. tsc + eslint clean; not clicked through signed in yet.
 - 2026-12-09 Cloudflare Workers AI writer + "Free limits & usage" page. `lib/ai/json.ts` = provider switch (Cloudflare when
   `CLOUDFLARE_AI_ACCOUNT_ID` + `CLOUDFLARE_AI_TOKEN` set, else Claude, `AI_PROVIDER` to force). `lib/ai/cloudflare.ts` calls the OpenAI-style
   `/ai/v1/chat/completions` with the photo as a data: URI (thumbnail first), JSON asked for in the prompt and parsed leniently (no

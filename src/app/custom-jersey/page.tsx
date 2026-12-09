@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { CustomJerseyForm } from "@/components/custom-jersey/CustomJerseyForm";
+import { AdminEditBar } from "@/components/custom-jersey/AdminEditBar";
 import { CustomHero, CustomSteps, OrderHeading, PopularDesigns } from "@/components/custom-jersey/CustomLanding";
 import { getPublicCatalogue, getPublicFabrics, startPrice } from "@/lib/custom-jersey/designs-public";
 import { loadPublicPricing } from "@/lib/custom-jersey/server";
@@ -26,6 +27,7 @@ export default async function CustomJerseyPage() {
 
   return (
     <div className="flex flex-col w-full pb-40 lg:pb-24">
+      <AdminEditBar />
       <CustomHero startPrice={startPrice(fabrics, p)} advancePercent={p.advance_percent} normalDays={p.rush.normal_days} freeRevisions={p.free_revisions} />
       <CustomSteps advancePercent={p.advance_percent} />
       <PopularDesigns designs={catalogue.designs} categories={catalogue.categories} />
