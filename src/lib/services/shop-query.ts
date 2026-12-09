@@ -2,7 +2,8 @@ import { getCategories, getProducts, getProductsCount } from "@/lib/services/pro
 import { resolveTermProductIds, TERM_TYPES, type TermType } from "@/lib/services/catalog";
 import { getPublicSupabase } from "@/lib/supabase/public";
 import { searchProductIds } from "@/lib/services/search";
-import { parseSport, sportFilter } from "@/lib/sports";
+import { parseSportSlug, productInSport, sportFilter, type SportRow } from "@/lib/sports";
+import { findSport, getStoreSports } from "@/lib/services/sports";
 import type { Category, Product, ProductSize } from "@/types";
 
 type Params = { [key: string]: string | string[] | undefined } | URLSearchParams;
@@ -26,7 +27,8 @@ export function parseShopFilters(p: Params) {
   }
   const sizes = read(p, "sizes")?.split(",").map((s) => s.trim()).filter(Boolean) ?? [];
   return {
-    sport: parseSport(read(p, "sport")),
+    /** Slug of a sport in the `sports` table; resolve() looks it up. */
+    sport: parseSportSlug(read(p, "sport")),
     category: read(p, "category") ?? "all",
     query: read(p, "q") ?? read(p, "search") ?? "",
     subCategory: read(p, "sub") ?? "",
@@ -68,6 +70,9 @@ interface FacetRow {
   id: string;
   category: string;
   sub_category: string | null;
+  title: string | null;
+  tags: string[] | null;
+  sport_id?: string | null;
   price: number;
   stock: number | null;
   sizes: ProductSize[] | null;
@@ -79,19 +84,21 @@ const FACET_ROWS = 1000;
 const MAX_EXCLUDED = 150;
 
 /** The products the filters choose from: this search, sport, deals and team, in any category. */
-async function facetRows(f: ShopFilters, productIds: string[] | null): Promise<FacetRow[]> {
+async function facetRows(f: ShopFilters, productIds: string[] | null, sport: SportRow | null): Promise<FacetRow[]> {
   const db = getPublicSupabase();
   if (!db || (productIds && productIds.length === 0)) return [];
-  let q = db
-    .from("products")
-    .select("id, category, sub_category, price, stock, sizes")
-    .is("deleted_at", null)
-    .eq("status", "published");
-  if (productIds) q = q.in("id", productIds);
-  if (f.sport) q = q.or(sportFilter(f.sport));
-  if (f.dealsOnly) q = q.gt("discount_percent", 0);
-  const { data, error } = await q.order("published_at", { ascending: false, nullsFirst: false }).limit(FACET_ROWS);
-  return error ? [] : ((data ?? []) as FacetRow[]);
+  const read = (columns: string) => {
+    let q = db.from("products").select(columns).is("deleted_at", null).eq("status", "published");
+    if (productIds) q = q.in("id", productIds);
+    if (sport) q = q.or(sportFilter(sport));
+    if (f.dealsOnly) q = q.gt("discount_percent", 0);
+    return q.order("published_at", { ascending: false, nullsFirst: false }).limit(FACET_ROWS);
+  };
+  const base = "id, category, sub_category, title, tags, price, stock, sizes";
+  let { data, error } = await read(`${base}, sport_id`);
+  // Before SQL 20261202100000 there is no sport_id: words only.
+  if (error && !sport?.id) ({ data, error } = await read(base));
+  return error ? [] : ((data ?? []) as unknown as FacetRow[]);
 }
 
 /** In stock, in one of the chosen sizes when any is chosen. */
@@ -149,7 +156,16 @@ export interface PriceBand {
   count: number;
 }
 
+export interface ShopSport {
+  slug: string;
+  name: string;
+  name_bn?: string | null;
+  count: number;
+}
+
 export interface ShopFacets {
+  /** Sports (product form "Sport") that have something here, with counts. */
+  sports: ShopSport[];
   /** Only categories that have something in the current search or sport. */
   categories: ShopCategory[];
   /** All products of the current search or sport, whatever the category. */
@@ -222,7 +238,15 @@ function passes(r: FacetRow, f: ShopFilters, skip: Skip = {}): boolean {
  * `rows` unless a brand is ticked (brand is the last level, so ticking one
  * keeps the categories and the other brands in view).
  */
-function buildFacets(f: ShopFilters, rows: FacetRow[], treeRows: FacetRow[], tree: Category[], category?: string, sub?: string) {
+function buildFacets(
+  f: ShopFilters,
+  rows: FacetRow[],
+  treeRows: FacetRow[],
+  tree: Category[],
+  sports: { list: SportRow[]; rows: FacetRow[] },
+  category?: string,
+  sub?: string
+) {
   const inScope = (r: FacetRow) => (!category || r.category === category) && (!sub || r.sub_category === sub);
   const shown = treeRows.filter((r) => passes(r, f));
   const byCategory = new Map<string, FacetRow[]>();
@@ -245,7 +269,13 @@ function buildFacets(f: ShopFilters, rows: FacetRow[], treeRows: FacetRow[], tre
     .filter((c) => c.count > 0 || c.name === category);
 
   const scope = rows.filter(inScope);
+  // Each sport's count = what picking it would show (category and the other filters stay).
+  const sportScope = sports.rows.filter((r) => inScope(r) && passes(r, f));
+  const sportList = sports.list
+    .map((s) => ({ slug: s.slug, name: s.name_en, name_bn: s.name_bn, count: sportScope.filter((r) => productInSport(r, s)).length }))
+    .filter((s) => s.count > 0 || s.slug === f.sport);
   const facets: ShopFacets = {
+    sports: sportList,
     categories,
     all: shown.length,
     // Across categories one size filter would mix shirts with rackets.
@@ -265,19 +295,20 @@ export function findSub(parent: Category | undefined, value: string): Category |
 }
 
 async function resolve(f: ShopFilters) {
-  const [termIds, tree, searchIds] = await Promise.all([
+  const [termIds, tree, searchIds, sport] = await Promise.all([
     resolveTermProductIds(f.termSelection),
     getCategories(),
     // The search is turned into ids once (English + Bangla, categories, teams),
     // so the grid, the count and the filters all agree on what matched.
     f.query.trim() ? searchProductIds(f.query) : Promise.resolve(null),
+    findSport(f.sport),
   ]);
   const productIds = searchIds === null ? termIds : termIds === null ? searchIds : termIds.filter((id) => searchIds.includes(id));
   const found = findCategory(tree, f.category);
   const category = found ? found.parent.name : f.category === "all" ? undefined : f.category;
   const child = findSub(found?.parent, f.subCategory) ?? found?.child;
   const subCategory = child?.name ?? (f.subCategory || undefined);
-  return { productIds, tree, found, child, category, subCategory };
+  return { productIds, tree, found, child, category, subCategory, sport };
 }
 
 function query(f: ShopFilters, r: Awaited<ReturnType<typeof resolve>>, rows: FacetRow[] | null) {
@@ -287,7 +318,7 @@ function query(f: ShopFilters, r: Awaited<ReturnType<typeof resolve>>, rows: Fac
     subCategory: r.subCategory,
     productIds: r.productIds ?? undefined,
     excludeIds: soldOut.slice(0, MAX_EXCLUDED),
-    sport: f.sport,
+    sport: r.sport,
     dealsOnly: f.dealsOnly,
     sizes: f.sizes.length > 0 ? f.sizes : undefined,
     minPrice: f.priceMin,
@@ -298,21 +329,25 @@ function query(f: ShopFilters, r: Awaited<ReturnType<typeof resolve>>, rows: Fac
 /** The next batch of the catalogue for these filters. */
 export async function loadShopProducts(f: ShopFilters, offset: number, limit: number): Promise<Product[]> {
   const r = await resolve(f);
-  const rows = f.inStockOnly ? await facetRows(f, r.productIds) : null;
+  const rows = f.inStockOnly ? await facetRows(f, r.productIds, r.sport) : null;
   return getProducts({ ...query(f, r, rows), sortBy: f.sortBy, limit, offset });
 }
 
 /** Everything the shop page needs: the first batch, the exact count and the filters that apply. */
 export async function loadShop(f: ShopFilters, limit: number) {
   const r = await resolve(f);
-  const rows = await facetRows(f, r.productIds);
+  const rows = await facetRows(f, r.productIds, r.sport);
   const base = query(f, r, rows);
-  const [products, total, loose] = await Promise.all([
+  const [products, total, loose, sportList, sportRows] = await Promise.all([
     getProducts({ ...base, sortBy: f.sortBy, limit, offset: 0 }),
     getProductsCount(base),
-    brandFreeRows(f, rows),
+    brandFreeRows(f, rows, r.sport),
+    getStoreSports(),
+    // The sport list counts every sport, so it needs the rows without the sport filter.
+    r.sport ? facetRows(f, r.productIds, null) : Promise.resolve(rows),
   ]);
-  const { facets, brandScope } = buildFacets(f, rows, loose, r.tree, r.category, r.subCategory);
+  const sports = { list: sportList, rows: sportRows };
+  const { facets, brandScope } = buildFacets(f, rows, loose, r.tree, sports, r.category, r.subCategory);
   const sub = r.child ?? (r.subCategory ? { slug: r.subCategory, id: r.subCategory, name: r.subCategory, name_bn: null } : null);
   return {
     products,
@@ -320,6 +355,7 @@ export async function loadShop(f: ShopFilters, limit: number) {
     facets,
     brandScope,
     category: r.found?.parent ?? null,
+    sport: r.sport ? { slug: r.sport.slug, name: r.sport.name_en, name_bn: r.sport.name_bn } : null,
     sub: sub ? { slug: sub.slug || sub.id, name: sub.name, name_bn: sub.name_bn ?? null } : null,
   };
 }
@@ -329,11 +365,11 @@ export async function loadShop(f: ShopFilters, limit: number) {
  * category and sub-category, so ticking Yonex keeps the category list as it
  * was and still shows Li-Ning (with its count) to switch to or add.
  */
-async function brandFreeRows(f: ShopFilters, rows: FacetRow[]): Promise<FacetRow[]> {
+async function brandFreeRows(f: ShopFilters, rows: FacetRow[], sport: SportRow | null): Promise<FacetRow[]> {
   if (!f.termSelection.brand) return rows;
   const rest: ShopFilters = { ...f, termSelection: { ...f.termSelection } };
   delete rest.termSelection.brand;
-  return facetRows(rest, await resolveTermProductIds(rest.termSelection));
+  return facetRows(rest, await resolveTermProductIds(rest.termSelection), sport);
 }
 
 /**

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Check, ChevronLeft, Search } from "lucide-react";
 import { useT } from "@/i18n/client";
-import type { ShopCategory } from "@/lib/services/shop-query";
+import type { ShopCategory, ShopSport } from "@/lib/services/shop-query";
 
 export interface ShopBrand {
   slug: string;
@@ -112,6 +112,37 @@ export function CategoryTree({
           )}
         </div>
       ))}
+    </nav>
+  );
+}
+
+/**
+ * The sport filter: the Sport picked on each product's form (Football,
+ * Cricket, ...). One at a time; "All sports" takes it off. Only sports with a
+ * product here are listed, with counts.
+ */
+export function SportList({ items, active, onPick }: { items: ShopSport[]; active: string | null; onPick: (slug: string | null) => void }) {
+  const { t, locale } = useT();
+  // One sport and none picked: nothing to choose between.
+  if (items.length === 0 || (items.length === 1 && !active)) return null;
+  const label = (s: ShopSport) => (locale === "bn" && s.name_bn) || s.name;
+  return (
+    <nav aria-label={t("store.shop.ui.sports")} className={cardClass}>
+      <h2 className={headingClass}>{t("store.shop.ui.sports")}</h2>
+      <button type="button" onClick={() => onPick(null)} aria-pressed={!active} className={rowClass(!active)}>
+        <Tick on={!active} round />
+        <span className="truncate">{t("store.shop.ui.allSports")}</span>
+      </button>
+      {items.map((s) => {
+        const on = s.slug === active;
+        return (
+          <button key={s.slug} type="button" onClick={() => onPick(on ? null : s.slug)} aria-pressed={on} className={rowClass(on)}>
+            <Tick on={on} round />
+            <span className="truncate">{label(s)}</span>
+            <Count n={s.count} />
+          </button>
+        );
+      })}
     </nav>
   );
 }

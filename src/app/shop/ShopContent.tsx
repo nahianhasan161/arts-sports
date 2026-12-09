@@ -12,7 +12,6 @@ import { FilterSidebar } from "@/components/shop/FilterSidebar";
 import { priceText } from "@/components/shop/PriceFilter";
 import type { ShopBrand } from "@/components/shop/CategoryTree";
 import type { ShopFacets } from "@/lib/services/shop-query";
-import type { StoreSport } from "@/lib/sports";
 import type { Product } from "@/types";
 import type { CatalogTerm, TermType } from "@/lib/services/catalog";
 
@@ -34,7 +33,7 @@ interface ShopContentProps {
   /** Active sub-category slug ("" for none) and its name. */
   subCategory: string;
   sub: Named | null;
-  sport: StoreSport | null;
+  sport: (Named & { slug: string }) | null;
   query: string;
   sortBy: string;
   inStockOnly: boolean;
@@ -72,7 +71,7 @@ export function ShopContent({
   const label = (c: Named) => (locale === "bn" && c.name_bn) || c.name;
   const parentName = parent && label(parent);
   const subName = parent && sub ? label(sub) : null;
-  const sportName = sport && t(`site.nav.${sport}`);
+  const sportName = sport && label(sport);
   const num = (n: number) => new Intl.NumberFormat(locale === "bn" ? "bn-BD" : "en-IN").format(n);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [shown, setShown] = useState(products.length);
@@ -103,6 +102,8 @@ export function ShopContent({
     [go, searchParams]
   );
 
+  /** A sport keeps the other filters; the category list then shows that sport's categories. */
+  const pickSport = useCallback((slug: string | null) => applyParams({ sport: slug }), [applyParams]);
   const pickCategory = useCallback(
     (next: string, nextSub: string) => applyParams({ category: next, sub: nextSub || null }),
     [applyParams]
@@ -186,6 +187,8 @@ export function ShopContent({
   const sidebar = (
     <FilterSidebar
       facets={facets}
+      sport={sport?.slug ?? null}
+      onPickSport={pickSport}
       category={category}
       subCategory={subCategory}
       onPickCategory={pickCategory}

@@ -2,18 +2,21 @@
 
 import { useT } from "@/i18n/client";
 import { PriceFilter } from "@/components/shop/PriceFilter";
-import { CategoryTree, BrandList, cardClass, headingClass, type ShopBrand } from "@/components/shop/CategoryTree";
+import { CategoryTree, BrandList, SportList, cardClass, headingClass, type ShopBrand } from "@/components/shop/CategoryTree";
 import type { ShopFacets } from "@/lib/services/shop-query";
 
 /**
  * The shop's filters, top to bottom in the order a shopper narrows down:
- * category → sub-category, brand, price, size, in stock. Each list only
+ * sport → category → sub-category, brand, price, size, in stock. Each list only
  * appears when it has a choice to make. Driven by props: the page owns the
  * URL, this only reports what was tapped. What is switched on is shown as
  * chips above the grid, not here.
  */
 interface FilterSidebarProps {
   facets: ShopFacets;
+  /** Slug of the sport picked (?sport=), null for all. */
+  sport: string | null;
+  onPickSport: (slug: string | null) => void;
   /** Active category slug ("all" for none) and sub-category slug. */
   category: string;
   subCategory: string;
@@ -32,6 +35,8 @@ interface FilterSidebarProps {
 
 export function FilterSidebar({
   facets,
+  sport,
+  onPickSport,
   category,
   subCategory,
   onPickCategory,
@@ -51,6 +56,8 @@ export function FilterSidebar({
 
   return (
     <aside className="w-full flex flex-col gap-space-base">
+      <SportList items={facets.sports} active={sport} onPick={onPickSport} />
+
       <CategoryTree items={facets.categories} all={facets.all} active={category} activeSub={subCategory} onPick={onPickCategory} />
 
       <BrandList items={brands} chosen={chosenBrands} onToggle={onToggleBrand} />

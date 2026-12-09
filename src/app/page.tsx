@@ -74,12 +74,7 @@ export default async function HomePage() {
       <HomeHero startPrice={startPrice(fabrics, pricing)} />
       <Perks normalDays={pricing.rush.normal_days} />
       <ShopCategories jerseysHref={jerseysHref} sportswearHref={sportswearHref} accessoriesHref={accessories ? "/#accessories" : "/shop"} />
-      {accessories && <AccessoryShowcase data={accessories} />}
-      <CatalogueShowcase designs={catalogue.designs} categories={catalogue.categories} />
-      <FabricQuality fabrics={described} />
-      <HowItWorks advancePercent={pricing.advance_percent} />
-
-      {/* New arrivals */}
+      {/* New arrivals first, accessories under them (owner, 2026-12-09) */}
       <section className="max-w-container-max mx-auto px-4 sm:px-6 pt-16 sm:pt-24 w-full">
         <NewArrivalsHeading />
         <ErrorBoundary fallback={<ProductGridErrorFallback />}>
@@ -95,6 +90,11 @@ export default async function HomePage() {
         </ErrorBoundary>
         {newArrivals.length > 0 && <NewArrivalsMore />}
       </section>
+
+      {accessories && <AccessoryShowcase data={accessories} />}
+      <CatalogueShowcase designs={catalogue.designs} categories={catalogue.categories} />
+      <FabricQuality fabrics={described} />
+      <HowItWorks advancePercent={pricing.advance_percent} />
 
       <CustomerReviews reviews={reviews} />
       <TeamBand />

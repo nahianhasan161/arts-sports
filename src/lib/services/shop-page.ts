@@ -1,7 +1,6 @@
 import { getTerms, TERM_TYPES, type CatalogTerm } from "@/lib/services/catalog";
 import { loadShop, termCounts, type ShopFacets, type ShopFilters } from "@/lib/services/shop-query";
 import type { ShopBrand } from "@/components/shop/CategoryTree";
-import type { StoreSport } from "@/lib/sports";
 import type { Product, Category } from "@/types";
 
 /**
@@ -73,7 +72,8 @@ export interface ShopViewProps {
   category: string;
   subCategory: string;
   sub: Named | null;
-  sport: StoreSport | null;
+  /** The sport picked (?sport=), with its name. */
+  sport: Named & { slug: string } | null;
   query: string;
   sortBy: string;
   inStockOnly: boolean;
@@ -99,7 +99,7 @@ export function shopViewProps(built: BuiltShop, filters: ShopFilters, pageSize =
     category: category ? category.slug || category.id : filters.category,
     subCategory: shop.sub?.slug ?? "",
     sub: shop.sub ?? null,
-    sport: filters.sport,
+    sport: shop.sport,
     query: filters.query,
     sortBy: filters.sortBy,
     inStockOnly: filters.inStockOnly,

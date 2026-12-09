@@ -14,6 +14,8 @@ export const storeBn: StoreMessages = {
     ui: {
       all: "সব",
       allCategories: "সব ক্যাটাগরি",
+      sports: "খেলা",
+      allSports: "সব খেলা",
       categories: "ক্যাটাগরি",
       category: "ক্যাটাগরি",
       subCategory: "সাব-ক্যাটাগরি",

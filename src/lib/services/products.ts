@@ -2,7 +2,7 @@ import { cache } from "react";
 import { Product, Category } from "@/types";
 import { PRODUCTS, CATEGORIES } from "@/lib/data/mock-data";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { sportFilter, type StoreSport } from "@/lib/sports";
+import { sportFilter, type SportRow } from "@/lib/sports";
 import { productTextFilter, searchTerms } from "@/lib/search";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -52,7 +52,7 @@ export async function getProducts(options?: {
   productIds?: string[];
   /** Leave these out (sold-out products, the product being looked at). */
   excludeIds?: string[];
-  sport?: StoreSport | null;
+  sport?: SportRow | null;
   /** Only products with a markdown. */
   dealsOnly?: boolean;
   /** Column to order by, for callers that need something other than the sort presets. */
@@ -388,7 +388,7 @@ export async function getProductsCount(options?: {
   status?: string;
   productIds?: string[];
   excludeIds?: string[];
-  sport?: StoreSport | null;
+  sport?: SportRow | null;
   dealsOnly?: boolean;
   sizes?: string[];
   minPrice?: number;

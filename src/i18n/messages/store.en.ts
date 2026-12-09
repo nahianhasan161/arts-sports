@@ -15,6 +15,8 @@ export const storeEn = {
     ui: {
       all: "All",
       allCategories: "All categories",
+      sports: "Sport",
+      allSports: "All sports",
       categories: "Categories",
       category: "Category",
       subCategory: "Sub-category",

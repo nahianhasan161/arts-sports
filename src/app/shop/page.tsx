@@ -4,6 +4,7 @@ import { permanentRedirect } from "next/navigation";
 import { unstable_cache } from "next/cache";
 import { parseShopFilters, findCategory, findSub } from "@/lib/services/shop-query";
 import { getCategories } from "@/lib/services/products";
+import { findSport } from "@/lib/services/sports";
 import { buildShop, shopQueryKey, shopViewProps, SHOP_PAGE_SIZE } from "@/lib/services/shop-page";
 import { ShopLive } from "./ShopLive";
 
@@ -17,8 +18,6 @@ import { ShopLive } from "./ShopLive";
 const OLD_CATEGORIES = new Set(["men", "women", "kids", "sports"]);
 
 type SearchParams = { [key: string]: string | string[] | undefined };
-
-const SPORT_NAMES = { football: "Football", cricket: "Cricket", badminton: "Badminton" };
 
 /** The published catalogue is public, so this page is indexed. */
 export async function generateMetadata({ searchParams }: ShopPageProps): Promise<Metadata> {
@@ -38,13 +37,14 @@ export async function generateMetadata({ searchParams }: ShopPageProps): Promise
       };
     }
   }
-  const title = sport ? `${SPORT_NAMES[sport]} gear and jerseys` : dealsOnly ? "Offers" : "All products";
+  const sportRow = await findSport(sport);
+  const title = sportRow ? `${sportRow.name_en} gear and jerseys` : dealsOnly ? "Offers" : "All products";
   return {
     title,
-    description: sport
-      ? `${SPORT_NAMES[sport]} jerseys and gear from Arts Sports. Delivery all over Bangladesh, cash on delivery.`
+    description: sportRow
+      ? `${sportRow.name_en} jerseys and gear from Arts Sports. Delivery all over Bangladesh, cash on delivery.`
       : "Jerseys, sportswear and gear for football, cricket and badminton. Delivery all over Bangladesh, cash on delivery.",
-    alternates: { canonical: sport ? `/shop?sport=${sport}` : dealsOnly ? "/shop?deals=true" : "/shop" },
+    alternates: { canonical: sportRow ? `/shop?sport=${sportRow.slug}` : dealsOnly ? "/shop?deals=true" : "/shop" },
   };
 }
 
@@ -53,7 +53,7 @@ interface ShopPageProps {
 }
 
 /** Keyed by the filters (the arguments). Bump the version when the shape changes. */
-const cachedShop = unstable_cache((f: Parameters<typeof buildShop>[0]) => buildShop(f, SHOP_PAGE_SIZE), ["shop-page-v2"], { revalidate: 60 });
+const cachedShop = unstable_cache((f: Parameters<typeof buildShop>[0]) => buildShop(f, SHOP_PAGE_SIZE), ["shop-page-v3"], { revalidate: 60 });
 
 export default async function ShopPage(props: ShopPageProps) {
   const params = await props.searchParams;
