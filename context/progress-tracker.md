@@ -28,6 +28,13 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 
 ## In Progress (uncommitted)
 
+- 2026-12-10 DTF print file maker (owner asked, free AI only): `/admin/{online,offline}/dtf`. Shirt photo → crop → free Workers AI redraws the design on a plain colour → the browser
+  removes it, checks resolution / thin lines / glow, and makes a transparent PNG at 300 DPI in the cm asked for. "Design file or logo" does the same with no AI. Counts in the same
+  10,000 Neurons a day as the AI writer (about 440 a picture on "Normal", 2,100 on "Better"; own box on the usage page). No migration, no new env key.
+  Tested: pixel code in Node, whole screen in a browser with a faked AI answer, tsc/eslint/build clean, and two real calls to the "Normal" model (a 1000 px photo is accepted, ~8 s):
+  the shop's own logo on cloth came out clean but small text was misspelled and a 7° tilt stayed; a Brazil crest was refused by Cloudflare's filter (code 3030 → its own message, no retry).
+  Not tested: "Better" quality, the Worker's AI binding path (local test used REST), a real print. Pushed to main 2026-12-10 (owner said yes).
+  Next if wanted: several designs on one 58 cm sheet, then a sublimation mode (front/back/sleeves).
 - 2026-12-10 Rotated pictures stayed sideways on the live product page (owner reported, Yonex racket): the rotation was saved (06:25 UTC), but the page is a file from the
   06:15 deploy and `LiveProduct` refreshed only price and stock. It now takes `images` + `color_images` too, so a rotated / replaced picture shows right after the page opens.
   First paint, share image and the home / team / collection cards still need "Publish site". tsc/eslint clean, swap seen in a browser on the dev server. Pushed to main 2026-12-10 (owner said yes).

@@ -24,7 +24,7 @@ interface UsageData {
     knownRate: boolean;
     freeNeurons: number;
     dailyLimit: number;
-    today: { calls: number; failed: number; neurons: number; by: Partial<Record<"seo" | "describe", { calls: number; neurons: number }>> };
+    today: { calls: number; failed: number; neurons: number; by: Partial<Record<"seo" | "describe" | "dtf", { calls: number; neurons: number }>> };
     days: { date: string; neurons: number; calls: number }[];
     month: { neurons: number; calls: number };
     nextReset: string;
@@ -176,13 +176,13 @@ export default function UsageView() {
               </p>
             </div>
 
-            {(data.ai.today.by.seo || data.ai.today.by.describe) && (
-              <dl className="grid grid-cols-2 gap-2 text-sm">
-                {(["seo", "describe"] as const).map((k) => {
+            {(data.ai.today.by.seo || data.ai.today.by.describe || data.ai.today.by.dtf) && (
+              <dl className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-sm">
+                {(["seo", "describe", "dtf"] as const).map((k) => {
                   const v = data.ai.today.by[k];
                   return (
                     <div key={k} className="rounded-lg bg-surface-subtle px-3 py-2">
-                      <dt className="text-xs text-text-muted">{t(k === "seo" ? "admin.usage.bySeo" : "admin.usage.byDescribe")}</dt>
+                      <dt className="text-xs text-text-muted">{t(k === "seo" ? "admin.usage.bySeo" : k === "dtf" ? "admin.usage.byDtf" : "admin.usage.byDescribe")}</dt>
                       <dd className="font-semibold tabular-nums">
                         {num(v?.neurons ?? 0)} · {t("admin.usage.calls", { n: num(v?.calls ?? 0) })}
                       </dd>

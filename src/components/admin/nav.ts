@@ -2,7 +2,7 @@ import {
   LayoutDashboard, Package, ShoppingCart, Tag, Users, Palette, Ruler, Percent, Ticket, Rss, Shield, Images,
   CreditCard, RotateCcw, AlertCircle, KeyRound, History, PhoneCall, Settings2, Truck, Trophy,
   MessageSquareText, Shirt, Store, Boxes, Contact, LifeBuoy, Building2, ScanBarcode, SlidersHorizontal,
-  Receipt, Wallet, PackagePlus, Handshake, Layers, Sticker, Factory, ChartColumnBig, ScanSearch, LayoutGrid, Gauge,
+  Receipt, Wallet, PackagePlus, Handshake, Layers, Sticker, Factory, ChartColumnBig, ScanSearch, LayoutGrid, Gauge, Printer,
 } from "lucide-react";
 import type { AdminMessages } from "@/i18n/messages/admin.en";
 
@@ -66,6 +66,7 @@ export const NAV: NavGroup[] = [
     items: [
       { id: "customOrders", href: `${ONLINE}/custom-orders`, icon: Shirt, perm: "custom_orders.manage" },
       { id: "customDesigns", href: `${ONLINE}/designs`, icon: Images, perm: "custom_orders.manage" },
+      { id: "dtf", href: `${ONLINE}/dtf`, icon: Printer, perm: "custom_orders.manage" },
       { id: "customSetup", href: `${ONLINE}/custom-jersey`, icon: SlidersHorizontal, perm: "custom_orders.manage" },
       { id: "fabricStock", href: `${ONLINE}/fabric-stock`, icon: Layers, perm: "inventory.manage" },
       { id: "accessoryStock", href: `${ONLINE}/accessory-stock`, icon: Sticker, perm: "inventory.manage" },
@@ -126,6 +127,7 @@ export const OFFLINE_NAV: NavItem[] = [
   { id: "shopOrders", href: `${OFFLINE}/orders`, icon: Receipt, perm: "pos.use" },
   { id: "shopCustom", href: `${OFFLINE}/pos?type=custom-jersey`, icon: Shirt, perm: "pos.use" },
   { id: "customDesigns", href: `${OFFLINE}/designs`, icon: Images, perm: "custom_orders.manage" },
+  { id: "dtf", href: `${OFFLINE}/dtf`, icon: Printer, perm: "custom_orders.manage" },
   { id: "cash", href: `${OFFLINE}/cash`, icon: Wallet, perm: "pos.use" },
   { id: "products", href: `${OFFLINE}/products`, icon: Package },
   { id: "inventory", href: `${OFFLINE}/inventory`, icon: Boxes, perm: "inventory.manage" },
@@ -157,7 +159,7 @@ export const OFFLINE_MENUS: OfflineMenu[] = [
     id: "productsStock",
     sections: [
       { items: ["products", "inventory", "purchases", "trace", "suppliers"] },
-      { title: "customJersey", items: ["customDesigns", "fabricStock", "accessoryStock", "production"] },
+      { title: "customJersey", items: ["customDesigns", "dtf", "fabricStock", "accessoryStock", "production"] },
     ],
   },
   { id: "reporting", sections: [{ items: ["reports"] }] },

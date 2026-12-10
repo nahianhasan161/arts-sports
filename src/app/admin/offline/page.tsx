@@ -25,6 +25,7 @@ const TONE: Partial<Record<NavId | "online", string>> = {
   trace: "text-cyan-600 fill-cyan-200 dark:text-cyan-400 dark:fill-cyan-500/25",
   suppliers: "text-fuchsia-500 fill-fuchsia-200 dark:fill-fuchsia-500/25",
   customDesigns: "text-pink-500 fill-pink-200 dark:fill-pink-500/25",
+  dtf: "text-sky-600 fill-sky-200 dark:text-sky-400 dark:fill-sky-500/25",
   fabricStock: "text-blue-500 fill-blue-200 dark:fill-blue-500/25",
   accessoryStock: "text-yellow-500 fill-yellow-200 dark:fill-yellow-500/25",
   production: "text-red-500 fill-red-200 dark:fill-red-500/25",

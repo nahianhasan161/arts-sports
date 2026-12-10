@@ -36,7 +36,7 @@ export function neuronsFor(model: string, inputTokens: number, outputTokens: num
   return (inputTokens * i + outputTokens * o) / 1_000_000;
 }
 
-export type AiFeature = "seo" | "describe";
+export type AiFeature = "seo" | "describe" | "dtf";
 
 export interface AiDay {
   calls: number;

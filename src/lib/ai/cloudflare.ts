@@ -29,11 +29,11 @@ export class AiLimitError extends Error {
 }
 
 interface AiBinding {
-  run(model: string, input: Record<string, unknown>): Promise<unknown>;
+  run(model: string, input: Record<string, unknown>, options?: { returnRawResponse?: boolean }): Promise<unknown>;
 }
 
 /** The Worker's Workers AI binding, or null (next dev, scripts, a Worker without it). */
-function aiBinding(): AiBinding | null {
+export function aiBinding(): AiBinding | null {
   try {
     const ai = (getCloudflareContext().env as { AI?: AiBinding }).AI;
     return ai && typeof ai.run === "function" ? ai : null;
@@ -111,7 +111,7 @@ class CfHttpError extends Error {
   }
 }
 
-const isLimitMessage = (msg: string) => /neuron|allocation|quota|4006/i.test(msg);
+export const isLimitMessage = (msg: string) => /neuron|allocation|quota|4006/i.test(msg);
 
 async function viaRest(model: string, input: Record<string, unknown>): Promise<ChatReply> {
   const { accountId, token } = cloudflareAiConfig();
