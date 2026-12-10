@@ -1,7 +1,7 @@
 import "server-only";
 import { AiLimitError, aiBinding, cloudflareAiConfig, isLimitMessage } from "./cloudflare";
 import { neuronsUsedToday, recordAiCall } from "./usage";
-import { REDRAW_MODELS, redrawNeurons, redrawPrompt, redrawSize, type RedrawQuality } from "@/lib/dtf/redraw";
+import { REDRAW_MODELS, redrawNeurons, patternPrompt, redrawPrompt, redrawSize, type RedrawMode, type RedrawQuality } from "@/lib/dtf/redraw";
 
 /** The model would not take this picture (too big, unreadable, refused by its filter). */
 export class AiPictureError extends Error {
@@ -30,17 +30,20 @@ export async function redrawForPrint(req: {
   width: number;
   height: number;
   key: string;
+  mode: RedrawMode;
+  /** Width / height of the drawing to make. */
+  ratio: number;
   quality: RedrawQuality;
   notes: string;
 }): Promise<ReadableStream<Uint8Array>> {
   const { accountId, token, dailyLimit } = cloudflareAiConfig();
   const model = REDRAW_MODELS[req.quality];
-  const out = redrawSize(req.width, req.height);
+  const out = redrawSize(req.ratio, 1);
   const neurons = redrawNeurons(req.quality, req, out);
   if ((await neuronsUsedToday()) + neurons > dailyLimit) throw new AiLimitError();
 
   const form = new FormData();
-  form.append("prompt", redrawPrompt(req.key, req.notes));
+  form.append("prompt", req.mode === "pattern" ? patternPrompt(req.notes) : redrawPrompt(req.key, req.notes));
   form.append("input_image_0", req.photo, "photo.jpg");
   form.append("width", String(out.width));
   form.append("height", String(out.height));

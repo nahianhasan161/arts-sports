@@ -25,6 +25,8 @@ export interface Box {
 }
 
 export const PRINT_DPI = 300;
+/** Sublimation on fabric: big pieces, so a lower DPI is the norm. */
+export const PATTERN_DPI = 150;
 export const CM_PER_INCH = 2.54;
 /** Common DTF film roll width. */
 export const FILM_WIDTH_CM = 58;
@@ -33,7 +35,7 @@ export const MIN_LINE_MM = 0.5;
 /** Biggest file made in the browser (about 58 x 72 cm at 300 DPI). */
 export const MAX_PRINT_PIXELS = 60_000_000;
 
-export const cmToPx = (cm: number) => Math.max(1, Math.round((cm / CM_PER_INCH) * PRINT_DPI));
+export const cmToPx = (cm: number, dpi = PRINT_DPI) => Math.max(1, Math.round((cm / CM_PER_INCH) * dpi));
 
 /**
  * Backgrounds the AI may be asked to draw on. The one least like the photo is
@@ -485,6 +487,30 @@ export function printSize(bounds: Box, widthCm: number): { width: number; height
   const width = cmToPx(widthCm);
   const height = Math.max(1, Math.round((width * bounds.height) / bounds.width));
   return { width, height, heightCm: (height / PRINT_DPI) * CM_PER_INCH };
+}
+
+/**
+ * A fabric pattern for sublimation: fills the whole piece, nothing see-through.
+ * What does not fit the piece's shape is cut off evenly, never stretched.
+ */
+export function toPattern(src: Pixels, widthCm: number, heightCm: number, mirror: boolean): Pixels {
+  const width = cmToPx(widthCm, PATTERN_DPI);
+  const height = cmToPx(heightCm, PATTERN_DPI);
+  // The AI sometimes leaves a thin light line on the very edge: 1% comes off each side.
+  const w = src.width * 0.98;
+  const h = src.height * 0.98;
+  const scale = Math.min(w / width, h / height);
+  const box = { width: Math.max(1, Math.floor(width * scale)), height: Math.max(1, Math.floor(height * scale)), x: 0, y: 0 };
+  box.x = Math.floor((src.width - box.width) / 2);
+  box.y = Math.floor((src.height - box.height) / 2);
+  const art = resize(crop(src, box), width, height);
+  const { data } = art;
+  for (let i = 3; i < data.length; i += 4) data[i] = 255;
+  if (mirror) {
+    const px = new Uint32Array(data.buffer, data.byteOffset, width * height);
+    for (let y = 0; y < height; y++) px.subarray(y * width, (y + 1) * width).reverse();
+  }
+  return art;
 }
 
 /** Grow (max) or shrink (min) a mask by a `size`-pixel square, one direction at a time. */

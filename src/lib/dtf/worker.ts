@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { PRINT_DPI, crop, cutOut, hardenEdges, resize, thinShare, toPrint, type CutOptions, type CutResult, type Pixels } from "./pixels";
+import { PATTERN_DPI, PRINT_DPI, crop, cutOut, hardenEdges, resize, thinShare, toPattern, toPrint, type CutOptions, type CutResult, type Pixels } from "./pixels";
 import { encodePng } from "./png";
 import type { WorkerReply, WorkerRequest } from "./client";
 
@@ -30,6 +30,10 @@ async function handle(msg: WorkerRequest): Promise<WorkerReply> {
     if (!source) throw new Error("no picture");
     cut = cutOut(source, msg.options as CutOptions);
     return { id: msg.id, type: "cut", preview: await preview(cut), bounds: cut.bounds, softShare: cut.softShare, sourceWidth: source.width, sourceHeight: source.height };
+  }
+  if (msg.type === "pattern") {
+    const art = toPattern(msg.pixels, msg.widthCm, msg.heightCm, msg.mirror);
+    return { id: msg.id, type: "print", file: await encodePng(art, PATTERN_DPI), width: art.width, height: art.height };
   }
   if (!cut) throw new Error("no cut-out");
   if (msg.type === "check") return { id: msg.id, type: "check", thin: thinShare(cut, msg.widthCm) };

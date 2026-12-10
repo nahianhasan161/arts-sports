@@ -49,6 +49,7 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
 - DTF print file (2026-12-10): `/admin/{online,offline}/dtf` (perm `custom_orders.manage`, text `admin.dtf.*`, UI `components/admin/dtf/`). Free only: FLUX.2 klein on Workers AI redraws
   the print on a plain key colour (`lib/ai/cloudflare-image.ts`, words/sizes/Neuron cost `lib/dtf/redraw.ts`, API `api/admin/dtf/redraw`; reply is passed on unread because of the CPU limit);
   the browser does the rest in a Web Worker (`lib/dtf/{client,worker,pixels,png}.ts`: cut-out, 300 DPI resize, hard edges so no white halo, PNG with DPI). Nothing is stored.
+  "Jersey pattern, no logos" (`mode=pattern`, `patternPrompt`, `toPattern`, `Pattern.tsx`): the AI drops logos/text and gives the flat fabric design for one piece (cm × cm, 150 DPI, optional mirror) for sublimation.
 - SEO: `lib/seo/` (`product-seo.ts` auto text + `products.seo` override, `ai-writer.ts` prompts (via `lib/ai/json.ts`), `indexnow.ts`, `store-facts.ts`, `llms.ts`);
   product form SEO tab `SeoPanel.tsx` + API `api/admin/products/[id]/seo`; feeds `lib/feeds/items.ts` (`/api/feeds/meta`, `/feeds/google.xml`);
   `/llms.txt`, `/llms-full.txt`, sitemap, robots. SQL `20261126110000_seo_and_tracking.sql` (applied live 2026-11-27).

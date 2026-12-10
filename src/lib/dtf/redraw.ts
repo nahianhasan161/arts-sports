@@ -7,6 +7,9 @@ import { KEY_COLOURS } from "./pixels";
  */
 export type RedrawQuality = "fast" | "best";
 
+/** print: one design, cut out later. pattern: the jersey's all-over fabric design, with no logos. */
+export type RedrawMode = "print" | "pattern";
+
 export const REDRAW_MODELS: Record<RedrawQuality, string> = {
   fast: "@cf/black-forest-labs/flux-2-klein-4b",
   best: "@cf/black-forest-labs/flux-2-klein-9b",
@@ -31,6 +34,21 @@ export function redrawNeurons(quality: RedrawQuality, input: { width: number; he
   if (quality === "fast") return Math.ceil(tiles(input.width, input.height) * 5.37 + tiles(output.width, output.height) * 26.05);
   const extra = Math.max(0, megapixels(output.width, output.height) - 1);
   return Math.ceil(1363.64 + Math.ceil(extra) * 181.82 + Math.ceil(megapixels(input.width, input.height)) * 181.82);
+}
+
+/** Tried 2026-12-10 on a team jersey: logos gone, folds gone, gradient and line drawing kept. */
+export function patternPrompt(notes: string): string {
+  const extra = notes.replace(/\s+/g, " ").trim().slice(0, 300);
+  return [
+    "Turn the fabric design of this sports jersey into flat textile artwork for sublimation printing.",
+    "Remove every logo, badge, crest, star, sponsor name, letter and number completely and continue the background colours and pattern where they were.",
+    "Keep only the fabric pattern: the same colours and gradients, the same drawings, shapes, lines and fine stripes, in the same places.",
+    "No shirt shape, no collar, no sleeves, no seams, no folds, no shadows, no text.",
+    "The pattern fills the whole rectangular picture edge to edge, seen straight from the front, crisp clean lines, even flat colours.",
+    extra ? `Also: ${extra}` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 export function redrawPrompt(keyName: string, notes: string): string {

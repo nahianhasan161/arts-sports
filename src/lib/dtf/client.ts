@@ -1,12 +1,13 @@
 import { KEY_COLOURS, pickKeyColour, type Box, type CutOptions, type Pixels, type Rgb } from "./pixels";
-import type { RedrawQuality } from "./redraw";
+import type { RedrawMode, RedrawQuality } from "./redraw";
 
 /** Browser side of the DTF maker: read the picture, ask the AI, talk to the worker. */
 
 export type WorkerRequest =
   | { id: number; type: "cut"; pixels?: Pixels; options: CutOptions }
   | { id: number; type: "check"; widthCm: number }
-  | { id: number; type: "print"; widthCm: number };
+  | { id: number; type: "print"; widthCm: number }
+  | { id: number; type: "pattern"; pixels: Pixels; widthCm: number; heightCm: number; mirror: boolean };
 
 export interface CutReply {
   id: number;
@@ -61,6 +62,10 @@ export class DtfWorker {
   }
   print(widthCm: number) {
     return this.send<PrintReply>({ id: this.next++, type: "print", widthCm });
+  }
+  /** A fabric pattern at 150 DPI, filling the whole piece. */
+  pattern(pixels: Pixels, widthCm: number, heightCm: number, mirror: boolean) {
+    return this.send<PrintReply>({ id: this.next++, type: "pattern", pixels, widthCm, heightCm, mirror }, [pixels.data.buffer]);
   }
   close() {
     this.worker.terminate();
@@ -148,7 +153,7 @@ export class RedrawError extends Error {
  * picture it made and the background colour it was asked for; that is cut away
  * afterwards (DtfWorker.cut).
  */
-export async function redraw(file: Blob, area: CropArea | null, opts: { quality: RedrawQuality; notes: string }): Promise<{ art: Blob; key: Rgb }> {
+export async function redraw(file: Blob, area: CropArea | null, opts: { quality: RedrawQuality; notes: string; mode: RedrawMode; ratio?: number }): Promise<{ art: Blob; key: Rgb }> {
   let last: RedrawError | null = null;
   for (const side of AI_SIDES) {
     const canvas = await draw(file, area, (w, h) => side / Math.max(w, h));
@@ -168,6 +173,8 @@ export async function redraw(file: Blob, area: CropArea | null, opts: { quality:
     form.append("key", key.name);
     form.append("quality", opts.quality);
     form.append("notes", opts.notes);
+    form.append("mode", opts.mode);
+    if (opts.ratio) form.append("ratio", opts.ratio.toFixed(4));
     const res = await fetch("/api/admin/dtf/redraw", { method: "POST", body: form });
     const body = (await res.json().catch(() => ({}))) as { error?: string; image?: string; result?: { image?: string } };
     const image = body.image ?? body.result?.image;
