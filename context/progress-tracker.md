@@ -28,6 +28,11 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 
 ## In Progress (uncommitted)
 
+- 2026-12-10 Supplier stock is LIVE (main e9036c2, migration `20261210100000` applied through `npx supabase@3.5.0 db query --remote=<ref> -f`, cron `0 */6 * * *` deployed).
+  Live checks: order function was identical to the repo before the change; an order for supplier stock ran in a rolled-back block (5 → 3 online, `order_supply` row,
+  over-order refused, cancel gives it back). Not done: no supplier has a linked sheet yet, so the cron has not synced anything real; admin screens not clicked through.
+  Next: supplier BDStadium (sheet "BDStadium-Stock-Public") + its 47 in-stock jerseys, added by the owner on Stock → Suppliers; needs selling/buying prices (the sheet has none).
+  The sheet's own pictures match (87, checked by eye); Real Madrid 3rd has a footyheadlines.com watermark.
 - 2026-12-10 Register (POS) shows supplier stock (owner asked): shop stock = "Ready Stock: n"; nothing in the shop but a supplier has it = blue truck badge
   "Supplier Stock: n" on the tile and per size (days = tooltip + scan message). Information only: the register still sells only what is in the shop. Days = the supplier's
   `lead_days` (default 3; owner wants 1 for this supplier, set it on the supplier). Read through new `pos_supplier_stock()` (staff only, no supplier name/cost,
