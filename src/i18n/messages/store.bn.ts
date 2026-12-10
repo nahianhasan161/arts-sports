@@ -69,6 +69,7 @@ export const storeBn: StoreMessages = {
       season: "সিজন",
       player: "খেলোয়াড়",
       brand: "ব্র্যান্ড",
+      sleeve: "হাতা",
     },
   },
   card: {

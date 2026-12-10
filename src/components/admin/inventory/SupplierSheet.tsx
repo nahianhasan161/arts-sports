@@ -212,13 +212,15 @@ export function SupplierSheet({ supplierId, onChanged }: { supplierId: string; o
     const title = (draft[r.key]?.title ?? r.title).trim();
     const sizeIds = Object.keys(r.qty).map((k) => shopSize.get(k)?.id).filter((x): x is string => Boolean(x));
     const cat = categories.find((c) => c.id === categoryId);
+    // Home / Away / 3rd Kit, when the chosen category has that sub-category.
+    const kit = cat && !cat.parent_id ? categories.find((c) => c.parent_id === cat.id && c.slug === r.kit) : undefined;
     const body = await readJson<{ data?: { id?: string } }>(
       "/api/admin/products",
       postJson({
         title,
         slug: slugify(title),
         category_id: cat?.parent_id ?? categoryId,
-        sub_category_id: cat?.parent_id ? cat.id : null,
+        sub_category_id: cat?.parent_id ? cat.id : (kit?.id ?? null),
         description: "",
         regular_price: Number(priceOf(r)),
         discount_mode: "none",

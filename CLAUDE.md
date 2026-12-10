@@ -137,6 +137,8 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
   wait for a supplier = `order_supply`, handled in Stock → "To bring" (`components/admin/inventory/ToBring.tsx`, API `api/admin/stock/to-bring`).
   Supplier's Google Sheet: `components/admin/inventory/SupplierSheet.tsx` (link rows / add products) + automatic check every 6 h
   (`lib/pos/supplier-sheet-sync.ts`, cron of the shop API Worker, last result in `supplier_sheet_checks`).
+- Jersey kits = sub-categories of Jersey (`home`, `away`, `3rd-kit`); sleeve = catalogue term type `sleeve` (`half`/`full`), shop filter `?sleeve=`. A new `/shop` key goes in
+  `SHOP_QUERY_KEYS`, the guard's and the snapshot's `SHOP_KEYS`.
 - Business report (owner): `/admin/{online,offline}/reports` (perm `reports.financial`), sums in `lib/admin/report.ts` (rules at the top),
   API `api/admin/reports`; spendings `lib/admin/expenses.ts` + API `api/admin/expenses` + table `expenses` (SQL `20261128100000_expenses.sql`, applied live 2026-11-28);
   UI `components/admin/reports/` (print + CSV), text `admin.report.*`.

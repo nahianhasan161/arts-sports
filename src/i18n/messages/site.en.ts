@@ -35,6 +35,8 @@ export const siteEn = {
   nav: {
     shopAll: "Shop All",
     customJersey: "Custom Jersey",
+    clubJersey: "Club Jersey",
+    shop: "Shop",
     football: "Football",
     cricket: "Cricket",
     badminton: "Badminton",

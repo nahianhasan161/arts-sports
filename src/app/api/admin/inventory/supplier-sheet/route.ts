@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { requirePermission } from "@/lib/auth/permissions";
 import { getServiceSupabase } from "@/lib/supabase/service";
 import { explainPosError } from "@/lib/pos/server";
@@ -41,6 +42,23 @@ export async function GET(request: Request) {
   } catch (error) {
     return failed(error);
   }
+}
+
+/** The shop's sleeve filter: each linked product gets its row's sleeve (last part of the row key), unless staff picked one. */
+async function tagSleeves(db: SupabaseClient, links: Record<string, { product_id: string }>) {
+  const { data: terms } = await db.from("catalog_terms").select("id, slug").eq("type", "sleeve");
+  if (!terms?.length) return;
+  const { data: have } = await db.from("product_terms").select("product_id").in("term_id", terms.map((x) => x.id)).limit(5000);
+  const done = new Set((have ?? []).map((x) => x.product_id));
+  const rows = new Map<string, { product_id: string; term_id: string }>();
+  for (const [key, link] of Object.entries(links)) {
+    const term = terms.find((x) => x.slug === key.split("|").pop());
+    if (term && !done.has(link.product_id)) rows.set(link.product_id, { product_id: link.product_id, term_id: term.id });
+  }
+  if (!rows.size) return;
+  // Only a filter label: the stock is already saved, so a failure here is not the request's.
+  const { error } = await db.from("product_terms").upsert([...rows.values()], { onConflict: "product_id,term_id", ignoreDuplicates: true });
+  if (error) console.error("supplier sheet: sleeves not saved:", error.message);
 }
 
 export async function POST(request: Request) {
@@ -86,6 +104,7 @@ export async function POST(request: Request) {
       const { error } = await db.from("supplier_stock").upsert(rows, { onConflict: "variant_id,supplier_id" });
       if (error) return bad(explainPosError(error.message), 500);
     }
+    if (stock.size) await tagSleeves(db, links);
     return NextResponse.json({ ok: true, saved: base.length });
   } catch (error) {
     return failed(error);

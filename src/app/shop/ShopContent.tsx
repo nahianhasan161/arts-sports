@@ -16,7 +16,7 @@ import type { Product } from "@/types";
 import type { CatalogTerm, TermType } from "@/lib/services/catalog";
 
 /** Term rows above the grid. Brands are in the sidebar. */
-const FACET_ORDER: TermType[] = ["team", "league", "edition", "season", "player"];
+const FACET_ORDER: TermType[] = ["sleeve", "team", "league", "edition", "season", "player"];
 
 type Named = { name: string; name_bn?: string | null };
 

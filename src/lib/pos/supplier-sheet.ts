@@ -16,6 +16,8 @@ export interface SheetRow {
   key: string;
   title: string;
   sleeve: "half" | "full" | "";
+  /** Slug of the Jersey sub-category this kit goes in; "" when the sheet names none. */
+  kit: "home" | "away" | "3rd-kit" | "";
   /** Size (see `sizeKey`) → pieces. Every size column is present; blank = 0. */
   qty: Record<string, number>;
   total: number;
@@ -56,6 +58,8 @@ function titleOf(style: string, type: string, season: string, edition: string, s
     .join(" - ")
     .slice(0, 200);
 }
+
+const kitOf = (type: string): SheetRow["kit"] => (/^home/i.test(type) ? "home" : /^away/i.test(type) ? "away" : /^(3rd|third)/i.test(type) ? "3rd-kit" : "");
 
 interface Block {
   sleeve: SheetRow["sleeve"];
@@ -109,7 +113,7 @@ export function parseSupplierSheet(cells: string[][]): { rows: (SheetRow & { at:
         const n = Math.floor(Number(clean(r[s.col]).replace(/,/g, "")));
         qty[s.key] = Number.isFinite(n) && n > 0 ? n : 0;
       }
-      rows.push({ key, title: titleOf(...parts, b.sleeve), sleeve: b.sleeve, qty, total: Object.values(qty).reduce((n, q) => n + q, 0), at, block });
+      rows.push({ key, title: titleOf(...parts, b.sleeve), sleeve: b.sleeve, kit: kitOf(parts[1]), qty, total: Object.values(qty).reduce((n, q) => n + q, 0), at, block });
     });
   }
   if (!rows.length) throw new Error("No jersey rows found under the header.");

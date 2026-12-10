@@ -10,6 +10,7 @@ import {
   Shapes,
   Shield,
   Shirt,
+  ShoppingBag,
   SportShoe,
   Star,
   Tag,
@@ -122,6 +123,7 @@ const RULES: [RegExp, ChipIconType][] = [
   [/\b(hoodies?|jackets?|casual)\b|ক্যাজুয়াল|হুডি|জ্যাকেট/, Hoodie],
   [/\b(t shirts?|tshirts?|tees?|wear|sportswear)\b|টি ?শার্ট/, Shirt],
   [/\b(shirts?|polos?)\b|শার্ট|পোলো/, CollarShirt],
+  [/\bshop\b|শপ/, ShoppingBag],
   [/\bothers?\b|অন্যান্য/, Shapes],
 ];
 
@@ -135,6 +137,7 @@ const TERM_ICONS: Record<TermType, ChipIconType> = {
   season: CalendarDays,
   player: UserRound,
   brand: Tag,
+  sleeve: FullSleeveIcon,
 };
 
 const SIZE = "w-3.5 h-3.5 shrink-0";

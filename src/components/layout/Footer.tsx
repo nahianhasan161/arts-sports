@@ -141,9 +141,6 @@ export function Footer() {
                 {t(item.key)}
               </Link>
             ))}
-            <Link href="/shop" className="py-3 lg:py-1 text-sm hover:text-white transition-colors">
-              {t("site.nav.shopAll")}
-            </Link>
           </div>
 
           {/* Customer Care */}

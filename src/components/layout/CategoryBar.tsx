@@ -35,6 +35,8 @@ function isCurrent(item: NavItem, pathname: string, search: string) {
   const [path, query = ""] = item.href.split("?");
   if (path !== pathname) return false;
   const now = new URLSearchParams(search);
+  // "Shop" is the whole shop: not while a category, sport or offer is open.
+  if (!query && path === "/shop") return !["category", "sport", "deals"].some((k) => now.get(k));
   return Array.from(new URLSearchParams(query)).every(([k, v]) => {
     const value = now.get(k)?.toLowerCase();
     // The accessories category's own slug can be longer ("sports-accessories").

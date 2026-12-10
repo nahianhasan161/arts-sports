@@ -4,10 +4,10 @@ import { useCallback, useEffect, useState } from "react";
 import { AlertCircle, Plus, Trash2 } from "lucide-react";
 import { ProductPicker } from "@/components/admin/catalog/ProductPicker";
 
-type TermType = "team" | "league" | "player" | "season" | "brand" | "edition";
-const TYPES: TermType[] = ["team", "league", "edition", "season", "player", "brand"];
+type TermType = "team" | "league" | "player" | "season" | "brand" | "edition" | "sleeve";
+const TYPES: TermType[] = ["team", "league", "edition", "season", "player", "brand", "sleeve"];
 const TYPE_LABEL: Record<TermType, string> = {
-  team: "Teams", league: "Leagues", edition: "Editions", season: "Seasons", player: "Players", brand: "Brands",
+  team: "Teams", league: "Leagues", edition: "Editions", season: "Seasons", player: "Players", brand: "Brands", sleeve: "Sleeves",
 };
 
 interface Term {

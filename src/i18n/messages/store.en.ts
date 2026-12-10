@@ -70,6 +70,7 @@ export const storeEn = {
       season: "Season",
       player: "Player",
       brand: "Brand",
+      sleeve: "Sleeve",
     },
   },
   card: {

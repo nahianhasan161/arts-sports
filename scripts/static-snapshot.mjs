@@ -66,10 +66,10 @@ const SHELLS = [
 ];
 // Query keys that change what /shop shows (same list as SHOP_QUERY_KEYS in
 // lib/services/shop-page.ts and SHOP_KEYS in the guard).
-const SHOP_KEYS = ["sport", "category", "sub", "q", "search", "sort", "stock", "deals", "price_min", "price_max", "sizes", "team", "league", "player", "season", "brand", "edition"];
+const SHOP_KEYS = ["sport", "category", "sub", "q", "search", "sort", "stock", "deals", "price_min", "price_max", "sizes", "team", "league", "player", "season", "brand", "edition", "sleeve"];
 // /shop filter sets worth a file of their own (menu and category links). Others
 // get the plain /shop file and are rebuilt in the browser (ShopLive).
-const SHOP_CRAWL_KEYS = new Set(["sport", "category", "sub", "deals", "team", "league", "brand", "edition", "season", "player"]);
+const SHOP_CRAWL_KEYS = new Set(["sport", "category", "sub", "deals", "team", "league", "brand", "edition", "season", "player", "sleeve"]);
 const SHOP_MAX_KEYS = 2;
 // Pages whose server code reads the `lang` cookie (server-side text). Others
 // render the same HTML for both languages and switch text in the browser.

@@ -34,6 +34,8 @@ export const siteBn: SiteMessages = {
   nav: {
     shopAll: "সব পণ্য",
     customJersey: "কাস্টম জার্সি",
+    clubJersey: "ক্লাব জার্সি",
+    shop: "শপ",
     football: "ফুটবল",
     cricket: "ক্রিকেট",
     badminton: "ব্যাডমিন্টন",

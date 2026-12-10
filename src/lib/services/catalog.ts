@@ -12,7 +12,7 @@ import type { Product } from "@/types";
  * the shop keeps working and the new sections just stay hidden.
  */
 
-export const TERM_TYPES = ["team", "league", "player", "season", "brand", "edition"] as const;
+export const TERM_TYPES = ["team", "league", "player", "season", "brand", "edition", "sleeve"] as const;
 export type TermType = (typeof TERM_TYPES)[number];
 
 export const TERM_TYPE_LABEL: Record<TermType, string> = {
@@ -22,6 +22,7 @@ export const TERM_TYPE_LABEL: Record<TermType, string> = {
   season: "Season",
   brand: "Brand",
   edition: "Edition",
+  sleeve: "Sleeve",
 };
 
 export interface CatalogTerm {

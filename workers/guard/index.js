@@ -58,7 +58,7 @@ const JUNK = /\.(php\d?|asp|aspx|jsp|cgi|env|git|sql|bak|old|swp|ini|log|ya?ml|t
 const SHOP_API_PATTERNS = SHOP_API_ROUTES.map((r) => new RegExp("^" + r.replace(/\[[^\]]+\]/g, "[^/]+") + "$"));
 // Query keys that change what /shop shows. Same list as SHOP_QUERY_KEYS in
 // src/lib/services/shop-page.ts and in scripts/static-snapshot.mjs.
-const SHOP_KEYS = ["sport", "category", "sub", "q", "search", "sort", "stock", "deals", "price_min", "price_max", "sizes", "team", "league", "player", "season", "brand", "edition"];
+const SHOP_KEYS = ["sport", "category", "sub", "q", "search", "sort", "stock", "deals", "price_min", "price_max", "sizes", "team", "league", "player", "season", "brand", "edition", "sleeve"];
 
 export default {
   async fetch(request, env, ctx) {

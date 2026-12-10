@@ -4,6 +4,8 @@ import type { NavItem } from "@/components/layout/CategoryBar";
 /** The customer site's main menu: header row, phone menu and footer. Rendered on the server as it is. */
 export const MAIN_NAV: NavItem[] = [
   { kind: "custom", name: "Custom Jersey", key: "site.nav.customJersey", href: "/custom-jersey" },
+  { kind: "category", name: "Club Jersey", key: "site.nav.clubJersey", href: "/shop?category=jersey" },
+  { kind: "category", name: "Shop", key: "site.nav.shop", href: "/shop" },
   { kind: "category", name: "Football", key: "site.nav.football", href: "/shop?sport=football" },
   { kind: "category", name: "Cricket", key: "site.nav.cricket", href: "/shop?sport=cricket" },
   { kind: "category", name: "Badminton", key: "site.nav.badminton", href: "/shop?sport=badminton" },
