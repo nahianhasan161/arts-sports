@@ -30,12 +30,13 @@ export async function rotateImage(source: Blob, quarterTurns: number, name = "up
 }
 
 /**
- * Turns a saved product picture and stores the result in its place. Read through
- * /api/media (same origin): the public media host sends no CORS header, so a
- * canvas could not export a picture loaded from there.
+ * Turns a saved product picture and stores the result in its place. The bytes
+ * must come from this origin: the public media host sends no CORS header, and on
+ * the live site a plain /api/media link redirects there. `raw=1` makes the guard
+ * (workers/guard/) answer with the file itself.
  */
 export async function rotateProductImage(image: ProductImage, quarterTurns: number): Promise<{ images: ProductImage[]; url: string }> {
-  const source = await fetch(`/api/media/${image.storage_path}`);
+  const source = await fetch(`/api/media/${image.storage_path}?raw=1`);
   if (!source.ok) throw new Error("Could not read the picture to rotate it");
   const file = await rotateImage(await source.blob(), quarterTurns, image.storage_path.split("/").pop());
 

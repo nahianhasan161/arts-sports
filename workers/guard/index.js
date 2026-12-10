@@ -75,6 +75,19 @@ export default {
     const freshKey = new Request(`${url.origin}/__guard/${build}/fresh${url.pathname}${url.search}`, { method: "GET" });
     const staleKey = new Request(`${url.origin}/__guard/${build}/stale${url.pathname}${url.search}`, { method: "GET" });
 
+    // /api/media/<folder>/<picture>?raw=1: the bytes from this origin, for the
+    // admin's Rotate button. A browser may not read pixels through the redirect
+    // below (the R2 domain sends no CORS header). Straight from the bucket, so
+    // the site Worker is not woken.
+    const raw = env.MEDIA && method === "GET" && url.searchParams.has("raw") && /^\/api\/media\/([\w-]+\/[\w-]+\.(?:webp|jpe?g|png|avif))$/i.exec(url.pathname);
+    if (raw) {
+      const object = await env.MEDIA.get(raw[1]);
+      if (!object) return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
+      return new Response(object.body, {
+        headers: { "content-type": object.httpMetadata?.contentType || "application/octet-stream", "cache-control": "private, max-age=3600", "x-content-type-options": "nosniff", "x-guard": "raw" },
+      });
+    }
+
     // Old picture links (/api/media/<folder>/<file>) → the public R2 domain that
     // holds the same object (MEDIA_ORIGIN, e.g. https://media.artssportsbd.com).
     // A redirect costs nothing; proxying through the site Worker cost ~255 ms CPU.

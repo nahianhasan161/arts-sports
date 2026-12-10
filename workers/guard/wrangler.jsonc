@@ -23,10 +23,13 @@
   "observability": { "enabled": true },
   // Public R2 domain for old /api/media/<folder>/<file> links (same objects, bucket `arts`).
   "vars": { "MEDIA_ORIGIN": "https://media.artssportsbd.com" },
+  // The same bucket, read directly for /api/media/...?raw=1 (admin Rotate button).
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "arts" }],
   "env": {
     "dev": {
       "name": "arts-sports-dev-guard",
       "vars": { "MEDIA_ORIGIN": "https://media.artssportsbd.com" },
+      "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "arts" }],
       "routes": [],
       "workers_dev": true,
       "services": [

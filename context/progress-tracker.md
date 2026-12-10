@@ -33,6 +33,8 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
   Rotate button (90° clockwise per tap, saved 0.7 s after the last tap) on saved pictures (`lib/media/rotate.ts` → PUT `api/admin/products/[id]/media`: new file, same row, colour
   pictures follow, old file kept because published pages still use it) and on a new product's staged pictures. Admin pictures are shown whole, not cropped (`Thumb`).
   tsc/eslint/build clean; buttons tested in a browser with a mocked save API. The real save (PUT while signed in) not tried yet. Pushed to main 2026-12-10 (owner said yes).
+  Fix (same day, pushed to main): on the live site Rotate said "Failed to fetch": the guard redirects `/api/media` to the media host, which has no CORS. Now `/api/media/<path>?raw=1` is
+  answered by the guard itself from bucket `arts` (new R2 binding `MEDIA`). Not through the site Worker: proxying there cost ~255 ms CPU. Tested with the guard in `wrangler dev`.
 - 2026-12-10 Home sections split + a page per sport (owner asked). Home: "New arrivals" is now "Club jerseys" (`getClubJerseys`: in stock, one per club first, best stocked first;
   button → `/shop?category=jersey`); the by-sport section is now gear only, no clothing, big items (৳500+) first (`lib/products/picks.ts`, `GearCard`).
   New pages `/sport/{football,cricket,badminton}` (`components/sport/`, `lib/services/sport-landing.ts`, text `sport.*`) for ads: hero with the shop's photos, delivery/COD/returns,
