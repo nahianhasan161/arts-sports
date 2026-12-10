@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, FileUp, Printer, X } from "lucide-react";
 import { useT } from "@/i18n/client";
 import { taka } from "@/lib/pos/types";
-import { advanceFor, estimate } from "@/lib/custom-jersey/pricing";
+import { advanceFor, estimate, fabricTierPrice } from "@/lib/custom-jersey/pricing";
 import { JERSEY_TYPES, LOGO_TYPES, SIZES, SPORTS, orderTotal, type LogoType, type Collar, type CustomJerseyConfig, type RosterRow, type Sleeve, type UploadedFile } from "@/lib/custom-jersey/types";
 import { RosterEditor } from "@/components/custom-jersey/RosterEditor";
 import { api, btnGhost, btnPrimary, card, field } from "./api";
@@ -200,7 +200,7 @@ export function NewCustomOrder({ onDone, onCancel }: { onDone: (orderNumber: str
           <select value={fabricId} onChange={(e) => setFabricId(e.target.value)} className={field}>
             {config?.fabrics.map((f) => (
               <option key={f.id} value={f.id}>
-                {fabricName(f)} · {taka(f.price_per_piece)}
+                {fabricName(f)} · {taka(fabricTierPrice(f.price_per_piece, f.price_tiers, sizedRoster.length) ?? f.price_per_piece)}
               </option>
             ))}
           </select>

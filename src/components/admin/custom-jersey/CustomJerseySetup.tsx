@@ -4,8 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertCircle, ArrowLeft, ImagePlus, Plus, Trash2 } from "lucide-react";
 import { JerseyPreview } from "@/components/custom-jersey/JerseyPreview";
-import { estimate } from "@/lib/custom-jersey/pricing";
-import { PATTERNS, SPORTS, type Fabric, type JerseyTemplate, type LogoType, type PricingConfig } from "@/lib/custom-jersey/types";
+import { estimate, LOWEST_FROM, lowestPrice } from "@/lib/custom-jersey/pricing";
+import { FABRIC_CATEGORIES, PATTERNS, SPORTS, type Fabric, type JerseyTemplate, type LogoType, type PricingConfig } from "@/lib/custom-jersey/types";
 import { taka } from "@/components/admin/custom-orders/labels";
 
 interface Setup {
@@ -46,7 +46,7 @@ export function CustomJerseySetup({ embedded = false }: { embedded?: boolean } =
   const [pricing, setPricing] = useState<PricingConfig | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
-  const [fabricDraft, setFabricDraft] = useState<Partial<Fabric> & { image_path?: string }>({});
+  const [fabricDraft, setFabricDraft] = useState<Partial<Fabric> & { image_path?: string; lowest_price?: string }>({});
   const [templateDraft, setTemplateDraft] = useState<Partial<JerseyTemplate>>({ sport: "football", pattern: "plain", default_colors: ["#0b3d91", "#ffffff", "#c89b3c"] });
 
   const fetchSetup = useCallback(async (): Promise<{ setup?: Setup; error?: string }> => {
@@ -118,7 +118,7 @@ export function CustomJerseySetup({ embedded = false }: { embedded?: boolean } =
   // A worked example, so a price change can be checked before saving.
   const sampleFabric = setup.fabrics.find((f) => f.is_active) ?? setup.fabrics[0];
   const samples = sampleFabric
-    ? [1, 5, 11, 21, 51].map((quantity) => ({
+    ? [1, 3, 5, 7, 10].map((quantity) => ({
         quantity,
         result: estimate({ fabricPrice: sampleFabric.price_per_piece, fabricTiers: sampleFabric.price_tiers, quantity, sleeve: "short", collar: "round", withShorts: false, withNames: true, withNumbers: true, logoType: null }, pricing),
       }))
@@ -136,6 +136,7 @@ export function CustomJerseySetup({ embedded = false }: { embedded?: boolean } =
       {/* Fabrics */}
       <section>
         <h2 className={h2}>Fabrics</h2>
+        <p className="text-sm text-text-muted mb-3">Write the price of 1 piece and the lowest price. The price falls a little with every piece in between, and never goes below the lowest. Leave the lowest price empty for one price at any quantity.</p>
         <div className="bg-surface-card rounded-xl border border-border-light divide-y divide-border-light">
           {setup.fabrics.map((f) => (
             <form
@@ -144,7 +145,7 @@ export function CustomJerseySetup({ embedded = false }: { embedded?: boolean } =
               onSubmit={async (e) => {
                 e.preventDefault();
                 const d = new FormData(e.currentTarget);
-                if (await save("fabric", { id: f.id, name_en: d.get("name_en"), name_bn: d.get("name_bn"), description_en: d.get("description_en"), description_bn: d.get("description_bn"), price_per_piece: Number(d.get("price")), display_order: f.display_order, is_active: d.get("is_active") === "on" })) flash(f.id);
+                if (await save("fabric", { id: f.id, name_en: d.get("name_en"), name_bn: d.get("name_bn"), description_en: d.get("description_en"), description_bn: d.get("description_bn"), price_per_piece: Number(d.get("price")), lowest_price: d.get("lowest"), category: d.get("category") || null, display_order: f.display_order, is_active: d.get("is_active") === "on" })) flash(f.id);
               }}
             >
               <label className="w-14 h-14 rounded border border-border-light bg-surface-subtle flex items-center justify-center cursor-pointer overflow-hidden" title="Change picture">
@@ -174,7 +175,12 @@ export function CustomJerseySetup({ embedded = false }: { embedded?: boolean } =
                 <input name="description_bn" className={field} defaultValue={f.description_bn ?? ""} placeholder="বর্ণনা (বাংলা)" />
               </div>
               <div className="flex flex-col gap-1">
-                <label className="text-xs flex items-center gap-1">৳<input name="price" type="number" min={0} className={`${field} w-full`} defaultValue={f.price_per_piece} aria-label="Price per piece" required /></label>
+                <label className="text-xs flex flex-col gap-0.5">1 piece (৳)<input name="price" type="number" min={0} className={`${field} w-full`} defaultValue={f.price_per_piece} required /></label>
+                <label className="text-xs flex flex-col gap-0.5">{lowestPrice(f).from > 1 ? lowestPrice(f).from : LOWEST_FROM}+ pieces (৳)<input name="lowest" type="number" min={0} className={`${field} w-full`} defaultValue={lowestPrice(f).from > 1 ? lowestPrice(f).price : ""} placeholder="same" /></label>
+                <select name="category" className={`${field} w-full capitalize`} defaultValue={f.category ?? ""} aria-label="Price group">
+                  <option value="">No group</option>
+                  {FABRIC_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
                 <label className="text-xs flex items-center gap-1.5"><input name="is_active" type="checkbox" defaultChecked={f.is_active} /> On the site</label>
               </div>
               <div className="flex gap-1.5">
@@ -192,7 +198,12 @@ export function CustomJerseySetup({ embedded = false }: { embedded?: boolean } =
           >
             <input className={`${field} flex-1 min-w-32`} placeholder="New fabric name" value={fabricDraft.name_en ?? ""} onChange={(e) => setFabricDraft({ ...fabricDraft, name_en: e.target.value })} required />
             <input className={`${field} flex-1 min-w-32`} placeholder="নাম (বাংলা)" value={fabricDraft.name_bn ?? ""} onChange={(e) => setFabricDraft({ ...fabricDraft, name_bn: e.target.value })} />
-            <input type="number" min={0} className={`${field} w-28`} placeholder="৳ per piece" value={fabricDraft.price_per_piece ?? ""} onChange={(e) => setFabricDraft({ ...fabricDraft, price_per_piece: num(e.target.value) })} required />
+            <input type="number" min={0} className={`${field} w-28`} placeholder="৳ 1 piece" value={fabricDraft.price_per_piece ?? ""} onChange={(e) => setFabricDraft({ ...fabricDraft, price_per_piece: num(e.target.value) })} required />
+            <input type="number" min={0} className={`${field} w-28`} placeholder={`৳ ${LOWEST_FROM}+ pieces`} value={fabricDraft.lowest_price ?? ""} onChange={(e) => setFabricDraft({ ...fabricDraft, lowest_price: e.target.value })} />
+            <select className={`${field} capitalize`} value={fabricDraft.category ?? ""} onChange={(e) => setFabricDraft({ ...fabricDraft, category: FABRIC_CATEGORIES.find((c) => c === e.target.value) ?? null })} aria-label="Price group">
+              <option value="">No group</option>
+              {FABRIC_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
             <button type="submit" className={primary}><Plus className="w-3.5 h-3.5" /> Add fabric</button>
           </form>
         </div>
@@ -225,6 +236,11 @@ export function CustomJerseySetup({ embedded = false }: { embedded?: boolean } =
                       <span className="w-36">{x.label}</span> ৳
                       <input type="number" min={0} className={`${field} w-24`} value={pricing.extras[x.key]} onChange={(e) => setPricing({ ...pricing, extras: { ...pricing.extras, [x.key]: num(e.target.value) } })} />
                     </label>
+                    {x.key === "polo_collar" && (
+                      <label className="flex items-center gap-1.5 text-xs text-text-muted">
+                        from <input type="number" min={1} className={`${field} w-16`} value={pricing.collar_from} onChange={(e) => setPricing({ ...pricing, collar_from: num(e.target.value) })} /> pieces (free below)
+                      </label>
+                    )}
                     {logo && (
                       <label className="flex items-center gap-1.5 text-xs text-text-muted">
                         <input

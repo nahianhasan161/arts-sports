@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, BadgeCheck, CalendarClock, Images, Package, RefreshCw, ShieldCheck, Wallet } from "lucide-react";
 import { useT } from "@/i18n/client";
 import { makingDays } from "@/lib/custom-jersey/pricing";
+import type { StartPrice } from "@/lib/custom-jersey/types";
 import { formatMoney } from "@/i18n";
 import { JerseyPreview } from "./JerseyPreview";
 import { DesignGrid } from "./DesignCatalogue";
@@ -18,7 +19,7 @@ import type { DesignCategoryRow, DesignRow } from "@/lib/custom-jersey/designs";
  * cached; the order form below loads its prices from /api/custom-jersey/config.
  */
 
-export function CustomHero({ startPrice, advancePercent, normalDays, freeRevisions }: { startPrice: number | null; advancePercent: number; normalDays: number; freeRevisions: number }) {
+export function CustomHero({ startPrice, advancePercent, normalDays, freeRevisions }: { startPrice: StartPrice | null; advancePercent: number; normalDays: number; freeRevisions: number }) {
   const { t, locale } = useT();
   const num = (n: number) => new Intl.NumberFormat(locale === "bn" ? "bn-BD" : "en-IN").format(n);
   const trust = [
@@ -67,7 +68,7 @@ export function CustomHero({ startPrice, advancePercent, normalDays, freeRevisio
           </div>
           {startPrice !== null && (
             <p className="text-sm text-white/80">
-              <span className="font-semibold text-white">{t("home.hero.from", { price: formatMoney(startPrice, locale) })}</span>
+              <span className="font-semibold text-white">{t(startPrice.from > 1 ? "home.hero.fromQty" : "home.hero.from", { price: formatMoney(startPrice.price, locale), n: new Intl.NumberFormat(locale === "bn" ? "bn-BD" : "en-IN").format(startPrice.from) })}</span>
             </p>
           )}
         </div>

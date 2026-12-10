@@ -2,8 +2,9 @@ import React from "react";
 import type { Metadata } from "next";
 import { getSportShowcase } from "@/lib/services/sport-showcase";
 import { categoryHref, getClubJerseys, getHomeReviews } from "@/lib/services/home";
-import { getPublicCatalogue, getPublicFabrics, onePiecePrice, startPrice } from "@/lib/custom-jersey/designs-public";
+import { getPublicCatalogue, getPublicFabrics, startPrice } from "@/lib/custom-jersey/designs-public";
 import { loadPublicPricing } from "@/lib/custom-jersey/server";
+import { FABRIC_CATEGORIES } from "@/lib/custom-jersey/types";
 import { ProductCard } from "@/components/product/ProductCard";
 import { ErrorBoundary, ProductGridErrorFallback } from "@/components/ui/ErrorBoundary";
 import { HomeSchema } from "@/components/seo/HomeSchema";
@@ -57,17 +58,16 @@ export default async function HomePage() {
     categoryHref("jersey"),
     categoryHref("t-shirt"),
   ]);
-  // Only fabrics the shop has described.
-  const described = fabrics
-    .filter((f) => f.description_bn || f.description_en)
-    .map((f) => ({ ...f, price: onePiecePrice(f, pricing) }));
+  // The first two fabrics of every price group; before the groups exist, the ones the shop has described.
+  const grouped = FABRIC_CATEGORIES.flatMap((c) => fabrics.filter((f) => f.category === c).slice(0, 2));
+  const shown = grouped.length > 0 ? grouped : fabrics.filter((f) => f.description_bn || f.description_en);
 
 
   return (
     <div className="flex flex-col w-full pb-24">
       <HomeSchema jerseys={clubJerseys} />
 
-      <HomeHero startPrice={startPrice(fabrics, pricing)} />
+      <HomeHero startPrice={startPrice(fabrics)} />
       <Perks normalDays={pricing.rush.normal_days} />
       <ShopCategories jerseysHref={jerseysHref} sportswearHref={sportswearHref} accessoriesHref="/shop?category=accessories" />
       {/* Club jerseys only, then the gear with the big items first (owner, 2026-12-10) */}
@@ -89,7 +89,7 @@ export default async function HomePage() {
 
       {bySport && <SportShowcase data={bySport} />}
       <CatalogueShowcase designs={catalogue.designs} categories={catalogue.categories} />
-      <FabricQuality fabrics={described} />
+      <FabricQuality fabrics={shown} />
       <HowItWorks advancePercent={pricing.advance_percent} />
 
       <CustomerReviews reviews={reviews} />

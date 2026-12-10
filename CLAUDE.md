@@ -101,7 +101,9 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
   Shop sport filter (`/shop?sport=`, sidebar "Sport" card) uses `sport_id` first, words only for products with no sport (`lib/sports.ts`, `lib/services/sports.ts`).
 - Sport pages (ad landing pages, 2026-12-10): `/sport/{football,cricket,badminton}` = `components/sport/` (hero grounds in `sport-hero.css`), data `lib/services/sport-landing.ts`,
   text `i18n/messages/sport.{en,bn}.ts`. What shows first here and on the home page (club jerseys, gear with big items first): rules in `lib/products/picks.ts`. A new sport = `STORE_SPORTS` + its entry in each per-sport map (tsc lists them).
-- No quantity discount on custom jerseys (owner, 2026-11-29): `normalizePricing()` forces `tiers` to 0%; fabrics have no own tiers.
+- Custom jersey prices (owner, 2026-12-11): each fabric has the price of 1 piece and a lowest price from 10 pieces; `slideTiers()` fills `price_tiers` between them, staff type only the two ends
+  (Jersey prices page, "Edit page" pencil; API `lowest_price`). Groups `custom_fabrics.category` = basic/premium/exclusive. Collar is free below `pricing.collar_from` (5) pieces. No % discount on the whole order
+  (`normalizePricing()` forces `tiers` to 0%). Customer sees the steps in `components/custom-jersey/PriceLadder.tsx`. SQL `20261211100000_custom_jersey_price_groups.sql` (applied live 2026-12-11).
 - Client i18n: `useT()` from `src/i18n/client.ts` (reads the `lang` cookie). **Bangla is the default locale**; English is the switch.
   Header/footer text: `i18n/messages/site.{en,bn}.ts`. Admin menu, dashboards, branches: `admin.{en,bn}.ts`.
 - Theme: light/dark via the `dark` class on `<html>` (`lib/theme.ts`, toggles in `components/layout/Preferences.tsx`).

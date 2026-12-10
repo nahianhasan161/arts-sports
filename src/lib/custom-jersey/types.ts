@@ -87,6 +87,10 @@ export const STAFF_TRANSITIONS: Record<CustomOrderStatus, CustomOrderStatus[]> =
 /** Production steps the shop counter may move an order between (review, mockup and reject stay on the online board). */
 export const COUNTER_STEPS = ["queued", "cutting", "printing", "sewing", "qc", "ready"] as const satisfies readonly CustomOrderStatus[];
 
+/** Price groups of the fabrics, cheapest first. Names and one-line texts: i18n `customJersey.fabric.cat`. */
+export const FABRIC_CATEGORIES = ["basic", "premium", "exclusive"] as const;
+export type FabricCategory = (typeof FABRIC_CATEGORIES)[number];
+
 export interface Fabric {
   id: string;
   slug: string;
@@ -95,8 +99,14 @@ export interface Fabric {
   description_en: string | null;
   description_bn: string | null;
   image_url: string | null;
+  /** Price group (null / missing = none, shown after the groups). */
+  category?: FabricCategory | null;
+  /** Price of one piece ordered alone: T-shirt, half sleeve. */
   price_per_piece: number;
-  /** Price per piece from `min` pieces upwards (sorted by min). Empty = use the % discount tiers. */
+  /**
+   * Price per piece from `min` pieces upwards (sorted by min). The last step is the fabric's lowest
+   * price; staff type only the two ends, slideTiers() makes the steps. Empty = one price for any quantity.
+   */
   price_tiers?: FabricPriceTier[] | null;
   display_order: number;
   is_active: boolean;
@@ -105,6 +115,12 @@ export interface Fabric {
 export interface FabricPriceTier {
   min: number;
   price: number;
+}
+
+/** "From ৳320 on 10+ pieces" (`from` 1 = any quantity). */
+export interface StartPrice {
+  price: number;
+  from: number;
 }
 
 export interface JerseyTemplate {
@@ -122,6 +138,8 @@ export interface JerseyTemplate {
 export interface PricingConfig {
   /** Discount on the fabric price from `min` pieces upwards. Sorted by min. */
   tiers: { min: number; discount_percent: number }[];
+  /** Pieces from which a collar is charged: a smaller order gets its collar free (1 = always charged). */
+  collar_from: number;
   /** Taka per piece. Names and numbers are free (0); a 0 price shows as "free". */
   extras: {
     name: number;
@@ -212,8 +230,9 @@ export const DEFAULT_PRICING: PricingConfig = {
   tiers: [
     { min: 1, discount_percent: 0 },
   ],
-  // Placeholder prices except name/number (free) and printed logo (free); set the real ones on the Jersey prices page.
-  extras: { name: 0, number: 0, full_sleeve: 60, shorts: 250, polo_collar: 50, logo_print: 0, logo_dtf: 40, logo_silicon: 40, logo_embroidery: 40 },
+  // Owner's prices (2026-12-11): collar +20 from 5 pieces, full sleeve +50, printed and DTF logos free.
+  collar_from: 5,
+  extras: { name: 0, number: 0, full_sleeve: 50, shorts: 250, polo_collar: 20, logo_print: 0, logo_dtf: 0, logo_silicon: 40, logo_embroidery: 40 },
   rush: { normal_days: 6, min_days: 3, percent: 20 },
   advance_percent: 30,
   free_revisions: 2,

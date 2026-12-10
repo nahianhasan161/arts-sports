@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, ImageIcon, LayoutGrid, Palette, Pencil, Plus, Printer, Search, Shirt, Trash2, UserRound } from "lucide-react";
 import { useT } from "@/i18n/client";
 import { taka, type PayMethod } from "@/lib/pos/types";
-import { advanceFor, advancePresets, optionName } from "@/lib/custom-jersey/pricing";
+import { advanceFor, advancePresets, fabricTierPrice, optionName } from "@/lib/custom-jersey/pricing";
 import { estimateOrder, itemSummary, MAX_ITEMS } from "@/lib/custom-jersey/items";
 import { JERSEY_TYPES, orderTotal, type CustomJerseyConfig, type Fabric, type JerseyOption, type JerseyOptions, type OptionGroup, type OrderItem, type RosterRow, type SizeOption, type Sleeve, type UploadedFile } from "@/lib/custom-jersey/types";
 import { designImages, type DesignRow } from "@/lib/custom-jersey/designs";
@@ -952,7 +952,7 @@ export function CustomRegister() {
                               </span>
                             ) : null}
                             <span className={`px-2 py-1.5 text-sm text-on-surface leading-snug line-clamp-2 ${f.image_url ? "pr-8" : "flex-1 flex items-center justify-center text-center"}`}>{fabricName(f)}</span>
-                            <span className="absolute top-1 right-1 rounded bg-surface-card/90 text-on-surface text-[11px] font-semibold px-1.5 py-0.5 tabular-nums">{taka(f.price_per_piece)}</span>
+                            <span className="absolute top-1 right-1 rounded bg-surface-card/90 text-on-surface text-[11px] font-semibold px-1.5 py-0.5 tabular-nums">{taka(fabricTierPrice(f.price_per_piece, f.price_tiers, est?.quantity ?? 1) ?? f.price_per_piece)}</span>
                             {on && <CheckCircle2 className="absolute top-1 left-1 w-5 h-5 text-accent-gold bg-surface-card rounded-full" />}
                             {editMode && <Pencil className="absolute top-1.5 left-1.5 w-4 h-4 text-accent-gold" />}
                           </button>

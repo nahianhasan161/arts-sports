@@ -236,7 +236,7 @@ const customJersey: WebMcpTool = {
       const res = await fetch("/api/custom-jersey/config");
       if (!res.ok) return fail("Custom jersey prices could not be loaded. Please try again later.");
       const config = (await res.json()) as import("@/lib/custom-jersey/types").CustomJerseyConfig;
-      const { estimate, advanceFor, parseLogoType } = await import("@/lib/custom-jersey/pricing");
+      const { estimate, advanceFor, lowestPrice, parseLogoType } = await import("@/lib/custom-jersey/pricing");
       const fabrics = config.fabrics ?? [];
       if (fabrics.length === 0) return fail("No fabrics are open for custom orders right now. Please contact the shop.");
 
@@ -245,7 +245,7 @@ const customJersey: WebMcpTool = {
         ? fabrics.find((f) => f.slug.toLowerCase() === want || f.name_en.toLowerCase() === want || (f.name_bn ?? "") === want) ??
           fabrics.find((f) => f.name_en.toLowerCase().includes(want) || f.slug.toLowerCase().includes(want))
         : fabrics[0];
-      const fabricList = fabrics.map((f) => ({ slug: f.slug, name: f.name_en, name_bn: f.name_bn, price_per_piece_bdt: f.price_per_piece, about: f.description_en }));
+      const fabricList = fabrics.map((f) => ({ slug: f.slug, name: f.name_en, name_bn: f.name_bn, one_piece_bdt: f.price_per_piece, lowest_price_bdt: lowestPrice(f).price, lowest_price_from_pieces: lowestPrice(f).from, about: f.description_en }));
       if (!fabric) return fail(`No fabric "${want}". Fabrics: ${fabrics.map((f) => f.name_en).join(", ")}.`);
 
       const neededRaw = str(input.needed_by, 10);

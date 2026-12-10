@@ -30,6 +30,7 @@ import {
   Shirt,
   Spool,
   Store,
+  TrendingDown,
   Truck,
   MessageCircle,
   Upload,
@@ -44,11 +45,12 @@ import { formatMoney, localized, type MessageKey } from "@/i18n";
 import { Turnstile, TURNSTILE_ENABLED } from "@/components/checkout/Turnstile";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { normalizeBdPhone } from "@/lib/phone";
-import { advanceFor, estimate, logoPrice, makingDays } from "@/lib/custom-jersey/pricing";
+import { advanceFor, collarCharged, estimate, fabricTierPrice, logoPrice, lowestPrice, makingDays } from "@/lib/custom-jersey/pricing";
 import { DESIGN_ACCEPT } from "@/lib/custom-jersey/files";
-import { DEFAULT_PRICING, JERSEY_TYPES, LOGO_TYPES, SPORTS, type Collar, type LogoType, type CustomJerseyConfig, type JerseyTemplate, type RosterRow, type Sleeve, type Sport, type UploadedFile } from "@/lib/custom-jersey/types";
+import { DEFAULT_PRICING, FABRIC_CATEGORIES, JERSEY_TYPES, LOGO_TYPES, SPORTS, type Collar, type Fabric, type FabricCategory, type LogoType, type CustomJerseyConfig, type JerseyTemplate, type RosterRow, type Sleeve, type Sport, type UploadedFile } from "@/lib/custom-jersey/types";
 import { JerseyPreview, svgToPng } from "./JerseyPreview";
 import { RosterEditor } from "./RosterEditor";
+import { PriceLadder, ladderAt, type LadderStep } from "./PriceLadder";
 import { useStoreContact } from "@/components/contact/StoreContact";
 import { useCustomJerseyEditMode } from "@/lib/custom-jersey/edit-mode";
 
@@ -71,6 +73,8 @@ const textarea =
 const label = "text-xs font-semibold text-on-surface-variant";
 
 const LOGO_ICONS: Record<LogoType, ChipIconType> = { print: Printer, dtf: Layers, silicon: Droplet, embroidery: Spool };
+
+const CATEGORY_DOT: Record<FabricCategory, string> = { basic: "bg-emerald-600", premium: "bg-blue-600", exclusive: "bg-amber-500" };
 
 type SectionId = "cj-design" | "cj-fabric" | "cj-style" | "cj-quantity" | "cj-date" | "cj-contact" | "cj-submit";
 
@@ -324,6 +328,24 @@ export function CustomJerseyForm() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [config, fabric, quantity, sleeve, collar, withShorts, withNames, withNumbers, logoType, useRoster, roster, neededBy]
   );
+  // The same order at every quantity where the fabric's price changes (empty when it never does).
+  const ladder = useMemo<LadderStep[]>(() => {
+    const tiers = config && fabric ? (fabric.price_tiers ?? []) : [];
+    if (!config || !fabric || tiers.length === 0) return [];
+    return [1, ...tiers.map((x) => x.min)].map((n) => {
+      const e = estimate(
+        {
+          fabricPrice: fabric.price_per_piece, fabricTiers: tiers, quantity: n, sleeve, collar, withShorts, withNames, withNumbers, logoType,
+          roster: activeRoster.length ? Array.from({ length: n }, (_, i) => activeRoster[i] ?? { sleeve }) : undefined,
+          neededBy: neededBy || null,
+        },
+        config.pricing
+      );
+      return { pieces: n, perPiece: e.perPiece, total: e.total };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [config, fabric, sleeve, collar, withShorts, withNames, withNumbers, logoType, useRoster, roster, neededBy]);
+  const nextStep = ladder.length ? ladderAt(ladder, pieces).next : null;
   const deliveryFee = !config || pickup ? 0 : zone === "dhaka" ? config.delivery.dhaka : config.delivery.outside;
   const grandTotal = result ? result.total + deliveryFee : 0;
 
@@ -482,6 +504,78 @@ export function CustomJerseyForm() {
 
   // Pictures to show in the summary when the customer brings their own design.
   const pictures = files.map((f) => (f.design_id ? f.path : previewUrls.get(f.path))).filter((src): src is string => Boolean(src));
+
+  // The price groups in order, then fabrics without one. No headings when no fabric has a group.
+  const fabricGroups = [...FABRIC_CATEGORIES, null]
+    .map((category) => ({ category, fabrics: config.fabrics.filter((f) => (FABRIC_CATEGORIES.find((c) => c === f.category) ?? null) === category) }))
+    .filter((g) => g.fabrics.length > 0)
+    .map((g, _, all) => ({
+      ...g,
+      title: g.category ? t(`customJersey.fabric.cat.${g.category}.name`) : all.length > 1 ? t("customJersey.fabric.other") : null,
+      text: g.category ? t(`customJersey.fabric.cat.${g.category}.text`) : null,
+    }));
+
+  const fabricCard = (f: Fabric) => {
+    const row = f as unknown as Record<string, unknown>;
+    const active = fabricId === f.id;
+    const description = localized(row, "description", locale);
+    if (editMode && fabricEdit === f.id) {
+      return (
+        <FabricInlineEditor
+          key={f.id}
+          fabric={f}
+          nextOrder={f.display_order}
+          onCancel={() => setFabricEdit(null)}
+          onSaved={(saved) => {
+            setFabricEdit(null);
+            setConfig((c) => (c ? { ...c, fabrics: c.fabrics.map((x) => (x.id === saved.id ? saved : x)) } : c));
+          }}
+          onDeleted={(id) => {
+            setFabricEdit(null);
+            setConfig((c) => (c ? { ...c, fabrics: c.fabrics.filter((x) => x.id !== id) } : c));
+            setFabricId((cur) => (cur === id ? null : cur));
+          }}
+        />
+      );
+    }
+    const card = (
+      <OptionCard key={f.id} active={active} onClick={() => setFabricId(f.id)} className={`flex gap-3 pr-9 ${editMode ? "w-full h-full" : ""} ${f.is_active === false ? "opacity-50" : ""}`}>
+        {f.image_url && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={f.image_url} alt="" className="w-16 h-16 rounded-lg object-cover border border-border-light shrink-0" />
+        )}
+        <span className="min-w-0 flex flex-col gap-1">
+          <strong className="text-sm text-on-surface">{localized(row, "name", locale)}</strong>
+          {description && <span className="text-xs text-text-muted leading-snug">{description}</span>}
+          <span className="text-sm font-bold text-on-surface tabular-nums">{t("customJersey.fabric.perPiece", { price: money(fabricTierPrice(f.price_per_piece, f.price_tiers, pieces) ?? f.price_per_piece) })}</span>
+          {lowestPrice(f).from > pieces && (
+            <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">{t("customJersey.fabric.tier", { n: num(lowestPrice(f).from), price: money(lowestPrice(f).price) })}</span>
+          )}
+          {editMode && f.is_active === false && (
+            <span className="self-start inline-flex items-center gap-1 rounded-full bg-neutral-900/80 text-white text-xs font-semibold px-2 py-0.5">
+              <EyeOff className="w-3 h-3" />
+              {t("customJersey.adminBar.hidden")}
+            </span>
+          )}
+        </span>
+      </OptionCard>
+    );
+    if (!editMode) return card;
+    return (
+      <div key={f.id} className="relative">
+        {card}
+        <button
+          type="button"
+          onClick={() => setFabricEdit(f.id)}
+          aria-label={`${t("customJersey.adminBar.editItem")}: ${localized(row, "name", locale)}`}
+          title={t("customJersey.adminBar.editItem")}
+          className="absolute -bottom-2 -right-2 z-10 w-9 h-9 rounded-full bg-primary text-primary-foreground shadow-lg ring-2 ring-surface-card flex items-center justify-center hover:scale-105 transition"
+        >
+          <Pencil className="w-4 h-4" />
+        </button>
+      </div>
+    );
+  };
 
   return (
     <form onSubmit={submit} onChange={() => error && error.at !== "cj-submit" && setError(null)} noValidate className="grid lg:grid-cols-[minmax(0,1fr)_380px] gap-6 lg:gap-8 items-start">
@@ -666,7 +760,7 @@ export function CustomJerseyForm() {
 
         {/* 2. Fabric */}
         <Step id="cj-fabric" n={2} title={t("home.cj.sections.fabric")} sub={t("home.cj.sections.fabricSub")} done={Boolean(fabric)} error={errorAt("cj-fabric")}>
-          <div className="grid sm:grid-cols-2 gap-3">
+          <div className={editMode ? "grid sm:grid-cols-2 gap-3" : "hidden"}>
             {editMode &&
               (fabricEdit === "new" ? (
                 <FabricInlineEditor
@@ -689,65 +783,21 @@ export function CustomJerseyForm() {
                   {t("customJersey.adminBar.addFabric")}
                 </button>
               ))}
-            {config.fabrics.map((f) => {
-              const row = f as unknown as Record<string, unknown>;
-              const active = fabricId === f.id;
-              const description = localized(row, "description", locale);
-              if (editMode && fabricEdit === f.id) {
-                return (
-                  <FabricInlineEditor
-                    key={f.id}
-                    fabric={f}
-                    nextOrder={f.display_order}
-                    onCancel={() => setFabricEdit(null)}
-                    onSaved={(saved) => {
-                      setFabricEdit(null);
-                      setConfig((c) => (c ? { ...c, fabrics: c.fabrics.map((x) => (x.id === saved.id ? saved : x)) } : c));
-                    }}
-                    onDeleted={(id) => {
-                      setFabricEdit(null);
-                      setConfig((c) => (c ? { ...c, fabrics: c.fabrics.filter((x) => x.id !== id) } : c));
-                      setFabricId((cur) => (cur === id ? null : cur));
-                    }}
-                  />
-                );
-              }
-              const card = (
-                <OptionCard key={f.id} active={active} onClick={() => setFabricId(f.id)} className={`flex gap-3 pr-9 ${editMode ? "w-full h-full" : ""} ${f.is_active === false ? "opacity-50" : ""}`}>
-                  {f.image_url && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={f.image_url} alt="" className="w-16 h-16 rounded-lg object-cover border border-border-light shrink-0" />
-                  )}
-                  <span className="min-w-0 flex flex-col gap-1">
-                    <strong className="text-sm text-on-surface">{localized(row, "name", locale)}</strong>
-                    {description && <span className="text-xs text-text-muted leading-snug">{description}</span>}
-                    <span className="text-sm font-bold text-on-surface tabular-nums">{t("customJersey.fabric.perPiece", { price: money(f.price_per_piece) })}</span>
-                    {editMode && f.is_active === false && (
-                      <span className="self-start inline-flex items-center gap-1 rounded-full bg-neutral-900/80 text-white text-xs font-semibold px-2 py-0.5">
-                        <EyeOff className="w-3 h-3" />
-                        {t("customJersey.adminBar.hidden")}
-                      </span>
-                    )}
-                  </span>
-                </OptionCard>
-              );
-              if (!editMode) return card;
-              return (
-                <div key={f.id} className="relative">
-                  {card}
-                  <button
-                    type="button"
-                    onClick={() => setFabricEdit(f.id)}
-                    aria-label={`${t("customJersey.adminBar.editItem")}: ${localized(row, "name", locale)}`}
-                    title={t("customJersey.adminBar.editItem")}
-                    className="absolute -bottom-2 -right-2 z-10 w-9 h-9 rounded-full bg-primary text-primary-foreground shadow-lg ring-2 ring-surface-card flex items-center justify-center hover:scale-105 transition"
-                  >
-                    <Pencil className="w-4 h-4" />
-                  </button>
-                </div>
-              );
-            })}
           </div>
+          {fabricGroups.map((g) => (
+            <div key={g.category ?? "other"} className="flex flex-col gap-2.5">
+              {g.title && (
+                <div className="flex items-start gap-2.5 pt-1">
+                  <span className={`shrink-0 mt-1 w-3 h-3 rounded-full ${g.category ? CATEGORY_DOT[g.category] : "bg-border-light"}`} aria-hidden />
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold text-on-surface">{g.title}</h3>
+                    {g.text && <p className="text-xs text-text-muted">{g.text}</p>}
+                  </div>
+                </div>
+              )}
+              <div className="grid sm:grid-cols-2 gap-3">{g.fabrics.map(fabricCard)}</div>
+            </div>
+          ))}
         </Step>
 
         {/* 3. Style */}
@@ -773,7 +823,11 @@ export function CustomJerseyForm() {
                   <strong className="text-sm text-on-surface">{t(c === "polo" ? "customJersey.options.poloName" : "customJersey.options.tshirtName")}</strong>
                   <span className="text-xs text-text-muted">{t(c === "polo" ? "customJersey.options.poloSub" : "customJersey.options.tshirtSub")}</span>
                   <span className="text-xs font-semibold text-text-muted tabular-nums">
-                    {c === "polo" && extras.polo_collar > 0 ? `+${money(extras.polo_collar)}` : t("customJersey.options.free")}
+                    {c !== "polo" || extras.polo_collar <= 0
+                      ? t("customJersey.options.free")
+                      : collarCharged(config.pricing, pieces)
+                        ? `+${money(extras.polo_collar)}`
+                        : t("customJersey.options.freeUnder", { n: num(config.pricing.collar_from ?? DEFAULT_PRICING.collar_from) })}
                   </span>
                 </OptionCard>
               ))}
@@ -864,6 +918,9 @@ export function CustomJerseyForm() {
               </div>
               <span className="text-sm text-text-muted">{t("customJersey.quantity.pieces")}</span>
             </div>
+          )}
+          {ladder.length > 0 && result && (
+            <PriceLadder steps={ladder} now={{ pieces: result.quantity, perPiece: result.perPiece, total: result.total }} onPick={activeRoster.length ? undefined : setQuantity} />
           )}
           <CheckLine checked={useRoster} onChange={setUseRoster}>
             {t("customJersey.quantity.useRoster")}
@@ -1017,6 +1074,12 @@ export function CustomJerseyForm() {
                   </div>
                   <p className="text-xs text-text-muted text-right">{t("customJersey.estimate.perPiece", { price: money(result.perPiece) })}</p>
                 </div>
+                {nextStep && (
+                  <a href="#cj-quantity" className="flex min-h-11 items-center gap-2 rounded-xl border border-emerald-600/30 bg-emerald-600/10 px-3.5 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline">
+                    <TrendingDown className="w-4 h-4 shrink-0" aria-hidden />
+                    {t("customJersey.quantity.nextStep", { more: num(nextStep.pieces - pieces), price: money(nextStep.perPiece), now: money(result.perPiece) })}
+                  </a>
+                )}
                 {config.pricing.advance_percent > 0 && (
                   <div className="flex justify-between items-center gap-3 rounded-xl bg-accent-gold-soft border border-accent-gold/30 px-3.5 py-2.5">
                     <span className="text-xs text-on-surface-variant">{t("home.cj.summary.advance", { percent: num(config.pricing.advance_percent) })}</span>
@@ -1072,7 +1135,8 @@ export function CustomJerseyForm() {
         <div className="flex items-center gap-3 rounded-2xl bg-primary-container text-white pl-4 pr-2 py-2 shadow-2xl shadow-black/30 ring-1 ring-white/10">
           <div className="min-w-0 flex-1">
             <span className="block text-xs text-white/70">
-              {t("home.cj.mobileTotal")} · {t("home.cj.summary.pieces", { count: num(pieces) })}
+              {t("home.cj.summary.pieces", { count: num(pieces) })}
+              {result ? ` · ${t("customJersey.quantity.each", { price: money(result.perPiece) })}` : ""}
             </span>
             <span className="block font-display text-xl font-bold tabular-nums leading-tight">{result ? money(grandTotal) : "—"}</span>
           </div>

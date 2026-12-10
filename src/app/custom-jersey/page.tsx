@@ -28,7 +28,7 @@ export default async function CustomJerseyPage() {
   return (
     <div className="flex flex-col w-full pb-40 lg:pb-24">
       <AdminEditBar />
-      <CustomHero startPrice={startPrice(fabrics, p)} advancePercent={p.advance_percent} normalDays={p.rush.normal_days} freeRevisions={p.free_revisions} />
+      <CustomHero startPrice={startPrice(fabrics)} advancePercent={p.advance_percent} normalDays={p.rush.normal_days} freeRevisions={p.free_revisions} />
       <CustomSteps advancePercent={p.advance_percent} />
       <PopularDesigns designs={catalogue.designs} categories={catalogue.categories} />
       <section id="order" className="scroll-mt-20 max-w-container-max mx-auto px-4 sm:px-6 pt-14 sm:pt-20 w-full">

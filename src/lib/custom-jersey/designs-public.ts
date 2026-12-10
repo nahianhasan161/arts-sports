@@ -1,8 +1,8 @@
 import "server-only";
 import { getPublicSupabase } from "@/lib/supabase/public";
 import { listDesigns, loadDesignCategories } from "./designs-server";
-import { estimate, normalizeFabricTiers } from "./pricing";
-import type { Fabric, PricingConfig } from "./types";
+import { estimate, lowestPrice, normalizeFabricTiers } from "./pricing";
+import type { Fabric, PricingConfig, StartPrice } from "./types";
 import type { DesignCategoryRow, DesignRow } from "./designs";
 
 /**
@@ -34,7 +34,7 @@ export async function getPublicFabrics(): Promise<Fabric[]> {
   return (data ?? []).map((row) => ({ ...row, price_per_piece: Number(row.price_per_piece), price_tiers: normalizeFabricTiers(row.price_tiers) })) as Fabric[];
 }
 
-/** What one jersey in this fabric costs, before extras. Quantity prices are left out on purpose. */
+/** What one jersey ordered alone in this fabric costs, before extras. */
 export function onePiecePrice(fabric: Pick<Fabric, "price_per_piece" | "price_tiers">, pricing: PricingConfig): number {
   return estimate(
     { fabricPrice: fabric.price_per_piece, fabricTiers: fabric.price_tiers, quantity: 1, sleeve: "short", collar: "round", withShorts: false, withNames: false, withNumbers: false },
@@ -42,8 +42,8 @@ export function onePiecePrice(fabric: Pick<Fabric, "price_per_piece" | "price_ti
   ).total;
 }
 
-/** Lowest price of one plain jersey over the fabrics, for "from ৳X". Null when unknown. */
-export function startPrice(fabrics: Fabric[], pricing: PricingConfig): number | null {
-  const prices = fabrics.map((f) => onePiecePrice(f, pricing)).filter((n) => n > 0);
-  return prices.length ? Math.min(...prices) : null;
+/** Lowest price of a plain jersey over the fabrics and the pieces it starts from, for "from ৳X on N+ pieces". Null when unknown. */
+export function startPrice(fabrics: Fabric[]): StartPrice | null {
+  const prices = fabrics.map(lowestPrice).filter((p) => p.price > 0);
+  return prices.length ? prices.reduce((a, b) => (b.price < a.price ? b : a)) : null;
 }

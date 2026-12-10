@@ -13,7 +13,7 @@ import { useLiveBadges } from "@/lib/promotions/useLiveBadges";
 import { useT } from "@/i18n/client";
 import { formatMoney } from "@/i18n";
 import { sportHref, sportJerseyHref, sportPageHref, STORE_SPORTS, type StoreSport } from "@/lib/sports";
-import type { Pattern } from "@/lib/custom-jersey/types";
+import type { Pattern, StartPrice } from "@/lib/custom-jersey/types";
 import type { SportLandingData } from "@/lib/services/sport-landing";
 import { SportHero } from "./SportHero";
 
@@ -51,7 +51,7 @@ function More({ href, children }: { href: string; children: ReactNode }) {
   );
 }
 
-export function SportLanding({ data, startPrice, delivery, returnDays }: { data: SportLandingData; startPrice: number | null; delivery: Delivery; returnDays: number }) {
+export function SportLanding({ data, startPrice, delivery, returnDays }: { data: SportLandingData; startPrice: StartPrice | null; delivery: Delivery; returnDays: number }) {
   const { t, locale } = useT();
   const { sport, featured, jerseys, main, more } = data;
   const ids = useMemo(() => [...new Set([...featured, ...main, ...more].map((i) => i.id))], [featured, main, more]);
@@ -101,7 +101,7 @@ export function SportLanding({ data, startPrice, delivery, returnDays }: { data:
         <More href={sportHref(sport)}>{t("sport.seeAll", { sport: sportName })}</More>
       </div>
 
-      <TeamJersey sport={sport} price={startPrice === null ? null : t("home.hero.from", { price: formatMoney(startPrice, locale) })} />
+      <TeamJersey sport={sport} price={startPrice === null ? null : t(startPrice.from > 1 ? "home.hero.fromQty" : "home.hero.from", { price: formatMoney(startPrice.price, locale), n: new Intl.NumberFormat(locale === "bn" ? "bn-BD" : "en-IN").format(startPrice.from) })} />
       <Help sport={sport} />
     </div>
   );

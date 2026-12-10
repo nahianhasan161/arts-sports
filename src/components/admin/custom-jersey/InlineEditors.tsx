@@ -8,9 +8,9 @@ import { api } from "@/components/admin/pos/api";
 import { PublishSite } from "@/components/admin/PublishSite";
 import { usePasteDrop } from "@/components/custom-jersey/usePasteDrop";
 import { uploadStaffImage } from "@/lib/custom-jersey/staff-upload";
-import { normalizeFabricTiers } from "@/lib/custom-jersey/pricing";
+import { LOWEST_FROM, lowestPrice, normalizeFabricTiers } from "@/lib/custom-jersey/pricing";
 import { OTHER_CATEGORY, categoryName, designImages, type DesignCategoryRow, type DesignRow } from "@/lib/custom-jersey/designs";
-import type { Fabric } from "@/lib/custom-jersey/types";
+import { FABRIC_CATEGORIES, type Fabric } from "@/lib/custom-jersey/types";
 
 /*
  * In-place editors for the staff "Edit page" mode on /custom-jersey
@@ -196,19 +196,24 @@ export function FabricInlineEditor({ fabric, nextOrder, onSaved, onDeleted, onCa
   onCancel: () => void;
 }) {
   const { t } = useT();
+  const low = fabric ? lowestPrice(fabric) : { price: 0, from: 1 };
+  const lowFrom = low.from > 1 ? low.from : LOWEST_FROM;
   const [f, setF] = useState({
     name_en: fabric?.name_en ?? "",
     name_bn: fabric?.name_bn ?? "",
     description_en: fabric?.description_en ?? "",
     description_bn: fabric?.description_bn ?? "",
     price: fabric ? String(fabric.price_per_piece) : "",
+    // Empty when the quantity does not change this fabric's price.
+    lowest: fabric && low.from > 1 ? String(low.price) : "",
+    category: fabric?.category ?? "",
     is_active: fabric?.is_active !== false,
   });
   const [picture, setPicture] = useState<{ src: string | null; path?: string; removed?: boolean }>({ src: fabric?.image_url ?? null });
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
     setF((v) => ({ ...v, [k]: e.target instanceof HTMLInputElement && e.target.type === "checkbox" ? e.target.checked : e.target.value }));
 
   const pick = async (file: File) => {
@@ -237,6 +242,8 @@ export function FabricInlineEditor({ fabric, nextOrder, onSaved, onDeleted, onCa
       description_en: f.description_en,
       description_bn: f.description_bn,
       price_per_piece: price,
+      lowest_price: f.lowest.trim(),
+      category: f.category || null,
       display_order: fabric?.display_order ?? nextOrder,
       is_active: f.is_active,
       ...(picture.path ? { image_path: picture.path } : picture.removed ? { image_url: null } : {}),
@@ -279,8 +286,20 @@ export function FabricInlineEditor({ fabric, nextOrder, onSaved, onDeleted, onCa
           <label className={labelCls}>{t("admin.pageEdit.inline.descBn")}
             <textarea className={`${input} h-auto py-2 resize-none`} rows={2} maxLength={400} value={f.description_bn} onChange={set("description_bn")} />
           </label>
-          <label className={labelCls}>{t("admin.pageEdit.inline.price")}
+          <label className={labelCls}>{t("admin.pageEdit.inline.priceOne")}
             <input type="number" min={0} inputMode="numeric" className={input} value={f.price} onChange={set("price")} />
+          </label>
+          <label className={labelCls}>{t("admin.pageEdit.inline.lowest", { n: lowFrom })}
+            <input type="number" min={0} inputMode="numeric" className={input} value={f.lowest} onChange={set("lowest")} />
+          </label>
+          <p className="sm:col-span-2 text-xs text-text-muted">{t("admin.pageEdit.inline.lowestHint", { n: lowFrom })}</p>
+          <label className={labelCls}>{t("admin.pageEdit.inline.group")}
+            <select className={input} value={f.category} onChange={set("category")}>
+              <option value="">{t("admin.pageEdit.inline.noGroup")}</option>
+              {FABRIC_CATEGORIES.map((c) => (
+                <option key={c} value={c}>{t(`customJersey.fabric.cat.${c}.name`)}</option>
+              ))}
+            </select>
           </label>
           <label className="flex items-center gap-2 text-sm sm:pt-5">
             <input type="checkbox" checked={f.is_active} onChange={set("is_active")} />

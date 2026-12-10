@@ -1,6 +1,7 @@
 import "server-only";
 import { getCategories, getProducts } from "@/lib/services/products";
 import { getCollections } from "@/lib/services/catalog";
+import { lowestPrice } from "@/lib/custom-jersey/pricing";
 import { getPublicFabrics, onePiecePrice, startPrice } from "@/lib/custom-jersey/designs-public";
 import { loadPublicPricing } from "@/lib/custom-jersey/server";
 import { getStoreFacts } from "./store-facts";
@@ -21,7 +22,7 @@ async function base() {
     getPublicFabrics(),
     getCollections().catch(() => []),
   ]);
-  return { facts, categories, pricing, fabrics, collections, from: startPrice(fabrics, pricing) };
+  return { facts, categories, pricing, fabrics, collections, from: startPrice(fabrics) };
 }
 
 type Base = Awaited<ReturnType<typeof base>>;
@@ -32,7 +33,7 @@ function header(b: Base): string {
   const lines = [
     `# Arts Sports (আর্টস স্পোর্টস)`,
     "",
-    `> Online sports shop in Bangladesh. Custom team jerseys with your names, numbers and logo from just 1 piece${b.from ? ` (from ${taka(b.from)} per piece)` : ""}, plus ready-made jerseys, sportswear and sports accessories for football, cricket, badminton and more. Delivery to all 64 districts, cash on delivery. Website in Bangla (default) and English: ${facts.url}`,
+    `> Online sports shop in Bangladesh. Custom team jerseys with your names, numbers and logo from just 1 piece${b.from ? ` (from ${taka(b.from.price)} per piece${b.from.from > 1 ? ` on ${b.from.from}+ pieces` : ""})` : ""}, plus ready-made jerseys, sportswear and sports accessories for football, cricket, badminton and more. Delivery to all 64 districts, cash on delivery. Website in Bangla (default) and English: ${facts.url}`,
     "",
     "## Key facts",
     "",
@@ -107,8 +108,9 @@ export async function llmsFullTxt(): Promise<string> {
 
   const fabricLines = fabrics.map((f) => {
     const price = onePiecePrice(f, pricing);
+    const low = lowestPrice(f);
     const about = plainText(f.description_en) || plainText(f.description_bn);
-    return `- **${f.name_en}${f.name_bn ? ` (${f.name_bn})` : ""}**${price ? `: from ${taka(price)} per jersey` : ""}${about ? `. ${clip(about, 240)}` : ""}`;
+    return `- **${f.name_en}${f.name_bn ? ` (${f.name_bn})` : ""}**${price ? `: ${taka(price)} for one jersey${low.from > 1 ? `, less with every piece more, ${taka(low.price)} each on ${low.from}+ pieces` : ""}` : ""}${about ? `. ${clip(about, 240)}` : ""}`;
   });
 
   const productLines = products.map((p) => {

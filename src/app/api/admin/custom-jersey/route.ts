@@ -4,9 +4,9 @@ import { requirePermission } from "@/lib/auth/permissions";
 import { getServiceSupabase } from "@/lib/supabase/service";
 import { publicUrlFor } from "@/lib/media/storage";
 import { isStaffImagePath } from "@/lib/custom-jersey/files";
-import { normalizePricing } from "@/lib/custom-jersey/pricing";
+import { normalizePricing, tiersToSave } from "@/lib/custom-jersey/pricing";
 import { explainDbError, loadConfig } from "@/lib/custom-jersey/server";
-import { PATTERNS, SPORTS } from "@/lib/custom-jersey/types";
+import { FABRIC_CATEGORIES, PATTERNS, SPORTS } from "@/lib/custom-jersey/types";
 
 /**
  * Custom jersey setup: fabrics, the price table, design templates.
@@ -15,6 +15,8 @@ import { PATTERNS, SPORTS } from "@/lib/custom-jersey/types";
  * GET    everything, including switched-off rows
  * PUT    { pricing }                                   replace the price table
  * POST   { entity: "fabric" | "template", ...fields }   create, or update when id is given → { row }
+ *        fabric: price_per_piece = one piece alone, lowest_price = from 10 pieces on (the steps between are
+ *        worked out here; leave it out to keep the fabric's lowest price), category = its price group
  * DELETE ?entity=...&id=...
  */
 
@@ -74,6 +76,11 @@ export async function POST(request: Request) {
         display_order: Math.floor(Number(b.display_order)) || 0,
         is_active: b.is_active !== false,
       };
+      if ("category" in b) row.category = FABRIC_CATEGORIES.find((c) => c === b.category) ?? null;
+      const { data: before } = id ? await db.from(table).select("price_tiers").eq("id", id).maybeSingle() : { data: null };
+      const tiers = tiersToSave(price, b.lowest_price, before?.price_tiers);
+      if (typeof tiers === "string") return bad(tiers);
+      row.price_tiers = tiers;
       if (isStaffImagePath(b.image_path)) row.image_url = publicUrlFor(b.image_path);
       else if (b.image_url === null) row.image_url = null;
       if (!id) row.slug = slugify(text(b.slug, 80) || name) || crypto.randomUUID().slice(0, 8);

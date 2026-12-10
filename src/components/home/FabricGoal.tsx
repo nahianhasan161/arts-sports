@@ -4,6 +4,7 @@ import type { CSSProperties } from "react";
 import { Ball } from "@/components/football/Ball";
 import { formatMoney, localized } from "@/i18n";
 import { useT } from "@/i18n/client";
+import { lowestPrice } from "@/lib/custom-jersey/pricing";
 import type { Fabric } from "@/lib/custom-jersey/types";
 import "./fabric-goal.css";
 
@@ -161,8 +162,9 @@ function columns(count: number) {
   return count === 5 || count === 6 || count === 9 ? 3 : 4;
 }
 
-export function FabricGoal({ fabrics }: { fabrics: (Fabric & { price: number })[] }) {
+export function FabricGoal({ fabrics }: { fabrics: Fabric[] }) {
   const { t, locale } = useT();
+  const num = (n: number) => new Intl.NumberFormat(locale === "bn" ? "bn-BD" : "en-IN").format(n);
   const cols = columns(fabrics.length);
   const layout = { "--cols": cols, "--rows": Math.ceil(fabrics.length / cols), "--rows-sm": Math.ceil(fabrics.length / 2) } as CSSProperties;
   return (
@@ -171,7 +173,8 @@ export function FabricGoal({ fabrics }: { fabrics: (Fabric & { price: number })[
         {fabrics.map((f, i) => {
           const row = f as unknown as Record<string, unknown>;
           const name = localized(row, "name", locale);
-          const price = formatMoney(f.price, locale);
+          const low = lowestPrice(f);
+          const price = formatMoney(low.price, locale);
           return (
             <li key={f.id}>
               <div className="as-fg-kit">
@@ -180,10 +183,10 @@ export function FabricGoal({ fabrics }: { fabrics: (Fabric & { price: number })[
                 <div className="as-fg-back">
                   <h3 data-long={name.length > 15 || undefined}>{name}</h3>
                   <p data-long={price.length > 5 || undefined}>{price}</p>
-                  <small>{t("home.fabric.unit")}</small>
+                  <small>{low.from > 1 ? t("home.fabric.unitQty", { n: num(low.from) }) : t("home.fabric.unit")}</small>
                 </div>
               </div>
-              <p className="as-fg-label">{localized(row, "description", locale)}</p>
+              <p className="as-fg-label">{localized(row, "description", locale) || (f.category ? t(`customJersey.fabric.cat.${f.category}.text`) : "")}</p>
             </li>
           );
         })}

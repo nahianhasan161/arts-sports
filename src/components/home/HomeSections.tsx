@@ -19,7 +19,7 @@ import {
 import { useT } from "@/i18n/client";
 import { formatMoney, type MessageKey } from "@/i18n";
 import { makingDays } from "@/lib/custom-jersey/pricing";
-import type { Fabric } from "@/lib/custom-jersey/types";
+import type { Fabric, StartPrice } from "@/lib/custom-jersey/types";
 import type { HomeReview } from "@/lib/services/home";
 import { Ball } from "@/components/football/Ball";
 import { FootballScene, Stadium } from "@/components/football/FootballScene";
@@ -58,7 +58,7 @@ export function SectionHeading({ eyebrow, title, text, align = "left", action }:
 
 /* ---------------------------------------------------------------- Hero */
 
-export function HomeHero({ startPrice }: { startPrice: number | null }) {
+export function HomeHero({ startPrice }: { startPrice: StartPrice | null }) {
   const { t, locale } = useT();
   return (
     <section className="relative overflow-hidden bg-primary-container text-white">
@@ -101,7 +101,7 @@ export function HomeHero({ startPrice }: { startPrice: number | null }) {
             {startPrice !== null && (
               <span className="inline-flex items-center gap-1.5 font-semibold text-white">
                 <BadgeCheck className="w-4 h-4 text-gold-ink" />
-                {t("home.hero.from", { price: formatMoney(startPrice, locale) })}
+                {t(startPrice.from > 1 ? "home.hero.fromQty" : "home.hero.from", { price: formatMoney(startPrice.price, locale), n: new Intl.NumberFormat(locale === "bn" ? "bn-BD" : "en-IN").format(startPrice.from) })}
               </span>
             )}
             <Link href="/shop?category=accessories" className="inline-flex min-h-11 items-center gap-1 underline-offset-4 hover:underline hover:text-white">
@@ -275,7 +275,7 @@ export function OwnIdeaBanner() {
 /* ------------------------------------------------------ Fabric quality */
 
 /** The fabrics of the order form, with the shop's own description of each. Hidden when there is none. */
-export function FabricQuality({ fabrics }: { fabrics: (Fabric & { price: number })[] }) {
+export function FabricQuality({ fabrics }: { fabrics: Fabric[] }) {
   const { t } = useT();
   if (fabrics.length === 0) return null;
   return (

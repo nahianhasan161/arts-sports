@@ -8,7 +8,8 @@ import { DEFAULT_PRICING, JERSEY_TYPES, LOGO_TYPES, type Collar, type CollarOpti
  *   price = fabric price per piece for that quantity (the fabric's own price
  *           tiers when it has them, else the base price less the % discount)
  *         + extras per piece (name, number, logo by type, full sleeve, shorts, polo collar);
- *           an extra priced 0 (names, numbers, printed logo) adds no line
+ *           an extra priced 0 (names, numbers, printed logo) adds no line;
+ *           a collar is free below `collar_from` pieces
  *         + rush charge when it is needed sooner than the normal lead time
  *
  * It is an estimate: staff set the final price after seeing the design.
@@ -90,8 +91,10 @@ export function normalizePricing(raw: unknown): PricingConfig {
   // Price tables saved before logo types had one "logo" price: the paid types start from it.
   const oldLogo = e.logo === undefined ? null : num(e.logo, d.extras.logo_dtf);
   const base: Omit<PricingConfig, "options"> = {
-    // No quantity discount (owner, 2026-11-29): saved steps are ignored, every quantity pays the full price.
+    // No percent discount on the whole order (owner, 2026-11-29): saved steps are ignored. The price falls
+    // with the quantity through each fabric's own steps instead (Fabric.price_tiers, owner 2026-12-11).
     tiers: [{ min: 1, discount_percent: 0 }],
+    collar_from: Math.max(1, Math.floor(num(r.collar_from, d.collar_from, 2000))),
     extras: {
       name: num(e.name, d.extras.name),
       number: num(e.number, d.extras.number),
@@ -302,6 +305,47 @@ export function fabricTierPrice(base: number, tiers: FabricPriceTier[] | null | 
   return price;
 }
 
+/** Pieces at which a fabric reaches its lowest price, unless it already has its own number. */
+export const LOWEST_FROM = 10;
+
+/**
+ * The steps between two prices: `one` for a single piece, a little less for every piece more, `lowest`
+ * from `from` pieces on. Steps are whole 5 taka. No lower price = no steps.
+ */
+export function slideTiers(one: number, lowest: number, from = LOWEST_FROM): FabricPriceTier[] {
+  const last = Math.min(20, Math.max(2, Math.floor(from)));
+  if (!(lowest > 0) || !(lowest < one)) return [];
+  return Array.from({ length: last - 1 }, (_, i) => {
+    const min = i + 2;
+    const price = min === last ? lowest : Math.max(lowest, Math.round((one - ((one - lowest) * (min - 1)) / (last - 1)) / 5) * 5);
+    return { min, price };
+  });
+}
+
+/** A fabric's lowest price and the pieces it starts from ({ price_per_piece, 1 } when the quantity changes nothing). */
+export function lowestPrice(fabric: { price_per_piece: number | null; price_tiers?: FabricPriceTier[] | null }): { price: number; from: number } {
+  const last = normalizeFabricTiers(fabric.price_tiers).at(-1);
+  return last ? { price: last.price, from: last.min } : { price: Number(fabric.price_per_piece) || 0, from: 1 };
+}
+
+/**
+ * The steps to save when staff save a fabric. `lowest` undefined = that form does not ask for it: the fabric
+ * keeps its lowest price and the steps are drawn again from the new price. Empty = one price for any quantity.
+ * Returns an error text when the lowest price is not a price, or above the price of one piece.
+ */
+export function tiersToSave(one: number, lowest: unknown, current: unknown): FabricPriceTier[] | string {
+  const before = normalizeFabricTiers(current).at(-1);
+  if (lowest === undefined) return before ? slideTiers(one, before.price, before.min) : [];
+  if (lowest === null || lowest === "") return [];
+  const n = Number(lowest);
+  if (!Number.isFinite(n) || n <= 0) return "The lowest price looks wrong";
+  if (n > one) return "The lowest price cannot be above the price of one piece";
+  return slideTiers(one, n, before?.min);
+}
+
+/** Is the collar charged on an order of this many pieces? */
+export const collarCharged = (pricing: Pick<PricingConfig, "collar_from">, quantity: number) => quantity >= (pricing.collar_from ?? DEFAULT_PRICING.collar_from);
+
 export function discountFor(quantity: number, pricing: PricingConfig): number {
   let percent = 0;
   for (const tier of pricing.tiers) if (quantity >= tier.min) percent = tier.discount_percent;
@@ -348,7 +392,7 @@ export function estimate(input: EstimateInput, pricing: PricingConfig): Estimate
       if (o && o.price > 0) lines.push({ key: `opt_${group}_${o.id}`, quantity, unit: o.price, amount: round(o.price * quantity), name: o.name_en, name_bn: o.name_bn });
     };
     addOpt("sleeve", r.chosen.sleeve);
-    addOpt("collar", r.chosen.collar);
+    if (collarCharged(pricing, quantity)) addOpt("collar", r.chosen.collar);
     for (const x of r.chosen.extras) addOpt("extra", x);
     addOpt("logo", r.chosen.logo);
   } else {
@@ -357,7 +401,7 @@ export function estimate(input: EstimateInput, pricing: PricingConfig): Estimate
     if (logoType) add(`logo_${logoType}` as const, true, logoPrice(pricing, logoType));
     add("full_sleeve", fullSleeves > 0, pricing.extras.full_sleeve, fullSleeves);
     add("shorts", input.withShorts, pricing.extras.shorts);
-    add("polo_collar", input.collar === "polo", pricing.extras.polo_collar);
+    add("polo_collar", input.collar === "polo" && collarCharged(pricing, quantity), pricing.extras.polo_collar);
   }
 
   const subtotal = lines.reduce((s, l) => s + l.amount, 0);

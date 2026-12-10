@@ -13,6 +13,7 @@ export const homeEn = {
     ctaBadminton: "Badminton gear",
     ctaAccessories: "Sports accessories",
     from: "From {price} per piece",
+    fromQty: "From {price} per piece on {n}+ pieces",
   },
   marquee: "Football · Cricket · Badminton · Volleyball · Kabaddi · Basketball · eSports · Running",
   perks: {
@@ -62,8 +63,9 @@ export const homeEn = {
   fabric: {
     eyebrow: "Fabric quality",
     title: "Which fabric for your jersey?",
-    text: "Choose from these on the order form. The price is for one jersey, before extras.",
+    text: "Choose from these on the order form. The more you order, the less each jersey costs. Prices are before extras.",
     unit: "per piece",
+    unitQty: "each on {n}+ pieces",
     cta: "Choose a fabric and order",
   },
   reviews: {

@@ -4,7 +4,6 @@ import { SportLanding } from "@/components/sport/SportLanding";
 import { SportSchema } from "@/components/seo/SportSchema";
 import { getSportLanding } from "@/lib/services/sport-landing";
 import { getPublicFabrics, startPrice } from "@/lib/custom-jersey/designs-public";
-import { loadPublicPricing } from "@/lib/custom-jersey/server";
 import { getStoreFacts } from "@/lib/seo/store-facts";
 import { parseSport, sportPageHref, STORE_SPORTS, type StoreSport } from "@/lib/sports";
 import { getServerUrl, SHARE_IMAGE } from "@/lib/config";
@@ -57,13 +56,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function SportPage({ params }: Props) {
   const sport = parseSport((await params).slug);
   if (!sport) notFound();
-  const [data, fabrics, pricing, facts] = await Promise.all([getSportLanding(sport), getPublicFabrics(), loadPublicPricing(), getStoreFacts()]);
+  const [data, fabrics, facts] = await Promise.all([getSportLanding(sport), getPublicFabrics(), getStoreFacts()]);
   return (
     <>
       <SportSchema sport={sport} name={SEO[sport].title} items={[...data.jerseys, ...data.main, ...data.more]} />
       <SportLanding
         data={data}
-        startPrice={startPrice(fabrics, pricing)}
+        startPrice={startPrice(fabrics)}
         delivery={{ dhaka: facts.deliveryDhaka, outside: facts.deliveryOutside, dhakaDays: facts.transitDays.dhaka, outsideDays: facts.transitDays.outside }}
         returnDays={facts.returnDays}
       />

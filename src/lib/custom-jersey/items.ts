@@ -1,4 +1,4 @@
-import { daysUntil, discountFor, fabricTierPrice, optionName, resolveChoice, type ChosenOptions, type EstimateLine } from "./pricing";
+import { collarCharged, daysUntil, discountFor, fabricTierPrice, optionName, resolveChoice, type ChosenOptions, type EstimateLine } from "./pricing";
 import type { Fabric, JerseyOption, OrderItem, PricingConfig, RosterRow } from "./types";
 
 /**
@@ -8,7 +8,7 @@ import type { Fabric, JerseyOption, OrderItem, PricingConfig, RosterRow } from "
  *   per design   fabric price per jersey (the fabric's own price for the order's
  *                total pieces when it has tiers)
  *              + sleeve per player (half / full option price)
- *              + collar, extras (names, numbers...), logo per jersey
+ *              + collar (free below `collar_from` pieces in the order), extras (names, numbers...), logo per jersey
  *              + pant style price per player with a pant size
  *   order        quantity discount (%) by the order's total pieces, on everything
  *                except fabric that already has its own quantity price;
@@ -85,7 +85,7 @@ export function estimateOrder(
       fullSleeves = rows.filter((x) => x.sleeve === "full").length;
       if (full) line(`opt_sleeve_${full.id}`, fullSleeves, full.price, full);
       if (half) line(`opt_sleeve_${half.id}`, pieces - fullSleeves, half.price, half);
-      if (r.chosen.collar) line(`opt_collar_${r.chosen.collar.id}`, pieces, r.chosen.collar.price, r.chosen.collar);
+      if (r.chosen.collar && collarCharged(pricing, quantity)) line(`opt_collar_${r.chosen.collar.id}`, pieces, r.chosen.collar.price, r.chosen.collar);
       for (const x of r.chosen.extras) line(`opt_extra_${x.id}`, pieces, x.price, x);
       if (r.chosen.logo) line(`opt_logo_${r.chosen.logo.id}`, pieces, r.chosen.logo.price, r.chosen.logo);
     }

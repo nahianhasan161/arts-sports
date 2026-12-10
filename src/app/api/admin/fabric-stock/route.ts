@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { normalizeFabricTiers } from "@/lib/custom-jersey/pricing";
+import { tiersToSave } from "@/lib/custom-jersey/pricing";
 import { requirePermission } from "@/lib/auth/permissions";
 import { getServiceSupabase } from "@/lib/supabase/service";
 import { bad, failed } from "@/lib/pos/http";
@@ -189,13 +189,16 @@ export async function POST(request: Request) {
         name_bn: text(b.name_bn, 80) || null,
         // The customer form shows only fabrics that are on; a stock-only fabric can stay off with price 0.
         price_per_piece: Number.isFinite(price) ? price : 0,
-        // One quantity rule for every fabric: the percent tiers in the custom jersey prices.
-        price_tiers: [],
         is_active: b.is_active !== false,
         kg_per_piece: Number.isFinite(kgPer) ? kgPer : null,
         low_stock_kg: Number.isFinite(low) && low >= 0 ? low : null,
         updated_at: new Date().toISOString(),
       };
+      if (id) {
+        // This form asks only the price of one piece: the fabric keeps its lowest price (Jersey prices page).
+        const { data: before } = await db.from("custom_fabrics").select("price_tiers").eq("id", id).maybeSingle();
+        row.price_tiers = tiersToSave(Number(row.price_per_piece), undefined, before?.price_tiers);
+      }
       if (!id) {
         const { data: last } = await db.from("custom_fabrics").select("display_order").order("display_order", { ascending: false }).limit(1).maybeSingle();
         row.display_order = (last?.display_order ?? 0) + 10;
