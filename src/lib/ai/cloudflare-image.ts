@@ -1,23 +1,9 @@
 import "server-only";
 import { AiLimitError, aiBinding, cloudflareAiConfig, isLimitMessage } from "./cloudflare";
+import { AiFlaggedError, AiPictureError } from "./image-errors";
+import { drawingNeurons, type Size } from "./image-models";
+import type { DrawRequest } from "./draw";
 import { neuronsUsedToday, recordAiCall } from "./usage";
-import { REDRAW_MODELS, redrawNeurons, patternPrompt, redrawPrompt, redrawSize, type RedrawMode, type RedrawQuality } from "@/lib/dtf/redraw";
-
-/** The model would not take this picture (too big, unreadable, refused by its filter). */
-export class AiPictureError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "AiPictureError";
-  }
-}
-
-/** Cloudflare's own filter stopped the drawing (seen with a national team's crest). Trying again does not help. */
-export class AiFlaggedError extends Error {
-  constructor() {
-    super("The AI's filter does not allow this design.");
-    this.name = "AiFlaggedError";
-  }
-}
 
 /**
  * FLUX.2 [klein] on Workers AI: photo in, flat artwork out. Same free daily
@@ -25,31 +11,20 @@ export class AiFlaggedError extends Error {
  * with a few MB of base64; it is handed on unread, because parsing it would
  * pass the free plan's 10 ms CPU. So the Neurons are worked out from the sizes.
  */
-export async function redrawForPrint(req: {
-  photo: Blob;
-  width: number;
-  height: number;
-  key: string;
-  mode: RedrawMode;
-  /** Width / height of the drawing to make. */
-  ratio: number;
-  quality: RedrawQuality;
-  notes: string;
-}): Promise<ReadableStream<Uint8Array>> {
+export async function drawOnCloudflare(req: DrawRequest, out: Size): Promise<ReadableStream<Uint8Array>> {
   const { accountId, token, dailyLimit } = cloudflareAiConfig();
-  const model = REDRAW_MODELS[req.quality];
-  const out = redrawSize(req.ratio, 1);
-  const neurons = redrawNeurons(req.quality, req, out);
+  const model = req.model.model;
+  const neurons = drawingNeurons(model, req.photos, out);
   if ((await neuronsUsedToday()) + neurons > dailyLimit) throw new AiLimitError();
 
   const form = new FormData();
-  form.append("prompt", req.mode === "pattern" ? patternPrompt(req.notes) : redrawPrompt(req.key, req.notes));
-  form.append("input_image_0", req.photo, "photo.jpg");
+  form.append("prompt", req.prompt);
+  req.photos.forEach((p, i) => form.append(`input_image_${i}`, p.file, `photo-${i}.jpg`));
   form.append("width", String(out.width));
   form.append("height", String(out.height));
 
-  const count = (ok: boolean) =>
-    recordAiCall({ feature: "dtf", model, inputTokens: 0, outputTokens: 0, neurons: ok ? neurons : 0, ok });
+  const count = (ok: boolean, usedUp = false) =>
+    recordAiCall({ feature: "dtf", model, inputTokens: 0, outputTokens: 0, neurons: ok ? neurons : 0, usedUp, ok });
 
   let res: Response;
   try {
@@ -72,8 +47,8 @@ export async function redrawForPrint(req: {
       });
     }
   } catch (err) {
-    await count(false);
     const msg = err instanceof Error ? err.message : String(err);
+    await count(false, isLimitMessage(msg));
     if (isLimitMessage(msg)) throw new AiLimitError();
     throw err;
   }
@@ -85,7 +60,7 @@ export async function redrawForPrint(req: {
       await count(true);
       throw new AiFlaggedError();
     }
-    await count(false);
+    await count(false, isLimitMessage(msg));
     if (res.status === 429 || isLimitMessage(msg)) throw new AiLimitError();
     console.error(`AI redraw refused (${res.status}):`, msg);
     if ([400, 413, 415, 422].includes(res.status)) throw new AiPictureError(msg);

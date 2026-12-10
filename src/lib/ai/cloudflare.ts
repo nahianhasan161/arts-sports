@@ -113,7 +113,7 @@ class CfHttpError extends Error {
 
 export const isLimitMessage = (msg: string) => /neuron|allocation|quota|4006/i.test(msg);
 
-async function viaRest(model: string, input: Record<string, unknown>): Promise<ChatReply> {
+async function viaRest(model: string, input: Record<string, unknown>, timeoutMs: number): Promise<ChatReply> {
   const { accountId, token } = cloudflareAiConfig();
   let res: Response;
   try {
@@ -121,7 +121,7 @@ async function viaRest(model: string, input: Record<string, unknown>): Promise<C
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ model, ...input }),
-      signal: AbortSignal.timeout(60_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {
     throw new CfHttpError(0, err instanceof Error ? err.message : "no connection");
@@ -154,17 +154,21 @@ async function chat(
   messages: unknown[],
   maxTokens: number,
   approxInputChars: number,
+  special: { model?: string; timeoutMs?: number; input?: Record<string, unknown> } = {},
 ): Promise<string | Record<string, unknown>> {
-  const { model, rest } = cloudflareAiConfig();
+  const config = cloudflareAiConfig();
+  const { rest } = config;
+  const model = special.model ?? config.model;
   const binding = aiBinding();
-  const input = { messages, max_tokens: maxTokens, temperature: 0.4 };
+  const input = { messages, max_tokens: maxTokens, temperature: 0.4, ...special.input };
   let body: ChatReply;
   try {
-    body = binding ? await viaBinding(binding, model, input) : rest ? await viaRest(model, input) : {};
+    body = binding ? await viaBinding(binding, model, input) : rest ? await viaRest(model, input, special.timeoutMs ?? 60_000) : {};
   } catch (err) {
     // A refused call costs nothing but is still worth seeing on the usage page.
-    await recordAiCall({ feature, model, inputTokens: 0, outputTokens: 0, ok: false });
-    if (err instanceof Error && isLimitMessage(err.message)) throw new AiLimitError();
+    const usedUp = err instanceof Error && isLimitMessage(err.message);
+    await recordAiCall({ feature, model, inputTokens: 0, outputTokens: 0, usedUp, ok: false });
+    if (usedUp) throw new AiLimitError();
     throw err;
   }
   const content = replyContent(body);
@@ -231,5 +235,30 @@ export async function cloudflareJson(req: {
       throw err;
     }
   }
+  return typeof reply === "string" ? parseJsonReply(reply) : reply;
+}
+
+/**
+ * One question about one photo to a named vision model (the jersey reader).
+ * `photo` is a data: URI. Null when the answer is not JSON. Throws AiLimitError.
+ */
+export async function cloudflareVisionJson(req: {
+  feature: AiFeature;
+  model: string;
+  text: string;
+  photo: string;
+  maxTokens: number;
+  timeoutMs: number;
+  /** Neurons that must be left before asking. */
+  reserve: number;
+  input?: Record<string, unknown>;
+}): Promise<Record<string, unknown> | null> {
+  const { dailyLimit } = cloudflareAiConfig();
+  if ((await neuronsUsedToday()) + req.reserve > dailyLimit) throw new AiLimitError();
+  const content = [
+    { type: "text", text: req.text },
+    { type: "image_url", image_url: { url: req.photo } },
+  ];
+  const reply = await chat(req.feature, [{ role: "user", content }], req.maxTokens, req.text.length + 3000, { model: req.model, timeoutMs: req.timeoutMs, input: req.input });
   return typeof reply === "string" ? parseJsonReply(reply) : reply;
 }

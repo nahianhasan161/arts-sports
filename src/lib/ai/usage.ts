@@ -22,6 +22,7 @@ const RATES: Record<string, [number, number]> = {
   "@cf/meta/llama-4-scout-17b-16e-instruct": [24545, 77273],
   "@cf/google/gemma-3-12b-it": [31371, 50560],
   "@cf/mistralai/mistral-small-3.1-24b-instruct": [31876, 50488],
+  "@cf/qwen/qwen3.8-27b": [40909, 290909],
   "@cf/meta/llama-3.3-70b-instruct-fp8-fast": [26668, 204805],
 };
 /** Unknown model: count like Llama 4 Scout and say it is an estimate. */
@@ -45,6 +46,8 @@ export interface AiDay {
   input: number;
   output: number;
   by: Partial<Record<AiFeature, { calls: number; neurons: number }>>;
+  /** US dollars spent on paid image models (estimate); absent when none. */
+  usd?: number;
 }
 
 export interface AiLedger {
@@ -83,6 +86,10 @@ export async function recordAiCall(entry: {
   outputTokens: number;
   /** Cloudflare's own count when the reply has it; else worked out from the tokens. */
   neurons?: number;
+  /** Paid image models: about what the call cost. */
+  usd?: number;
+  /** Cloudflare said today's free Neurons are gone: our count was behind, so put it at the full amount. */
+  usedUp?: boolean;
   ok: boolean;
 }): Promise<void> {
   try {
@@ -96,6 +103,8 @@ export async function recordAiCall(entry: {
     day.calls += 1;
     if (!entry.ok) day.failed += 1;
     day.neurons = Math.round((day.neurons + neurons) * 100) / 100;
+    if (entry.usedUp) day.neurons = Math.max(day.neurons, AI_FREE_NEURONS);
+    if (entry.usd) day.usd = Math.round(((day.usd ?? 0) + entry.usd) * 10_000) / 10_000;
     day.input += entry.inputTokens;
     day.output += entry.outputTokens;
     const f = day.by[entry.feature] ?? { calls: 0, neurons: 0 };

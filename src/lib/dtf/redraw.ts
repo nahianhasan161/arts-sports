@@ -1,51 +1,49 @@
 import { KEY_COLOURS } from "./pixels";
 
+/** The words the image AI gets. Shared by the API and the tests. */
+
+/** print: one design, cut out later. piece: the fabric of one jersey piece, edge to edge. */
+export type RedrawMode = "print" | "piece";
+
 /**
- * The AI step of the DTF maker: which free Workers AI model, how big, what it
- * costs in Neurons, and the words it gets. Shared by the API and the tests.
- * Rates: developers.cloudflare.com/workers-ai/platform/pricing (2026-12).
+ * What the AI is shown for a piece.
+ *   photo: a photo of the piece. match: only a piece drawn before, to make
+ *   another that goes with it. both: the photo, then the piece drawn before.
  */
-export type RedrawQuality = "fast" | "best";
+export type PieceFrom = "photo" | "match" | "both";
 
-/** print: one design, cut out later. pattern: the jersey's all-over fabric design, with no logos. */
-export type RedrawMode = "print" | "pattern";
+export interface PieceWish {
+  from: PieceFrom;
+  sleeve: boolean;
+  /** Keep the logos and letters that are printed on it. */
+  logos: boolean;
+}
 
-export const REDRAW_MODELS: Record<RedrawQuality, string> = {
-  fast: "@cf/black-forest-labs/flux-2-klein-4b",
-  best: "@cf/black-forest-labs/flux-2-klein-9b",
+const notesLine = (notes: string) => {
+  const extra = notes.replace(/\s+/g, " ").trim().slice(0, 300);
+  return extra ? `Also: ${extra}` : "";
 };
 
-/** The models draw 256 to 1920 pixels a side. */
-const MIN_SIDE = 256;
-const MAX_SIDE = 1920;
-
-/** Biggest picture the model can draw in the photo's shape, sides in steps of 16. */
-export function redrawSize(width: number, height: number): { width: number; height: number } {
-  const ratio = Math.min(4, Math.max(0.25, width / height));
-  const step = (v: number) => Math.min(MAX_SIDE, Math.max(MIN_SIDE, Math.round(v / 16) * 16));
-  return ratio >= 1 ? { width: MAX_SIDE, height: step(MAX_SIDE / ratio) } : { width: step(MAX_SIDE * ratio), height: MAX_SIDE };
-}
-
-const tiles = (w: number, h: number) => Math.ceil(w / 512) * Math.ceil(h / 512);
-const megapixels = (w: number, h: number) => (w * h) / (1024 * 1024);
-
-/** Neurons for one picture, rounded up. */
-export function redrawNeurons(quality: RedrawQuality, input: { width: number; height: number }, output: { width: number; height: number }): number {
-  if (quality === "fast") return Math.ceil(tiles(input.width, input.height) * 5.37 + tiles(output.width, output.height) * 26.05);
-  const extra = Math.max(0, megapixels(output.width, output.height) - 1);
-  return Math.ceil(1363.64 + Math.ceil(extra) * 181.82 + Math.ceil(megapixels(input.width, input.height)) * 181.82);
-}
-
-/** Tried 2026-12-10 on a team jersey: logos gone, folds gone, gradient and line drawing kept. */
-export function patternPrompt(notes: string): string {
-  const extra = notes.replace(/\s+/g, " ").trim().slice(0, 300);
+/**
+ * Tried 2026-12-11 with FLUX.2 klein 4B. It talks about fabric only: words like
+ * jersey, collar, seam or sleeve made it draw a shirt, even after "no", and
+ * exact colour codes made the colours worse (fill.ts puts them right instead).
+ */
+export function piecePrompt(wish: PieceWish, notes: string): string {
+  const what =
+    wish.from === "match"
+      ? wish.sleeve
+        ? "A wide, low rectangle of fabric from the same collection as this artwork: the same colours, the same gradient from top to bottom, the same thin lines and a few of the same shapes growing from the bottom edge."
+        : "Another large piece of fabric from the same collection as this artwork: exactly the same colours, gradient and drawing style, the same shapes along both sides, the middle calm and simple."
+      : wish.from === "both"
+        ? "Image 1 is a photo of a fabric, image 2 is finished flat artwork from the same collection. Redraw image 1 as flat textile artwork for sublimation printing: its shapes, lines and stripes in the same places, in the colours, gradient and drawing style of image 2."
+        : "Redraw this fabric as flat textile artwork for sublimation printing. Keep the same colours, gradient, drawings, shapes, lines and stripes in the same places.";
+  const logos = wish.logos && wish.from !== "match";
   return [
-    "Turn the fabric design of this sports jersey into flat textile artwork for sublimation printing.",
-    "Remove every logo, badge, crest, star, sponsor name, letter and number completely and continue the background colours and pattern where they were.",
-    "Keep only the fabric pattern: the same colours and gradients, the same drawings, shapes, lines and fine stripes, in the same places.",
-    "No shirt shape, no collar, no sleeves, no seams, no folds, no shadows, no text.",
-    "The pattern fills the whole rectangular picture edge to edge, seen straight from the front, crisp clean lines, even flat colours.",
-    extra ? `Also: ${extra}` : "",
+    what,
+    logos ? "Keep every badge, word and number printed on it, with exactly the same spelling, in the same places." : "Pure abstract fabric pattern, no logos, letters or numbers.",
+    "It fills the whole picture edge to edge, flat, with crisp clean lines and smooth even colours, no folds, shadows or cloth texture.",
+    notesLine(notes),
   ]
     .filter(Boolean)
     .join(" ");
@@ -53,14 +51,13 @@ export function patternPrompt(notes: string): string {
 
 export function redrawPrompt(keyName: string, notes: string): string {
   const key = KEY_COLOURS.find((k) => k.name === keyName) ?? KEY_COLOURS[0];
-  const extra = notes.replace(/\s+/g, " ").trim().slice(0, 300);
   return [
     "Take the printed graphic in this photo and redraw it as flat, print-ready artwork.",
     "Keep exactly the same design: same shapes, layout, proportions, colours, letters, numbers and spelling. Do not add, remove or restyle anything.",
     "Show it straight from the front, with no tilt or perspective, whole and not cut off, with a small empty margin on every side.",
     "Remove the shirt or background, fabric texture, folds, wrinkles, seams, shadows, glare and blur. Crisp sharp edges and even, solid colours.",
     `Behind the artwork: one perfectly plain, solid ${key.name} background, hex ${key.hex}, filling the whole picture, also inside any holes and gaps of the design. No shadow, glow, gradient, frame or shirt shape. Do not use ${key.name} in the artwork itself.`,
-    extra ? `Also: ${extra}` : "",
+    notesLine(notes),
   ]
     .filter(Boolean)
     .join(" ");

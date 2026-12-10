@@ -28,6 +28,13 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 
 ## In Progress (uncommitted)
 
+- 2026-12-11 Print files page: whole jersey from a photo (owner asked, after looking at PigmentaLab's "Subli Extractor") + choice of AI model. Their public script names Qwen 3.8 27B for reading,
+  GPT Image (Sunburst) for backgrounds and Qwen Image Edit 2511 on their own GPUs for artwork. Ours: the same Qwen reads the photo on free Workers AI, free FLUX.2 klein draws; paid OpenAI / Gemini / fal models
+  switch on with an env key, with a daily $ stop. Replaces the "Jersey pattern, no logos" choice below. No migration. Free allowance shown as credits (owner asked; 1 = 100 Neurons) here and on the usage page. Pushed to main 2026-12-11 (owner said yes).
+  Tested with real free AI on one made-up jersey: reading (3 runs of Qwen), front, back, match-sleeve drawings, fill and colour match. Screen run in Chrome with those recorded answers (files 3425 x 4606 px, flipped sleeve, settings, hand-over, Bangla, dark, phone).
+  Not tested: the final screen against the live AI in one go (the day's free Neurons were used up by the tests), a sleeve drawn from its own photo, "keep logos", a white jersey, the Worker's AI binding, any paid model with a real key
+  (only request shape checked against the docs of that day), a real print. Cost: about 600 Neurons to read + 450 a piece, so 4 to 5 jerseys a day.
+  Next if wanted: all sizes at once, pieces laid on one 150 cm sheet, names/numbers from the team list, the shop's own cutting pattern (PDF). Needs the real pattern sizes (55 x 75 and 45 x 25 are guesses).
 - 2026-12-10 DTF tool: third choice "Jersey pattern, no logos" (owner asked). Box one piece of the jersey → the free AI removes logos, text and folds → opaque PNG at 150 DPI in the piece's
   cm (default 55 × 75, a guess; owner's real pattern sizes not known), optional mirror. Tried on an IPL jersey picture in a browser with the real "Normal" model: logos gone, drawing and gradient kept;
   colours differ a little from run to run, thin lines soft at full size (about 65 DPI of real detail). The same jersey WITH logos is refused by Cloudflare's filter. Pushed to main 2026-12-10 (owner said yes). Not printed yet.

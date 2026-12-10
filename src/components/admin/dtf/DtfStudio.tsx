@@ -1,26 +1,26 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Download, Eraser, ImagePlus, Loader2, RefreshCw, Sparkles, Undo2 } from "lucide-react";
 import { useT } from "@/i18n/client";
-import { api, btnGhost, btnPrimary, card, field } from "@/components/admin/pos/api";
+import { btnGhost, btnPrimary, card, field } from "@/components/admin/pos/api";
 import { usePasteDrop } from "@/components/custom-jersey/usePasteDrop";
-import { DtfWorker, RedrawError, readPixels, redraw, type CropArea, type CutReply, type PrintReply, type RedrawInfo } from "@/lib/dtf/client";
-import { CM_PER_INCH, FILM_WIDTH_CM, MAX_PRINT_PIXELS, PATTERN_DPI, borderColour, printSize, type CutOptions, type Pixels } from "@/lib/dtf/pixels";
-import type { RedrawQuality } from "@/lib/dtf/redraw";
+import { DtfWorker, readPixels, redraw, type CropArea, type CutReply } from "@/lib/dtf/client";
+import { CM_PER_INCH, FILM_WIDTH_CM, MAX_PRINT_PIXELS, borderColour, printSize, type CutOptions, type Pixels } from "@/lib/dtf/pixels";
 import { CropPicture } from "./CropPicture";
 import { Line } from "./Line";
-import { PatternResult, PieceSize, pieceOf } from "./Pattern";
+import { ModelPicker } from "./ModelPicker";
+import { drawError, type AiChoice } from "./ai-choice";
 
 /**
  * DTF print file: photo or logo in, transparent 300 DPI PNG out.
- * "Photo of a print": the free AI redraws the design on a plain colour first
+ * "Photo of a print": the AI picked in ModelPicker redraws the design on a plain colour first
  * (POST /api/admin/dtf/redraw). Everything else (background, size, checks, the
  * PNG) runs in this browser, so it costs nothing and nothing is uploaded.
- * "Jersey pattern": the AI drops the logos and gives the fabric design, for sublimation.
+ * Jersey pieces for sublimation are the other tab (JerseyStudio).
  */
 
-type Kind = "ai" | "pattern" | "ready";
+type Kind = "ai" | "ready";
 
 /** The AI draws on a strong colour the design does not have: it can go everywhere. */
 const AI_CUT: CutOptions = { tolerance: 75, everywhere: true, taps: [] };
@@ -29,7 +29,6 @@ const READY_CUT: CutOptions = { tolerance: 30, everywhere: false, taps: [] };
 
 const KIND_TEXT = {
   ai: ["admin.dtf.kindAi", "admin.dtf.kindAiHint"],
-  pattern: ["admin.dtf.kindPattern", "admin.dtf.kindPatternHint"],
   ready: ["admin.dtf.kindReady", "admin.dtf.kindReadyHint"],
 } as const;
 
@@ -48,7 +47,12 @@ const LOW_DPI = 100;
 const THIN_SHARE = 0.001;
 const SOFT_SHARE = 0.03;
 
-export default function DtfStudio() {
+export interface StudioHandle {
+  /** Starts on a part of a picture from the jersey tab. */
+  open: (file: File, area: CropArea, notes: string) => void;
+}
+
+export default function DtfStudio({ ai, active, ref }: { ai: AiChoice; active: boolean; ref: React.Ref<StudioHandle> }) {
   const { t, locale } = useT();
   const input = useRef<HTMLInputElement>(null);
   const worker = useRef<DtfWorker | null>(null);
@@ -60,16 +64,11 @@ export default function DtfStudio() {
   const [photoUrl, setPhotoUrl] = useState("");
   const [area, setArea] = useState<CropArea | null>(null);
   const [kind, setKind] = useState<Kind>("ai");
-  const [quality, setQuality] = useState<RedrawQuality>("fast");
   const [notes, setNotes] = useState("");
-  const [info, setInfo] = useState<RedrawInfo | null>(null);
 
   const [busy, setBusy] = useState<"" | "drawing" | "cutting" | "making">("");
   const [error, setError] = useState("");
   const [cut, setCut] = useState<(CutReply & { url: string; kind: Kind }) | null>(null);
-  const [pattern, setPattern] = useState<{ art: Blob; url: string } | null>(null);
-  const [piece, setPiece] = useState({ width: "55", height: "75" });
-  const [mirror, setMirror] = useState(false);
   const [options, setOptions] = useState<CutOptions>(AI_CUT);
   const [tapping, setTapping] = useState(false);
   const [width, setWidth] = useState("28");
@@ -77,11 +76,6 @@ export default function DtfStudio() {
   const [shirt, setShirt] = useState("");
 
   const num = useCallback((n: number, digits = 0) => new Intl.NumberFormat(locale === "bn" ? "bn-BD" : "en-US", { maximumFractionDigits: digits }).format(n), [locale]);
-
-  const loadInfo = useCallback(() => api<RedrawInfo>("/api/admin/dtf/redraw").then((r) => r.ok && setInfo(r.data)), []);
-  useEffect(() => {
-    void loadInfo();
-  }, [loadInfo]);
 
   useEffect(() => () => {
     worker.current?.close();
@@ -91,9 +85,6 @@ export default function DtfStudio() {
   useEffect(() => () => URL.revokeObjectURL(photoUrl), [photoUrl]);
   const cutUrl = cut?.url ?? "";
   useEffect(() => () => URL.revokeObjectURL(cutUrl), [cutUrl]);
-  const patternUrl = pattern?.url ?? "";
-  useEffect(() => () => URL.revokeObjectURL(patternUrl), [patternUrl]);
-  const pieceCm = pieceOf(piece);
 
   const pick = (files: File[]) => {
     const f = files.find((x) => x.type.startsWith("image/"));
@@ -106,21 +97,28 @@ export default function DtfStudio() {
     setPhotoUrl(URL.createObjectURL(f));
     setArea(null);
     setCut(null);
-    setPattern(null);
     setBusy("");
     setError("");
     setTapping(false);
     // A vector file is always a ready design.
     if (f.type === "image/svg+xml") setKind("ready");
   };
-  const { dragging, dropProps } = usePasteDrop(pick, busy === "");
+  const { dragging, dropProps } = usePasteDrop(pick, active && busy === "");
+
+  useImperativeHandle(ref, () => ({
+    open: (f, part, words) => {
+      pick([f]);
+      setArea(part);
+      setNotes(words);
+      setKind("ai");
+    },
+  }));
 
   const runCut = async (id: number, opts: CutOptions, from: Kind, pixels?: Pixels) => {
     setBusy("cutting");
     worker.current ??= new DtfWorker();
     const r = await worker.current.cut(opts, pixels);
     if (id !== job.current) return;
-    setPattern(null);
     setCut({ ...r, url: r.preview ? URL.createObjectURL(r.preview) : "", kind: from });
     setOptions(opts);
     setBusy("");
@@ -133,23 +131,12 @@ export default function DtfStudio() {
     setError("");
     setTapping(false);
     try {
-      if (from === "pattern") {
-        if (!pieceCm) return;
-        setBusy("drawing");
-        const { art } = await redraw(file, area, { quality, notes, mode: "pattern", ratio: pieceCm.width / pieceCm.height });
-        void loadInfo();
-        if (id !== job.current) return;
-        setCut(null);
-        setPattern({ art, url: URL.createObjectURL(art) });
-        setBusy("");
-        return;
-      }
       let pixels: Pixels;
       let opts: CutOptions = READY_CUT;
       if (from === "ai") {
+        if (!ai.model) return;
         setBusy("drawing");
-        const { art, key } = await redraw(file, area, { quality, notes, mode: "print" });
-        void loadInfo();
+        const { art, key } = await redraw(file, area, { model: ai.model.id, notes }).finally(ai.reload);
         pixels = await readPixels(art);
         // Sometimes the AI leaves white or grey behind the design instead of the colour asked for.
         const edge = borderColour(pixels);
@@ -163,13 +150,7 @@ export default function DtfStudio() {
     } catch (err) {
       if (id !== job.current) return;
       setBusy("");
-      if (err instanceof RedrawError) {
-        setError(t(err.status === 429 ? "admin.dtf.errLimit" : err.status === 503 ? "admin.dtf.errOff" : err.status === 451 ? "admin.dtf.errFlagged" : err.status === 422 ? "admin.dtf.errRefused" : err.status === 0 ? "admin.dtf.errFile" : "admin.dtf.errAi"));
-      } else if (err instanceof TypeError) {
-        setError(t("admin.dtf.errAi")); // fetch failed: no connection
-      } else {
-        setError(t("admin.dtf.errFile"));
-      }
+      setError(t(drawError(err)));
     }
   };
 
@@ -229,32 +210,17 @@ export default function DtfStudio() {
   const download = async () => {
     if (busy) return;
     const id = job.current;
-    let make: (() => Promise<PrintReply>) | null = null;
-    let tag = "";
-    if (pattern && pieceCm) {
-      const { width: w, height: h } = pieceCm;
-      make = async () => {
-        const px = await readPixels(pattern.art);
-        worker.current ??= new DtfWorker();
-        return worker.current.pattern(px, w, h, mirror);
-      };
-      tag = `${w}x${h}cm-${PATTERN_DPI}dpi${mirror ? "-mirror" : ""}`;
-    } else if (worker.current && size && !tooBig) {
-      const w = worker.current;
-      make = () => w.print(cm);
-      tag = `${cm}x${Number(size.heightCm.toFixed(1))}cm-300dpi`;
-    }
-    if (!make) return;
+    if (!worker.current || !size || tooBig) return;
     setBusy("making");
     setError("");
     try {
-      const r = await make();
+      const r = await worker.current.print(cm);
       if (id !== job.current) return;
       const name = (file?.name ?? "design").replace(/\.[^.]+$/, "").replace(/[^\p{L}\p{M}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "design";
       const url = URL.createObjectURL(r.file);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${pattern ? "pattern" : "dtf"}-${name}-${tag}.png`;
+      a.download = `dtf-${name}-${cm}x${Number(size.heightCm.toFixed(1))}cm-300dpi.png`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch {
@@ -264,13 +230,8 @@ export default function DtfStudio() {
     }
   };
 
-  const leftText = (q: RedrawQuality) => {
-    if (!info?.on) return "";
-    const n = Math.floor(info.left / info.cost[q]);
-    return n > 0 ? t("admin.dtf.left", { n: num(n) }) : t("admin.dtf.none");
-  };
-  /** This kind has a drawing already: the button draws another one. */
-  const drawn = (kind === "pattern" && pattern !== null) || (kind === "ai" && cut?.kind === "ai");
+  /** There is a drawing already: the button draws another one. */
+  const drawn = kind === "ai" && cut?.kind === "ai";
   const choice = (on: boolean) =>
     `rounded-lg border p-3 text-left transition-colors ${on ? "border-accent-gold bg-accent-gold/10" : "border-border-light bg-surface-card hover:bg-surface-subtle"}`;
 
@@ -318,7 +279,7 @@ export default function DtfStudio() {
             </div>
             <CropPicture src={photoUrl} alt={t("admin.dtf.original")} area={area} onChange={setArea} disabled={busy !== ""} />
             <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
-              <span className="flex-1 min-w-[200px]">{t(kind === "pattern" ? "admin.dtf.cropPattern" : "admin.dtf.cropHint")}</span>
+              <span className="flex-1 min-w-[200px]">{t("admin.dtf.cropHint")}</span>
               {area && (
                 <button type="button" className="font-semibold text-gold-ink underline" disabled={busy !== ""} onClick={() => setArea(null)}>
                   {t("admin.dtf.cropAll")}
@@ -328,8 +289,8 @@ export default function DtfStudio() {
 
             <fieldset className="space-y-2" disabled={busy !== ""}>
               <legend className="text-sm font-semibold text-on-surface mb-2">{t("admin.dtf.kind")}</legend>
-              <div className="grid gap-2 sm:grid-cols-3">
-                {(["ai", "pattern", "ready"] as const).map((k) => (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {(["ai", "ready"] as const).map((k) => (
                   <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} className={choice(kind === k)}>
                     <span className="flex items-center gap-1.5 text-sm font-semibold text-on-surface">
                       {k !== "ready" && <Sparkles className="h-4 w-4 shrink-0" />}
@@ -341,22 +302,9 @@ export default function DtfStudio() {
               </div>
             </fieldset>
 
-            {kind === "pattern" && <PieceSize piece={piece} onChange={setPiece} disabled={busy !== ""} />}
-
             {kind !== "ready" && (
               <>
-                {info && !info.on && <p className="text-sm text-amber-700 dark:text-amber-400">{t("admin.dtf.errOff")}</p>}
-                <fieldset disabled={busy !== ""}>
-                  <legend className="text-sm font-semibold text-on-surface mb-2">{t("admin.dtf.quality")}</legend>
-                  <div className="grid gap-2 grid-cols-2">
-                    {(["fast", "best"] as const).map((q) => (
-                      <button key={q} type="button" aria-pressed={quality === q} onClick={() => setQuality(q)} className={choice(quality === q)}>
-                        <span className="block text-sm font-semibold text-on-surface">{t(q === "fast" ? "admin.dtf.fast" : "admin.dtf.best")}</span>
-                        <span className="block text-xs text-text-muted">{leftText(q)}</span>
-                      </button>
-                    ))}
-                  </div>
-                </fieldset>
+                <ModelPicker ai={ai} disabled={busy !== ""} />
                 <label className="block">
                   <span className="text-sm font-semibold text-on-surface">{t("admin.dtf.notes")}</span>
                   <input className={`${field} mt-1.5`} value={notes} maxLength={300} disabled={busy !== ""} onChange={(e) => setNotes(e.target.value)} placeholder={t("admin.dtf.notesHint")} />
@@ -364,7 +312,7 @@ export default function DtfStudio() {
               </>
             )}
 
-            <button type="button" className={`${btnPrimary} w-full h-11`} disabled={busy !== "" || (kind !== "ready" && info?.on === false) || (kind === "pattern" && !pieceCm)} onClick={make}>
+            <button type="button" className={`${btnPrimary} w-full h-11`} disabled={busy !== "" || (kind === "ai" && !ai.model)} onClick={make}>
               {busy === "drawing" || busy === "cutting" ? <Loader2 className="h-4 w-4 animate-spin" /> : drawn ? <RefreshCw className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
               {busy === "drawing" ? t("admin.dtf.drawing") : busy === "cutting" ? t("admin.dtf.cutting") : drawn ? t("admin.dtf.again") : t("admin.dtf.make")}
             </button>
@@ -374,9 +322,7 @@ export default function DtfStudio() {
           <section className={`${card} p-4 space-y-4`}>
             <h2 className="font-bold text-on-surface">{t("admin.dtf.result")}</h2>
             <div className="relative flex min-h-[220px] items-center justify-center overflow-hidden rounded-lg border border-border-light p-3" style={{ background: shirt || CHECKER }}>
-              {pattern && pieceCm ? (
-                <PatternResult src={pattern.url} piece={pieceCm} mirror={mirror} />
-              ) : cut?.url ? (
+              {cut?.url ? (
                 // eslint-disable-next-line @next/next/no-img-element -- made in this browser
                 <img src={cut.url} alt={t("admin.dtf.result")} onClick={onTap} className={`block max-h-[46vh] max-w-full ${tapping ? "cursor-crosshair" : ""}`} />
               ) : (
@@ -391,26 +337,6 @@ export default function DtfStudio() {
                 </div>
               )}
             </div>
-
-            {pattern && (
-              <>
-                <label className="flex items-center gap-2 text-sm text-on-surface">
-                  <input type="checkbox" checked={mirror} onChange={(e) => setMirror(e.target.checked)} className="h-4 w-4" />
-                  {t("admin.dtf.mirror")}
-                </label>
-                <div className="space-y-1.5 text-sm">
-                  <p className="font-semibold text-on-surface">{t("admin.dtf.check")}</p>
-                  <Line tone="warn">{t("admin.dtf.checkPattern")}</Line>
-                  <Line tone="info">{t("admin.dtf.patternSharp")}</Line>
-                  <Line tone="info">{t("admin.dtf.patternPieces")}</Line>
-                  <Line tone="info">{t("admin.dtf.rights")}</Line>
-                </div>
-                <button type="button" className={`${btnPrimary} w-full h-11`} disabled={!pieceCm || busy !== ""} onClick={download}>
-                  {busy === "making" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-                  {busy === "making" ? t("admin.dtf.making") : t("admin.dtf.download")}
-                </button>
-              </>
-            )}
 
             {cut && (
               <>

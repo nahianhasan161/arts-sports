@@ -1,8 +1,8 @@
 "use client";
 
-import DtfStudio from "@/components/admin/dtf/DtfStudio";
+import DtfTool from "@/components/admin/dtf/DtfTool";
 
-/** DTF print file: shirt photo or logo in, 300 DPI transparent PNG out. */
+/** Print-ready files: jersey pieces for sublimation (150 DPI), prints and logos for DTF (300 DPI). */
 export default function DtfPage() {
-  return <DtfStudio />;
+  return <DtfTool />;
 }

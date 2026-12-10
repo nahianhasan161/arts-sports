@@ -46,10 +46,13 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
   Workers AI call is counted in Neurons in app_settings `ai_usage` (`lib/ai/usage.ts`) and stops at the 10,000 free/day. Admin page
   `/admin/online/usage` (Free limits & usage, admins only; `components/admin/usage/UsageView.tsx`, API `api/admin/usage`, Cloudflare GraphQL in
   `lib/admin/cloudflare-usage.ts`). Uses: SEO text, product form "Write with AI" box on Description + Specs tabs (notes for the AI, description/specs/both; `AiWriteBox.tsx`, `writeProductCopy`, `api/admin/products/[id]/describe`), Photos library alt text (`api/admin/media/[id]/describe`).
-- DTF print file (2026-12-10): `/admin/{online,offline}/dtf` (perm `custom_orders.manage`, text `admin.dtf.*`, UI `components/admin/dtf/`). Free only: FLUX.2 klein on Workers AI redraws
-  the print on a plain key colour (`lib/ai/cloudflare-image.ts`, words/sizes/Neuron cost `lib/dtf/redraw.ts`, API `api/admin/dtf/redraw`; reply is passed on unread because of the CPU limit);
-  the browser does the rest in a Web Worker (`lib/dtf/{client,worker,pixels,png}.ts`: cut-out, 300 DPI resize, hard edges so no white halo, PNG with DPI). Nothing is stored.
-  "Jersey pattern, no logos" (`mode=pattern`, `patternPrompt`, `toPattern`, `Pattern.tsx`): the AI drops logos/text and gives the flat fabric design for one piece (cm × cm, 150 DPI, optional mirror) for sublimation.
+- Print files (2026-12-11): `/admin/{online,offline}/dtf` (perm `custom_orders.manage`, text `admin.dtf.*`, UI `components/admin/dtf/`, `DtfTool` = two tabs). Nothing is stored; pixel work is in the browser.
+  **Whole jersey** (`JerseyStudio`, sublimation, 150 DPI): Qwen 3.8 27B on Workers AI finds pieces + logos (`lib/ai/jersey-reader.ts`, `lib/dtf/jersey.ts`, API `dtf/read`); the browser paints over logos and backdrop
+  (`lib/dtf/fill.ts`), the image AI draws each piece (`lib/dtf/{jersey-client,redraw}.ts`, API `dtf/redraw`; later pieces are shown the first), colours are moved back to the photo's, then size in cm + bleed + mirror → PNG.
+  **One print or logo** (`DtfStudio`, DTF, 300 DPI): redraw on a key colour, cut-out, hard edges (`lib/dtf/{client,worker,pixels,png}.ts`).
+  Image models: list + sizes + cost in `lib/ai/image-models.ts`, calls in `lib/ai/draw.ts` (Cloudflare free; OpenAI / Gemini / fal once `OPENAI_API_KEY` / `GEMINI_API_KEY` / `FAL_KEY` is set); default model, added models and
+  daily $ stop = app_settings `image_ai` (admins, "AI settings" on the page, API `dtf/models`). app_settings is publicly readable: never store a key there. Provider replies are passed on unread because of the CPU limit.
+  The screens show the free allowance as credits (1 credit = 100 Neurons, 100 a day; `lib/ai/credits.ts`); code and the `ai_usage` count stay in Neurons.
 - SEO: `lib/seo/` (`product-seo.ts` auto text + `products.seo` override, `ai-writer.ts` prompts (via `lib/ai/json.ts`), `indexnow.ts`, `store-facts.ts`, `llms.ts`);
   product form SEO tab `SeoPanel.tsx` + API `api/admin/products/[id]/seo`; feeds `lib/feeds/items.ts` (`/api/feeds/meta`, `/feeds/google.xml`);
   `/llms.txt`, `/llms-full.txt`, sitemap, robots. SQL `20261126110000_seo_and_tracking.sql` (applied live 2026-11-27).

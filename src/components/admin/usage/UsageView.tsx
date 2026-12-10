@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Cloud, Gauge, RefreshCw, Sparkles } from "lucide-react";
 import { useT } from "@/i18n/client";
+import { toCredits } from "@/lib/ai/credits";
 import { card } from "@/components/admin/pos/api";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -24,7 +25,7 @@ interface UsageData {
     knownRate: boolean;
     freeNeurons: number;
     dailyLimit: number;
-    today: { calls: number; failed: number; neurons: number; by: Partial<Record<"seo" | "describe" | "dtf", { calls: number; neurons: number }>> };
+    today: { calls: number; failed: number; neurons: number; usd?: number; by: Partial<Record<"seo" | "describe" | "dtf", { calls: number; neurons: number }>> };
     days: { date: string; neurons: number; calls: number }[];
     month: { neurons: number; calls: number };
     nextReset: string;
@@ -77,6 +78,9 @@ export default function UsageView() {
     (n: number, digits = 0) => new Intl.NumberFormat(locale === "bn" ? "bn-BD" : "en-US", { maximumFractionDigits: digits }).format(n),
     [locale],
   );
+
+  /** Neurons as credits. */
+  const credits = (neurons: number) => num(toCredits(neurons), 1);
 
   const fetchUsage = useCallback(
     () =>
@@ -162,10 +166,10 @@ export default function UsageView() {
 
             <div className="space-y-2">
               <div className="flex flex-wrap items-baseline gap-x-2">
-                <span className="text-2xl font-bold tabular-nums text-on-surface">{num(data.ai.today.neurons)}</span>
-                <span className="text-sm text-text-muted">{t("admin.usage.ofFree", { n: num(data.ai.freeNeurons) })}</span>
+                <span className="text-2xl font-bold tabular-nums text-on-surface">{credits(data.ai.today.neurons)}</span>
+                <span className="text-sm text-text-muted">{t("admin.usage.ofFree", { n: credits(data.ai.freeNeurons) })}</span>
                 <span className="ml-auto text-sm font-semibold text-on-surface">
-                  {t("admin.usage.left", { n: num(Math.max(0, data.ai.dailyLimit - data.ai.today.neurons)) })}
+                  {t("admin.usage.left", { n: credits(Math.max(0, data.ai.dailyLimit - data.ai.today.neurons)) })}
                 </span>
               </div>
               <Meter used={data.ai.today.neurons} limit={data.ai.freeNeurons} />
@@ -174,6 +178,7 @@ export default function UsageView() {
                 {data.ai.today.failed > 0 && <> · {t("admin.usage.failedCalls", { n: num(data.ai.today.failed) })}</>} ·{" "}
                 {t("admin.usage.resets", { time: resetTime })}
               </p>
+              {(data.ai.today.usd ?? 0) > 0 && <p className="text-xs text-text-muted">{t("admin.usage.paidToday", { usd: (data.ai.today.usd ?? 0).toFixed(2) })}</p>}
             </div>
 
             {(data.ai.today.by.seo || data.ai.today.by.describe || data.ai.today.by.dtf) && (
@@ -184,7 +189,7 @@ export default function UsageView() {
                     <div key={k} className="rounded-lg bg-surface-subtle px-3 py-2">
                       <dt className="text-xs text-text-muted">{t(k === "seo" ? "admin.usage.bySeo" : k === "dtf" ? "admin.usage.byDtf" : "admin.usage.byDescribe")}</dt>
                       <dd className="font-semibold tabular-nums">
-                        {num(v?.neurons ?? 0)} · {t("admin.usage.calls", { n: num(v?.calls ?? 0) })}
+                        {credits(v?.neurons ?? 0)} · {t("admin.usage.calls", { n: num(v?.calls ?? 0) })}
                       </dd>
                     </div>
                   );
@@ -200,7 +205,7 @@ export default function UsageView() {
                   const h = max > 0 ? (d.neurons / max) * 100 : 0;
                   const pct = (d.neurons / data.ai.freeNeurons) * 100;
                   return (
-                    <div key={d.date} className="flex-1 h-full flex flex-col justify-end" title={`${d.date}: ${num(d.neurons)} · ${d.calls}`}>
+                    <div key={d.date} className="flex-1 h-full flex flex-col justify-end" title={`${d.date}: ${credits(d.neurons)} · ${d.calls}`}>
                       <div className={`w-full rounded-t ${d.neurons > 0 ? toneFor(pct) : "bg-surface-subtle"}`} style={{ height: `${Math.max(h, 2)}%` }} />
                     </div>
                   );
@@ -213,10 +218,10 @@ export default function UsageView() {
             </div>
 
             <ul className="text-xs text-text-muted space-y-1 list-disc pl-4">
-              <li>{t("admin.usage.month", { n: num(data.ai.month.neurons), c: num(data.ai.month.calls) })}</li>
-              <li>{t("admin.usage.perCall", { n: num(Math.floor(data.ai.freeNeurons / 120)) })}</li>
-              <li>{t("admin.usage.stopAt", { n: num(data.ai.dailyLimit) })}</li>
-              {data.cloudflare.aiAccount?.ok && <li>{t("admin.usage.account", { n: num(data.cloudflare.aiAccount.neurons) })}</li>}
+              <li>{t("admin.usage.month", { n: credits(data.ai.month.neurons), c: num(data.ai.month.calls) })}</li>
+              <li>{t("admin.usage.perCall")}</li>
+              <li>{t("admin.usage.stopAt", { n: credits(data.ai.dailyLimit) })}</li>
+              {data.cloudflare.aiAccount?.ok && <li>{t("admin.usage.account", { n: credits(data.cloudflare.aiAccount.neurons) })}</li>}
               {!data.ai.knownRate && data.ai.cloudflareConfigured && <li>{t("admin.usage.estimate", { m: data.ai.model })}</li>}
             </ul>
           </section>
