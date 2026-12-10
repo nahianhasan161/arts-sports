@@ -42,6 +42,8 @@ interface ShopContentProps {
   priceMin?: number;
   priceMax?: number;
   pageSize: number;
+  /** The list was read again in the browser after the saved page opened (ShopLive). */
+  refreshed?: boolean;
 }
 
 export function ShopContent({
@@ -64,6 +66,7 @@ export function ShopContent({
   priceMin,
   priceMax,
   pageSize,
+  refreshed = false,
 }: ShopContentProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -388,7 +391,7 @@ export function ShopContent({
                 </div>
               ) : (
                 <InfiniteProductGrid
-                  key={queryString}
+                  key={refreshed ? `${queryString}#live` : queryString}
                   initial={products}
                   total={total}
                   queryString={queryString}
