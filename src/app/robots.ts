@@ -15,6 +15,8 @@ import { getServerUrl } from "@/lib/config";
  * - AI search and assistant crawlers are named and allowed on purpose, so
  *   ChatGPT, Claude, Perplexity, Gemini, Copilot and Apple can read the shop
  *   and recommend it. They also get /llms.txt.
+ * - No `host`: "Host:" is an old Yandex-only line, not in the robots.txt
+ *   standard, and Bing Webmaster Tools reports it as a syntax error.
  */
 
 const SITE_URL = getServerUrl().replace(/\/+$/, "");
@@ -63,6 +65,5 @@ export default function robots(): MetadataRoute.Robots {
       { userAgent: AI_CRAWLERS, ...rule },
     ],
     sitemap: `${SITE_URL}/sitemap.xml`,
-    host: SITE_URL,
   };
 }

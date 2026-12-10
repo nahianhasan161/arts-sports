@@ -28,6 +28,7 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 
 ## In Progress (uncommitted)
 
+- 2026-12-11 robots.txt: removed the `Host:` line (Bing Webmaster Tools reported it as a syntax error; only old Yandex used it). Everything else in the file is unchanged.
 - 2026-12-11 Print files page: whole jersey from a photo (owner asked, after looking at PigmentaLab's "Subli Extractor") + choice of AI model. Their public script names Qwen 3.8 27B for reading,
   GPT Image (Sunburst) for backgrounds and Qwen Image Edit 2511 on their own GPUs for artwork. Ours: the same Qwen reads the photo on free Workers AI, free FLUX.2 klein draws; paid OpenAI / Gemini / fal models
   switch on with an env key, with a daily $ stop. Replaces the "Jersey pattern, no logos" choice below. No migration. Free allowance shown as credits (owner asked; 1 = 100 Neurons) here and on the usage page. Pushed to main 2026-12-11 (owner said yes).
