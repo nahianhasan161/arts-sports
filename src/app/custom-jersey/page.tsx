@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { CustomJerseyForm } from "@/components/custom-jersey/CustomJerseyForm";
 import { AdminEditBar } from "@/components/custom-jersey/AdminEditBar";
 import { CustomHero, CustomSteps, OrderHeading, PopularDesigns } from "@/components/custom-jersey/CustomLanding";
+import { SizeChartSection } from "@/components/custom-jersey/SizeChart";
 import { getPublicCatalogue, getPublicFabrics, startPrice } from "@/lib/custom-jersey/designs-public";
 import { loadPublicPricing } from "@/lib/custom-jersey/server";
 
@@ -31,6 +32,7 @@ export default async function CustomJerseyPage() {
       <CustomHero startPrice={startPrice(fabrics)} advancePercent={p.advance_percent} normalDays={p.rush.normal_days} freeRevisions={p.free_revisions} />
       <CustomSteps advancePercent={p.advance_percent} />
       <PopularDesigns designs={catalogue.designs} categories={catalogue.categories} />
+      <SizeChartSection />
       <section id="order" className="scroll-mt-20 max-w-container-max mx-auto px-4 sm:px-6 pt-14 sm:pt-20 w-full">
         <OrderHeading />
         <CustomJerseyForm />

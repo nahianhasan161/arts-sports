@@ -67,6 +67,7 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
   Staff "Edit page" on /custom-jersey: `AdminEditBar.tsx` toggles in-place edit mode (`lib/custom-jersey/edit-mode.ts`; pencil/+ on design + fabric
   cards, editors in `components/admin/custom-jersey/InlineEditors.tsx`); "All designs & prices" opens `PageEditor.tsx` (designs + `CustomJerseySetup`).
   Its payments are in `custom_order_payments`, not `payments`. Customer access = `access_token` in the URL, no login.
+  Fabric close-ups: `lib/custom-jersey/fabric-pictures.ts` (uploaded picture first, else `public/fabrics/` by name; drawn ones are marked `drawn`), zoom dialog `FabricViewer.tsx`, files made by `scripts/draw-fabrics.mjs`.
   Design catalogue: admin `/admin/{online,offline}/designs` (`components/admin/designs/DesignCatalog.tsx`, API `api/admin/custom-jersey/designs`);
   categories are rows in `custom_design_categories` (staff add them), designs are `custom_gallery`; helpers `lib/custom-jersey/designs{,-server}.ts`.
   Fabric stock (kg): `/admin/{online,offline}/fabric-stock`, API `api/admin/fabric-stock`, `lib/custom-jersey/fabric-stock.ts`,
@@ -104,6 +105,7 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
 - Custom jersey prices (owner, 2026-12-11): each fabric has the price of 1 piece and a lowest price from 10 pieces; `slideTiers()` fills `price_tiers` between them, staff type only the two ends
   (Jersey prices page, "Edit page" pencil; API `lowest_price`). Groups `custom_fabrics.category` = basic/premium/exclusive. Collar is free below `pricing.collar_from` (5) pieces. No % discount on the whole order
   (`normalizePricing()` forces `tiers` to 0%). Customer sees the steps in `components/custom-jersey/PriceLadder.tsx`. SQL `20261211100000_custom_jersey_price_groups.sql` (applied live 2026-12-11).
+- Custom jersey size chart (owner, 2026-12-11): `lib/custom-jersey/size-chart.ts` (data, boys' age sizes, `parseAgeSize`), `components/custom-jersey/SizeChart.tsx`. Website team list = chart sizes for boys; POS keeps `BOYS_SIZES`.
 - Client i18n: `useT()` from `src/i18n/client.ts` (reads the `lang` cookie). **Bangla is the default locale**; English is the switch.
   Header/footer text: `i18n/messages/site.{en,bn}.ts`. Admin menu, dashboards, branches: `admin.{en,bn}.ts`.
 - Theme: light/dark via the `dark` class on `<html>` (`lib/theme.ts`, toggles in `components/layout/Preferences.tsx`).

@@ -18,6 +18,7 @@ export function RosterEditor({
   onChange,
   defaultSleeve,
   sizes: sizeOptions,
+  boysSizes = BOYS_SIZES,
   pant,
   noSleeve,
 }: {
@@ -26,6 +27,8 @@ export function RosterEditor({
   defaultSleeve: Sleeve;
   /** Staff-defined sizes (POS): replace the men's size list, and picking one fills its chest / length. */
   sizes?: SizeOption[];
+  /** Boys' sizes to offer: the public size chart on the website, BOYS_SIZES in the shop. */
+  boysSizes?: readonly string[];
   /** Show a pant column: each player picks a pant size (a jersey size or their own) or no pant. */
   pant?: boolean;
   /** Pant-only design: no sleeve column. */
@@ -33,6 +36,7 @@ export function RosterEditor({
 }) {
   const menSizes: readonly string[] = sizeOptions?.length ? sizeOptions.map((s) => s.label) : SIZES;
   const firstMen = menSizes.includes("M") ? "M" : (menSizes[0] ?? "M");
+  const firstBoys = boysSizes.includes("26") ? "26" : (boysSizes[Math.floor(boysSizes.length / 2)] ?? "26");
   const withMeasures = (size: string): Partial<RosterRow> => {
     const o = sizeOptions?.find((s) => s.label === size);
     return o ? { size, chest: o.chest, length: o.length } : { size };
@@ -59,8 +63,8 @@ export function RosterEditor({
   };
   const changeFit = (i: number, fit: Fit) => {
     const r = rows[i];
-    const list: readonly string[] = fit === "boys" ? BOYS_SIZES : menSizes;
-    update(i, { fit, size: r.size === CUSTOM_SIZE || list.includes(r.size) ? r.size : fit === "boys" ? "26" : firstMen });
+    const list = fit === "boys" ? boysSizes : menSizes;
+    update(i, { fit, size: r.size === CUSTOM_SIZE || list.includes(r.size) ? r.size : fit === "boys" ? firstBoys : firstMen });
   };
 
   const update = (index: number, patch: Partial<RosterRow>) => onChange(rows.map((r, i) => (i === index ? { ...r, ...patch } : r)));
@@ -165,7 +169,7 @@ export function RosterEditor({
             </thead>
             <tbody>
               {rows.map((r, i) => {
-                const sizes: readonly string[] = r.fit === "boys" ? BOYS_SIZES : menSizes;
+                const sizes = r.fit === "boys" ? boysSizes : menSizes;
                 const custom = r.size === CUSTOM_SIZE;
                 const showMeasure = custom || measureOpen.has(i) || !!r.sleeve_length || !!r.chest || !!r.length;
                 const missing = custom && (!r.chest || !r.length);

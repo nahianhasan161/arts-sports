@@ -490,7 +490,7 @@ export function sizeSummary(roster: Pick<RosterRow, "size" | "fit">[]): [string,
     if (size) counts.set(size, (counts.get(size) ?? 0) + 1);
   }
   // Men first, then boys, then custom.
-  const rank = (s: string) => (s.startsWith("BOYS ") ? 100 + Number(s.slice(5)) || 199 : s === "CUSTOM" || s === "BOYS CUSTOM" ? 300 : order.indexOf(s) === -1 ? order.length : order.indexOf(s));
+  const rank = (s: string) => (s.startsWith("BOYS ") ? 100 + parseInt(s.slice(5), 10) || 199 : s === "CUSTOM" || s === "BOYS CUSTOM" ? 300 : order.indexOf(s) === -1 ? order.length : order.indexOf(s));
   return [...counts.entries()].sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0]));
 }
 

@@ -35,6 +35,7 @@ import {
   MessageCircle,
   Upload,
   X,
+  ZoomIn,
 } from "lucide-react";
 import { usePasteDrop } from "./usePasteDrop";
 import { AskFirstDialog } from "./AskFirstDialog";
@@ -46,10 +47,14 @@ import { Turnstile, TURNSTILE_ENABLED } from "@/components/checkout/Turnstile";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { normalizeBdPhone } from "@/lib/phone";
 import { advanceFor, collarCharged, estimate, fabricTierPrice, logoPrice, lowestPrice, makingDays } from "@/lib/custom-jersey/pricing";
+import { fabricPicture } from "@/lib/custom-jersey/fabric-pictures";
 import { DESIGN_ACCEPT } from "@/lib/custom-jersey/files";
 import { DEFAULT_PRICING, FABRIC_CATEGORIES, JERSEY_TYPES, LOGO_TYPES, SPORTS, type Collar, type Fabric, type FabricCategory, type LogoType, type CustomJerseyConfig, type JerseyTemplate, type RosterRow, type Sleeve, type Sport, type UploadedFile } from "@/lib/custom-jersey/types";
 import { JerseyPreview, svgToPng } from "./JerseyPreview";
 import { RosterEditor } from "./RosterEditor";
+import { SizeChartButton } from "./SizeChart";
+import { BOYS_CHART_SIZES } from "@/lib/custom-jersey/size-chart";
+import { FabricViewer } from "./FabricViewer";
 import { PriceLadder, ladderAt, type LadderStep } from "./PriceLadder";
 import { useStoreContact } from "@/components/contact/StoreContact";
 import { useCustomJerseyEditMode } from "@/lib/custom-jersey/edit-mode";
@@ -234,6 +239,8 @@ export function CustomJerseyForm() {
   const frontRef = useRef<SVGSVGElement>(null);
 
   const [fabricId, setFabricId] = useState<string | null>(null);
+  // The fabric whose weave is open in the big view.
+  const [fabricLook, setFabricLook] = useState<string | null>(null);
   // Staff "Edit page" mode: the fabric whose card is an editor now ("new" = the + card).
   const editMode = useCustomJerseyEditMode((s) => s.editing);
   const [fabricEdit, setFabricEdit] = useState<string | null>(null);
@@ -515,8 +522,19 @@ export function CustomJerseyForm() {
       text: g.category ? t(`customJersey.fabric.cat.${g.category}.text`) : null,
     }));
 
+  const fabricPrice = (f: Fabric) => t("customJersey.fabric.perPiece", { price: money(fabricTierPrice(f.price_per_piece, f.price_tiers, pieces) ?? f.price_per_piece) });
+  // What the big view pages through: the fabrics with a picture, in the order of the cards.
+  const fabricViews = fabricGroups.flatMap((g) =>
+    g.fabrics.flatMap((f) => {
+      const row = f as unknown as Record<string, unknown>;
+      const picture = fabricPicture(f);
+      return picture ? [{ id: f.id, name: localized(row, "name", locale), text: localized(row, "description", locale) || (g.text ?? ""), price: fabricPrice(f), picture }] : [];
+    })
+  );
+
   const fabricCard = (f: Fabric) => {
     const row = f as unknown as Record<string, unknown>;
+    const picture = fabricPicture(f);
     const active = fabricId === f.id;
     const description = localized(row, "description", locale);
     if (editMode && fabricEdit === f.id) {
@@ -539,15 +557,13 @@ export function CustomJerseyForm() {
       );
     }
     const card = (
-      <OptionCard key={f.id} active={active} onClick={() => setFabricId(f.id)} className={`flex gap-3 pr-9 ${editMode ? "w-full h-full" : ""} ${f.is_active === false ? "opacity-50" : ""}`}>
-        {f.image_url && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={f.image_url} alt="" className="w-16 h-16 rounded-lg object-cover border border-border-light shrink-0" />
-        )}
+      <OptionCard active={active} onClick={() => setFabricId(f.id)} className={`flex gap-3 pr-9 w-full h-full ${f.is_active === false ? "opacity-50" : ""}`}>
+        {/* Room for the picture, which is a button of its own (below). */}
+        {picture && <span className="w-20 h-20 shrink-0" aria-hidden />}
         <span className="min-w-0 flex flex-col gap-1">
           <strong className="text-sm text-on-surface">{localized(row, "name", locale)}</strong>
           {description && <span className="text-xs text-text-muted leading-snug">{description}</span>}
-          <span className="text-sm font-bold text-on-surface tabular-nums">{t("customJersey.fabric.perPiece", { price: money(fabricTierPrice(f.price_per_piece, f.price_tiers, pieces) ?? f.price_per_piece) })}</span>
+          <span className="text-sm font-bold text-on-surface tabular-nums">{fabricPrice(f)}</span>
           {lowestPrice(f).from > pieces && (
             <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">{t("customJersey.fabric.tier", { n: num(lowestPrice(f).from), price: money(lowestPrice(f).price) })}</span>
           )}
@@ -560,19 +576,32 @@ export function CustomJerseyForm() {
         </span>
       </OptionCard>
     );
-    if (!editMode) return card;
     return (
       <div key={f.id} className="relative">
         {card}
-        <button
-          type="button"
-          onClick={() => setFabricEdit(f.id)}
-          aria-label={`${t("customJersey.adminBar.editItem")}: ${localized(row, "name", locale)}`}
-          title={t("customJersey.adminBar.editItem")}
-          className="absolute -bottom-2 -right-2 z-10 w-9 h-9 rounded-full bg-primary text-primary-foreground shadow-lg ring-2 ring-surface-card flex items-center justify-center hover:scale-105 transition"
-        >
-          <Pencil className="w-4 h-4" />
-        </button>
+        {picture && (
+          <button
+            type="button"
+            onClick={() => setFabricLook(f.id)}
+            aria-label={t("customJersey.fabric.look", { name: localized(row, "name", locale) })}
+            className="group absolute top-[15px] left-[15px] w-20 h-20 rounded-lg overflow-hidden border border-border-light cursor-zoom-in focus-visible:outline-2 focus-visible:outline-accent-gold"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={picture.thumb} alt="" loading="lazy" className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-110" />
+            <span className="absolute bottom-1 right-1 w-6 h-6 rounded-full bg-black/65 text-white flex items-center justify-center"><ZoomIn className="w-3.5 h-3.5" /></span>
+          </button>
+        )}
+        {editMode && (
+          <button
+            type="button"
+            onClick={() => setFabricEdit(f.id)}
+            aria-label={`${t("customJersey.adminBar.editItem")}: ${localized(row, "name", locale)}`}
+            title={t("customJersey.adminBar.editItem")}
+            className="absolute -bottom-2 -right-2 z-10 w-9 h-9 rounded-full bg-primary text-primary-foreground shadow-lg ring-2 ring-surface-card flex items-center justify-center hover:scale-105 transition"
+          >
+            <Pencil className="w-4 h-4" />
+          </button>
+        )}
       </div>
     );
   };
@@ -798,6 +827,17 @@ export function CustomJerseyForm() {
               <div className="grid sm:grid-cols-2 gap-3">{g.fabrics.map(fabricCard)}</div>
             </div>
           ))}
+          <FabricViewer
+            fabrics={fabricViews}
+            openId={fabricLook}
+            chosenId={fabricId}
+            onOpen={setFabricLook}
+            onChoose={(id) => {
+              setFabricId(id);
+              setFabricLook(null);
+            }}
+            onClose={() => setFabricLook(null)}
+          />
         </Step>
 
         {/* 3. Style */}
@@ -922,10 +962,14 @@ export function CustomJerseyForm() {
           {ladder.length > 0 && result && (
             <PriceLadder steps={ladder} now={{ pieces: result.quantity, perPiece: result.perPiece, total: result.total }} onPick={activeRoster.length ? undefined : setQuantity} />
           )}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <SizeChartButton />
+            <p className="min-w-0 flex-1 basis-56 text-sm text-on-surface-variant">{t("customJersey.sizeChart.hint")}</p>
+          </div>
           <CheckLine checked={useRoster} onChange={setUseRoster}>
             {t("customJersey.quantity.useRoster")}
           </CheckLine>
-          {useRoster && <RosterEditor rows={roster} onChange={setRoster} defaultSleeve={sleeve} />}
+          {useRoster && <RosterEditor rows={roster} onChange={setRoster} defaultSleeve={sleeve} boysSizes={BOYS_CHART_SIZES} />}
         </Step>
 
         {/* 5. Date */}

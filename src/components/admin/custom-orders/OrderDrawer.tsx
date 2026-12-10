@@ -6,6 +6,7 @@ import { AlertCircle, ArrowLeft, ArrowRight, Copy, Download, ImagePlus, Loader2,
 import { JerseyPreview } from "@/components/custom-jersey/JerseyPreview";
 import { measureText, sizeLabel, sizeSummary } from "@/lib/custom-jersey/pricing";
 import { BEFORE_APPROVAL, CLOSED, SIZES, BOYS_SIZES, STAFF_TRANSITIONS, isOverdue, logoTypeOf, type LogoType, type CustomOrderDetail, type CustomOrderStatus, type Pattern } from "@/lib/custom-jersey/types";
+import { BOYS_CHART_SIZES } from "@/lib/custom-jersey/size-chart";
 import { STATUS_LABEL, taka } from "./labels";
 import { maxRedeemable, pointsValue, type LoyaltyRules } from "@/lib/loyalty";
 
@@ -627,7 +628,7 @@ function EditDetails({ order: o, busy, onCancel, onSave }: { order: CustomOrderD
   );
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((p) => ({ ...p, [k]: e.target.value }));
   const setRow = (i: number, patch: Partial<RosterEdit>) => setRoster((rows) => rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
-  const sizes = [...SIZES, ...BOYS_SIZES, "CUSTOM"];
+  const sizes = [...new Set<string>([...SIZES, ...BOYS_CHART_SIZES, ...BOYS_SIZES, "CUSTOM"])];
   const label = "text-xs font-semibold flex flex-col gap-1";
 
   return (

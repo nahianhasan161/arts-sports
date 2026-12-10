@@ -1,6 +1,7 @@
 import { firstSheetPath, sheetCells } from "../xlsx/sheet";
 import { openZip } from "../xlsx/zip";
 import { BOYS_SIZES, CUSTOM_SIZE, type Fit, type RosterRow, type Sleeve } from "./types";
+import { parseAgeSize } from "./size-chart";
 
 /**
  * Team list import: CSV, pasted cells from Excel/Sheets (tab separated) and
@@ -36,7 +37,7 @@ export function parseInches(raw: unknown): number | null {
 export function parseFit(raw: unknown, size = ""): Fit {
   const v = String(raw ?? "").trim().toLowerCase();
   if (/boy|kid|child|junior|বাচ্চা|ছেলে|শিশু/.test(v)) return "boys";
-  if (!v && (BOYS_SIZES as readonly string[]).includes(size)) return "boys";
+  if (!v && ((BOYS_SIZES as readonly string[]).includes(size) || parseAgeSize(size))) return "boys";
   return "men";
 }
 
@@ -148,7 +149,8 @@ export function rowsToRoster(cells: string[][], defaultSleeve: Sleeve = "short")
     const get = (key: Column) => (col[key] === undefined ? "" : (r[col[key]!] ?? "").trim());
     const chest = parseInches(get("chest"));
     const length = parseInches(get("length"));
-    let size = get("size").toUpperCase().replace(/\s+/g, "").slice(0, 12);
+    const typed = toAsciiDigits(get("size"));
+    let size = parseAgeSize(typed) ?? typed.toUpperCase().replace(/\s+/g, "").slice(0, 12);
     if (!size && chest && length) size = CUSTOM_SIZE;
     if (size === "CUSTOM" && !(chest && length)) size = "";
     if (!size || rows.length >= MAX_ROSTER) {
@@ -190,4 +192,4 @@ export async function importRosterFile(file: File, defaultSleeve: Sleeve = "shor
 }
 
 export const ROSTER_SAMPLE_CSV =
-  "Name,Number,Size,Sleeve,Fit,Chest,Length,Sleeve length,Pant\nRAHIM,10,M,Short,Men,,,,Yes\nKARIM,7,L,Full,Men,,,25,XL\nSAKIB,9,26,Short,Boys,,,,\nTAMIM,3,Custom,Short,Men,44,31,,W34 L40\n";
+  "Name,Number,Size,Sleeve,Fit,Chest,Length,Sleeve length,Pant\nRAHIM,10,M,Short,Men,,,,Yes\nKARIM,7,L,Full,Men,,,25,XL\nSAKIB,9,Age 5-6,Short,Boys,,,,\nTAMIM,3,Custom,Short,Men,44,31,,W34 L40\n";
