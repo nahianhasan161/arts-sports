@@ -14,6 +14,10 @@ import { buildShop, shopQueryKey, shopViewProps, type ShopViewProps } from "@/li
  * no Next.js Worker run). Only common filter sets have their own file; any
  * other address gets the plain /shop file, whose `renderedFor` then differs
  * from the address bar, and this loads the right list straight from Supabase.
+ *
+ * A saved file is as old as the last deploy, so a page that does match its
+ * address is also read again once it is open, and replaced when something
+ * changed (47 new jerseys once stayed hidden behind a file listing one).
  */
 export function ShopLive({ renderedFor, initial }: { renderedFor: string; initial: ShopViewProps }) {
   const searchParams = useSearchParams();
@@ -25,22 +29,34 @@ export function ShopLive({ renderedFor, initial }: { renderedFor: string; initia
   const hydrated = useSyncExternalStore(subscribeNever, () => true, () => false);
 
   useEffect(() => {
-    if (want === renderedFor) return;
+    const saved = want === renderedFor;
     let cancelled = false;
     const filters = parseShopFilters(new URLSearchParams(want));
     buildShop(filters)
       .then((built) => {
-        if (!cancelled) setLive({ key: want, props: shopViewProps(built, filters) });
+        if (cancelled) return;
+        const props = shopViewProps(built, filters);
+        if (saved) {
+          // Nothing new: leave the page alone. A failed read comes back as an
+          // empty list, so an empty answer never replaces saved products.
+          const empty = props.products.length === 0 || props.facets.all === 0;
+          if ((empty && initial.products.length > 0) || JSON.stringify(props) === JSON.stringify(initial)) return;
+        }
+        setLive({ key: want, props });
       })
       .catch(() => {
-        if (!cancelled) setFailed(want);
+        if (!cancelled && !saved) setFailed(want);
       });
     return () => {
       cancelled = true;
     };
-  }, [want, renderedFor]);
+  }, [want, renderedFor, initial]);
 
-  if (want === renderedFor || !hydrated) return <ShopContent {...initial} />;
+  if (!hydrated) return <ShopContent {...initial} />;
+  if (want === renderedFor) {
+    // Same element either way, so an open filter drawer stays open; only the grid starts over.
+    return live?.key === want ? <ShopContent {...live.props} refreshed /> : <ShopContent {...initial} />;
+  }
   if (live?.key === want) return <ShopContent key={want} {...live.props} />;
   // Still loading (or failed): keep the last list on screen, faded, as a filter tap does.
   const shown = live?.props ?? initial;
