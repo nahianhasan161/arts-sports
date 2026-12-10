@@ -2,13 +2,14 @@
 
 import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
-import { CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, ImageIcon, LayoutGrid, Palette, Pencil, Plus, Printer, Search, Shirt, Trash2, UserRound } from "lucide-react";
+import { CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, ImageIcon, LayoutGrid, Palette, Pencil, Plus, Printer, Search, Shirt, Trash2, UserRound, ZoomIn } from "lucide-react";
 import { useT } from "@/i18n/client";
 import { taka, type PayMethod } from "@/lib/pos/types";
 import { advanceFor, advancePresets, fabricTierPrice, optionName } from "@/lib/custom-jersey/pricing";
 import { estimateOrder, itemSummary, MAX_ITEMS } from "@/lib/custom-jersey/items";
 import { JERSEY_TYPES, orderTotal, type CustomJerseyConfig, type Fabric, type JerseyOption, type JerseyOptions, type OptionGroup, type OrderItem, type RosterRow, type SizeOption, type Sleeve, type UploadedFile } from "@/lib/custom-jersey/types";
 import { designImages, type DesignRow } from "@/lib/custom-jersey/designs";
+import { fabricPicture } from "@/lib/custom-jersey/fabric-pictures";
 import { RosterEditor } from "@/components/custom-jersey/RosterEditor";
 import { api, btnGhost, btnPrimary, field } from "../api";
 import { SkeletonRows } from "@/components/ui/PageSkeleton";
@@ -31,6 +32,9 @@ const CustomOrdersView = dynamic(() => import("./CustomOrdersView").then((m) => 
     </div>
   ),
 });
+
+// The big view of a fabric's weave, the same one the website has: loaded when a picture is opened.
+const FabricViewer = dynamic(() => import("@/components/custom-jersey/FabricViewer").then((m) => m.FabricViewer), { ssr: false });
 
 /** The custom-order API takes these (no "other"). */
 const METHODS: readonly PayMethod[] = ["cash", "card", "bkash", "nagad"];
@@ -115,7 +119,7 @@ export function CustomRegister() {
   const [config, setConfig] = useState<CustomJerseyConfig | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState<{ id: string; number: string; warning: string | null; paid: number } | null>(null);
+  const [saved, setSaved] = useState<{ id: string; number: string; warning: string | null; paid: number; extra: number } | null>(null);
   const [popup, setPopup] = useState<Popup>(null);
   const [pane, setPane] = useState<"tiles" | "slip">("tiles");
   const [screen, setScreen] = useState<"slip" | "pay">("slip");
@@ -127,6 +131,8 @@ export function CustomRegister() {
   const [canEdit, setCanEdit] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [editing, setEditing] = useState<Editing>(null);
+  /** The fabric whose weave is open in the big view. */
+  const [fabricLook, setFabricLook] = useState<string | null>(null);
   const [designs, setDesigns] = useState<Design[]>(() => [newDesign("")]);
   const [active, setActive] = useState(0);
   const [sureRemove, setSureRemove] = useState(false);
@@ -145,6 +151,8 @@ export function CustomRegister() {
   const [confirm, setConfirm] = useState<"now" | "later">("now");
   /** Price per piece typed on the pad, per design (design id → taka). Empty = use the estimate. */
   const [unitPrices, setUnitPrices] = useState<Record<string, string>>({});
+  /** Taka per piece added on top of the estimate, per design. A design has a typed price or an extra, not both. */
+  const [unitExtras, setUnitExtras] = useState<Record<string, string>>({});
   const [take, setTake] = useState<"advance" | "full">("advance");
   /** The advance: a % (null = the settings %), or a typed amount ("0" = no advance). */
   const [advPct, setAdvPct] = useState<number | null>(null);
@@ -234,6 +242,7 @@ export function CustomRegister() {
 
   const fabricOf = (id: string | null) => config?.fabrics.find((f) => f.id === id);
   const fabricName = (f: { name_en: string; name_bn: string | null }) => (locale === "bn" && f.name_bn ? f.name_bn : f.name_en);
+  const fabricPrice = (f: Fabric) => fabricTierPrice(f.price_per_piece, f.price_tiers, est?.quantity ?? 1) ?? f.price_per_piece;
   const titleOf = (i: number) => designs[i]?.name.trim() || t("shop.customReg.designN", { n: i + 1 });
 
   /** A design as the order stores it (ids only; the server fills names and prices). */
@@ -265,21 +274,26 @@ export function CustomRegister() {
   }, [config, options, qty, designs, neededBy, pieces]);
 
   const deliveryCharge = delivery === "pickup" || !config ? 0 : zone === "dhaka" ? config.delivery.dhaka : config.delivery.outside;
-  const unitOf = (id: string) => (unitPrices[id] ? Number(unitPrices[id]) || 0 : null);
+  // "Mockup first" saves no price, so what was typed counts only while the price is agreed now.
+  const typedOf = (m: Record<string, string>, id: string) => (confirm === "now" && m[id] ? Number(m[id]) || 0 : null);
+  const unitOf = (id: string) => typedOf(unitPrices, id);
+  const extraOf = (id: string) => typedOf(unitExtras, id);
   const piecesOf = (x: Design) => x.rows.filter((r) => r.size).length;
-  const hasUnit = designs.some((x) => unitOf(x.id) !== null && piecesOf(x) > 0);
+  const hasUnit = designs.some((x) => (unitOf(x.id) !== null || extraOf(x.id) !== null) && piecesOf(x) > 0);
   // Designs without a typed price keep their estimated share (after discount / rush).
   const estFactor = est && est.subtotal ? est.total / est.subtotal : 1;
+  const listPriceOf = (id: string) => (est?.items.find((it) => it.id === id)?.subtotal ?? 0) * estFactor;
   const agreed = !hasUnit
     ? (est?.total ?? 0)
     : Math.round(
         designs.reduce((sum, x) => {
           const u = unitOf(x.id);
           if (u !== null) return sum + u * piecesOf(x);
-          const e = est?.items.find((it) => it.id === x.id);
-          return sum + (e ? e.subtotal * estFactor : 0);
+          return sum + listPriceOf(x.id) + (extraOf(x.id) ?? 0) * piecesOf(x);
         }, 0)
       );
+  /** Taken above the list price (minus = sold below it). */
+  const over = est ? agreed - est.total : 0;
   /** The design the price key types into: the selected line's design, else the open one. */
   const priceId = selected ? selected.split("|")[0] : d.id;
   const total = orderTotal({ final_price: agreed, delivery_charge: deliveryCharge });
@@ -295,7 +309,11 @@ export function CustomRegister() {
     for (const r of x.rows) if (r.size) m.set(r.size, (m.get(r.size) ?? 0) + 1);
     const e = est?.items.find((it) => it.id === x.id);
     const u = unitOf(x.id);
-    return { design: x, index: i, est: e, unit: u, perPiece: u !== null ? u : e && e.pieces ? e.subtotal / e.pieces : 0, lines: [...m.entries()].map(([label, n]) => ({ key: `${x.id}|${label}`, label, n })) };
+    const more = extraOf(x.id) ?? 0;
+    const count = piecesOf(x);
+    // Above (or below) the list price, per piece.
+    const overEach = u === null ? more : count ? Math.round(u - listPriceOf(x.id) / count) : 0;
+    return { design: x, index: i, est: e, unit: u, overEach, perPiece: u !== null ? u : e && e.pieces ? e.subtotal / e.pieces + more : 0, lines: [...m.entries()].map(([label, n]) => ({ key: `${x.id}|${label}`, label, n })) };
   });
 
   // What the open design shows: every picture of its references (a gallery design brings all its pictures).
@@ -325,6 +343,7 @@ export function CustomRegister() {
     setAddress("");
     setConfirm("now");
     setUnitPrices({});
+    setUnitExtras({});
     setTake("advance");
     setAdvPct(null);
     setAdvOwn(null);
@@ -338,8 +357,8 @@ export function CustomRegister() {
   function openDesign(i: number) {
     setActive(i);
     setTyped(null);
-    // In price mode the price key then types into this design.
-    if (padMode === "price") setSelected(null);
+    // In price / extra mode the pad then types into this design.
+    if (padMode !== "qty") setSelected(null);
     setSureRemove(false);
     setRenaming(false);
     setViewIndex(0);
@@ -389,7 +408,11 @@ export function CustomRegister() {
   function press(key: PadKey) {
     const buf = applyKey(typed ?? "", key);
     setTyped(buf);
-    if (padMode === "price") return setUnitPrices((m) => ({ ...m, [priceId]: buf }));
+    if (padMode === "price" || padMode === "extra") {
+      const isPrice = padMode === "price";
+      setUnitPrices((m) => ({ ...m, [priceId]: isPrice ? buf : "" }));
+      return setUnitExtras((m) => ({ ...m, [priceId]: isPrice ? "" : buf }));
+    }
     if (!selected) return;
     const [id, size] = selected.split("|");
     setSizeCount(id, size, Math.floor(Number(buf) || 0));
@@ -467,7 +490,7 @@ export function CustomRegister() {
     setBusy(true);
     setError(null);
     const first = kept[0];
-    const res = await api<{ id: string; order_number: string; payment_error: string | null }>("/api/admin/pos/custom", {
+    const res = await api<{ id: string; order_number: string; estimated_price: number; payment_error: string | null }>("/api/admin/pos/custom", {
       action: "create",
       customer_name: name,
       customer_phone: phone,
@@ -504,7 +527,7 @@ export function CustomRegister() {
       paid += p.amount;
     }
     setBusy(false);
-    setSaved({ id: res.data.id, number: res.data.order_number, warning, paid });
+    setSaved({ id: res.data.id, number: res.data.order_number, warning, paid, extra: confirm === "now" ? agreed - res.data.estimated_price : 0 });
   }
 
   // ---- Screens -----------------------------------------------------------
@@ -545,6 +568,7 @@ export function CustomRegister() {
             <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
             <h2 className="font-display text-xl font-bold text-primary">{t("shop.customNew.saved", { number: saved.number })}</h2>
             {saved.paid > 0 && <p className="text-lg font-semibold tabular-nums">{t("shop.customReg.paidNow", { amount: taka(saved.paid) })}</p>}
+            {saved.extra > 0 && <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">{t("shop.customReg.over")}: +{taka(saved.extra)}</p>}
             {saved.warning && <p className="text-sm text-badge-discount bg-badge-discount/10 rounded p-2">{saved.warning}</p>}
             <a className={btnGhost} href={`/admin/offline/pos/custom-receipt/${saved.id}`} target="_blank" rel="noreferrer">
               <Printer className="w-4 h-4" /> {t("shop.custom.printReceipt")}
@@ -704,10 +728,11 @@ export function CustomRegister() {
               <ul>
                 {slip.map((s) => (
                   <li key={s.design.id} className="border-b border-border-light last:border-b-0">
-                    <button type="button" onClick={() => { openDesign(s.index); setPane("tiles"); }} className={`w-full text-left px-3 pt-2 pb-1 ${padMode === "price" && s.design.id === priceId ? "bg-primary/10" : s.index === active ? "bg-accent-gold/10" : "hover:bg-surface-subtle"}`}>
+                    <button type="button" onClick={() => { openDesign(s.index); setPane("tiles"); }} className={`w-full text-left px-3 pt-2 pb-1 ${padMode !== "qty" && s.design.id === priceId ? "bg-primary/10" : s.index === active ? "bg-accent-gold/10" : "hover:bg-surface-subtle"}`}>
                       <span className="flex items-baseline gap-2 text-sm font-semibold text-on-surface">
                         <span className="flex-1 truncate">{titleOf(s.index)}</span>
                         {s.unit !== null && <span className="tabular-nums text-xs text-primary">{taka(s.unit)}/{t("shop.customNew.each")}</span>}
+                        {s.overEach !== 0 && <span className={`tabular-nums text-xs ${s.overEach > 0 ? "text-emerald-700 dark:text-emerald-400" : "text-badge-discount"}`}>{s.overEach > 0 ? "+" : "−"}{taka(Math.abs(s.overEach))}/{t("shop.customNew.each")}</span>}
                         {s.est && <span className="tabular-nums text-xs text-text-muted">{t("shop.customReg.pcs", { n: s.est.pieces })}</span>}
                       </span>
                       <span className="block text-[11px] text-text-muted leading-snug">{itemSummary(toItem(s.design, s.index), s.est, locale, t as (k: string) => string)}</span>
@@ -757,8 +782,14 @@ export function CustomRegister() {
                   <span className="tabular-nums">{taka(est.total)}</span>
                 </p>
               )}
+              {over !== 0 && (
+                <p className={`flex justify-between text-xs font-semibold ${over > 0 ? "text-emerald-700 dark:text-emerald-400" : "text-badge-discount"}`}>
+                  <span>{t(over > 0 ? "shop.customReg.over" : "shop.customReg.under")}</span>
+                  <span className="tabular-nums">{over > 0 ? "+" : "−"}{taka(Math.abs(over))}</span>
+                </p>
+              )}
               {hasUnit && (
-                <p className={`flex justify-between text-xs ${padMode === "price" ? "text-primary font-semibold" : "text-text-muted"}`}>
+                <p className={`flex justify-between text-xs ${padMode !== "qty" ? "text-primary font-semibold" : "text-text-muted"}`}>
                   <span>{t("shop.customReg.agreed")}</span>
                   <span className="tabular-nums">{taka(agreed)}</span>
                 </p>
@@ -798,7 +829,7 @@ export function CustomRegister() {
 
             <OrderPad
               onKey={press}
-              onSign={() => selected && removeLine(selected)}
+              onSign={() => padMode !== "extra" && selected && removeLine(selected)}
               mode={padMode}
               setMode={(m) => {
                 setPadMode(m);
@@ -806,7 +837,7 @@ export function CustomRegister() {
               }}
               noDisc
               disabled={padMode === "qty" ? !selected : confirm === "later"}
-              labels={{ qty: t("shop.common.qty"), price: t("shop.customReg.unitPrice"), sign: t("shop.register.removeLine") }}
+              labels={{ qty: t("shop.common.qty"), price: t("shop.customReg.unitPrice"), extra: t("shop.customReg.unitExtra"), sign: t("shop.register.removeLine") }}
             />
 
             <button type="button" onClick={next} disabled={busy || !config || pieces === 0} className="h-16 rounded-md bg-primary text-primary-foreground text-base font-semibold hover:opacity-90 disabled:opacity-50">
@@ -942,20 +973,26 @@ export function CustomRegister() {
                   <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
                     {config.fabrics.map((f) => {
                       const on = !editMode && f.id === d.fabricId;
+                      const picture = fabricPicture(f);
                       return (
-                        <li key={f.id}>
+                        <li key={f.id} className="relative">
                           <button type="button" onClick={() => (editMode ? setEditing({ group: "fabric", item: f }) : patch({ fabricId: f.id }))} className={`relative w-full h-32 flex flex-col text-left rounded-md border bg-surface-card overflow-hidden border-b-4 transition active:scale-[0.98] ${on ? "border-accent-gold ring-2 ring-accent-gold" : "border-border-light border-b-accent-gold/60 hover:border-accent-gold"}`}>
-                            {f.image_url ? (
+                            {picture ? (
                               <span className="relative flex-1 min-h-0 bg-surface-subtle">
                                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img src={f.image_url} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" onError={(e) => { e.currentTarget.style.display = "none"; }} />
+                                <img src={picture.thumb} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" onError={(e) => { e.currentTarget.style.display = "none"; }} />
                               </span>
                             ) : null}
-                            <span className={`px-2 py-1.5 text-sm text-on-surface leading-snug line-clamp-2 ${f.image_url ? "pr-8" : "flex-1 flex items-center justify-center text-center"}`}>{fabricName(f)}</span>
-                            <span className="absolute top-1 right-1 rounded bg-surface-card/90 text-on-surface text-[11px] font-semibold px-1.5 py-0.5 tabular-nums">{taka(fabricTierPrice(f.price_per_piece, f.price_tiers, est?.quantity ?? 1) ?? f.price_per_piece)}</span>
+                            <span className={`px-2 py-1.5 text-sm text-on-surface leading-snug line-clamp-2 ${picture ? "" : "flex-1 flex items-center justify-center text-center"}`}>{fabricName(f)}</span>
+                            <span className="absolute top-1 right-1 rounded bg-surface-card/90 text-on-surface text-[11px] font-semibold px-1.5 py-0.5 tabular-nums">{taka(fabricPrice(f))}</span>
                             {on && <CheckCircle2 className="absolute top-1 left-1 w-5 h-5 text-accent-gold bg-surface-card rounded-full" />}
                             {editMode && <Pencil className="absolute top-1.5 left-1.5 w-4 h-4 text-accent-gold" />}
                           </button>
+                          {picture && !editMode && (
+                            <button type="button" onClick={() => setFabricLook(f.id)} aria-label={t("customJersey.fabric.look", { name: fabricName(f) })} title={t("customJersey.fabric.look", { name: fabricName(f) })} className="absolute bottom-10 right-1 w-9 h-9 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black/80">
+                              <ZoomIn className="w-4 h-4" />
+                            </button>
+                          )}
                         </li>
                       );
                     })}
@@ -990,11 +1027,16 @@ export function CustomRegister() {
                       {t("shop.customReg.sameFabric")}
                     </button>
                   )}
-                  {config.fabrics.map((f) => (
-                    <button key={f.id} type="button" className={chip(d.pantFabricId === f.id)} onClick={() => patch({ pantFabricId: f.id })}>
-                      {fabricName(f)}
-                    </button>
-                  ))}
+                  {config.fabrics.map((f) => {
+                    const picture = fabricPicture(f);
+                    return (
+                      <button key={f.id} type="button" className={`${chip(d.pantFabricId === f.id)} inline-flex items-center gap-1.5`} onClick={() => patch({ pantFabricId: f.id })}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        {picture && <img src={picture.thumb} alt="" loading="lazy" className="w-5 h-5 rounded-full object-cover" />}
+                        {fabricName(f)}
+                      </button>
+                    );
+                  })}
                 </div>
                 {d.jersey && d.rows.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
@@ -1062,6 +1104,22 @@ export function CustomRegister() {
       {popup === "customer" && customerDialog()}
       <Lightbox items={viewItems} index={big} setIndex={setBig} />
 
+      {fabricLook && config && (
+        <FabricViewer
+          fabrics={config.fabrics.flatMap((f) => {
+            const picture = fabricPicture(f);
+            return picture ? [{ id: f.id, name: fabricName(f), text: (locale === "bn" && f.description_bn) || f.description_en || "", price: t("customJersey.fabric.perPiece", { price: taka(fabricPrice(f)) }), picture }] : [];
+          })}
+          openId={fabricLook}
+          chosenId={d.fabricId}
+          onOpen={setFabricLook}
+          onChoose={(id) => {
+            patch({ fabricId: id });
+            setFabricLook(null);
+          }}
+          onClose={() => setFabricLook(null)}
+        />
+      )}
       {editing?.group === "fabric" && <FabricDialog item={editing.item} onSaved={loadConfig} onClose={() => setEditing(null)} />}
       {editing && editing.group !== "fabric" && editing.group !== "quantity" && options && (
         <OptionDialog group={editing.group} item={editing.item} options={options} jerseyType={d.jerseyType} onSaved={setOptions} onClose={() => setEditing(null)} />

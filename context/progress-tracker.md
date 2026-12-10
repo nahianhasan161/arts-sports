@@ -28,6 +28,10 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 
 ## In Progress (uncommitted)
 
+- 2026-12-11 POS custom jersey, selling above the price (no migration, deployed with this commit): new pad key "বেশি/পিস" (Extra/pc, per design; `unitExtras` in `CustomRegister.tsx`). The slip, the saved screen, the order list and the online order drawer show how much was taken above (or, in POS, below) the price:
+  always `final_price` − `estimated_price` (`over` in GET `api/admin/pos/custom`), nothing extra is stored. Not on the receipt (the customer gets a copy). Typed price / extra no longer count in the total under "Mockup first" (it was never saved there).
+  Checked: tsc, eslint, sums and saving in Chrome (1366 + 390 px) with a mocked API outside the admin shell; the online drawer not seen in a browser.
+- 2026-12-11 POS custom jersey panel (`CustomRegister.tsx`, deployed with this commit): fabric tiles show the weave picture (`fabricPicture()`), a zoom button opens the website's `FabricViewer`, pant fabric buttons have a small swatch. Checked: tsc, eslint, the panel in Chrome (1366 + 375 px) outside the admin shell; not inside the signed-in admin.
 - **Custom jersey size chart 2026-12-11** (no migration, deployed with this commit): owner's chart (boys 1-2 … 11-12 + XS, men XS … 3XL) in `lib/custom-jersey/size-chart.ts`, drawn by `components/custom-jersey/SizeChart.tsx`
   as a section of `/custom-jersey` (`#size-chart`) and behind a button in the quantity step. It also says custom sizes are possible. The website's team list now offers the chart's boys' sizes;
   POS screens still use `BOYS_SIZES` (20–34). File import reads age sizes, also when Excel made a date of "5-6". Checked: tsc, eslint, parsing, Chrome at 375 and 1300 px, dark, English.

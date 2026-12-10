@@ -113,6 +113,8 @@ export async function GET(request: Request) {
         link: customerLink(access_token),
         paid: due.paid,
         total: due.total,
+        // Agreed above (+) or below (−) the price list; staff screens only, never on the receipt.
+        over: o.final_price === null ? 0 : Math.round(Number(o.final_price) - Number(o.estimated_price)),
         payable: due.payable,
         kind: due.kind,
         can_pay: canPay,

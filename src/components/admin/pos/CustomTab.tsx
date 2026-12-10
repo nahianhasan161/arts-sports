@@ -24,6 +24,8 @@ export interface CounterOrder {
   created_at: string;
   link: string;
   total: number;
+  /** ৳ agreed above (+) or below (−) the price list. */
+  over?: number;
   paid: number;
   payable: number;
   kind: "advance" | "balance";

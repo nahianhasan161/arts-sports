@@ -343,6 +343,7 @@ export function OrderDrawer({
                 <dd>{o.needed_by ?? "no date"} {o.is_rush && <span className="ml-1 text-[10px] font-bold uppercase bg-amber-100 text-amber-800 rounded px-1.5 py-0.5">Urgent</span>}</dd>
                 <dt className="text-text-muted">Estimate</dt><dd className="tabular-nums">{taka(o.estimated_price)}</dd>
                 {o.final_price !== null && (<><dt className="text-text-muted">Final price</dt><dd className="tabular-nums font-semibold">{taka(o.final_price)} + delivery {taka(o.delivery_charge)}</dd></>)}
+                {o.final_price !== null && Math.round(o.final_price - o.estimated_price) > 0 && (<><dt className="text-text-muted">Above the estimate</dt><dd className="tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">+{taka(Math.round(o.final_price - o.estimated_price))}</dd></>)}
               </dl>
               {o.notes && <p className="text-sm whitespace-pre-line bg-surface-subtle rounded p-2">{o.notes}</p>}
 

@@ -210,6 +210,7 @@ export function CustomOrdersView() {
                       </span>
                       <span className="hidden sm:block text-right tabular-nums">
                         <span className="block text-sm font-semibold text-on-surface">{o.total ? taka(o.total) : "—"}</span>
+                        {(o.over ?? 0) > 0 && <span className="block text-xs text-emerald-700 dark:text-emerald-400" title={t("shop.customReg.over")}>+{taka(o.over ?? 0)}</span>}
                         {due > 0 && o.total > 0 && <span className="block text-xs text-badge-discount">{taka(due)}</span>}
                       </span>
                       <span className="text-right">
@@ -318,6 +319,12 @@ export function CustomOrdersView() {
               <dd className={`font-bold tabular-nums ${left > 0 ? "text-badge-discount" : ""}`}>{order.total ? taka(left) : "—"}</dd>
             </div>
           </dl>
+          {(order.over ?? 0) !== 0 && (
+            <p className={`mx-3 mb-2 flex justify-between rounded-md bg-surface-subtle px-3 py-2 text-sm font-semibold ${(order.over ?? 0) > 0 ? "text-emerald-700 dark:text-emerald-400" : "text-badge-discount"}`}>
+              <span>{t((order.over ?? 0) > 0 ? "shop.customReg.over" : "shop.customReg.under")}</span>
+              <span className="tabular-nums">{(order.over ?? 0) > 0 ? "+" : "−"}{taka(Math.abs(order.over ?? 0))}</span>
+            </p>
+          )}
 
           {/* Loyalty points off the price (custom_order_use_points). */}
           {order.can_pay && ((order.points_used ?? 0) > 0 || (order.points_max ?? 0) > 0) && (
