@@ -28,6 +28,9 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 
 ## In Progress (uncommitted)
 
+- 2026-12-10 Rotated pictures stayed sideways on the live product page (owner reported, Yonex racket): the rotation was saved (06:25 UTC), but the page is a file from the
+  06:15 deploy and `LiveProduct` refreshed only price and stock. It now takes `images` + `color_images` too, so a rotated / replaced picture shows right after the page opens.
+  First paint, share image and the home / team / collection cards still need "Publish site". tsc/eslint clean, swap seen in a browser on the dev server. Pushed to main 2026-12-10 (owner said yes).
 - 2026-12-10 Product pictures: broken previews + Rotate (owner asked). Cause of the broken tiles: `R2_PUBLIC_URL` is a bare host (no `https://`), so every link from
   `publicUrlFor()` was read as a path on the page; `publicBaseUrl()` now adds it (also fixes the Photos library, custom-order and design pictures). DB links were right.
   Rotate button (90° clockwise per tap, saved 0.7 s after the last tap) on saved pictures (`lib/media/rotate.ts` → PUT `api/admin/products/[id]/media`: new file, same row, colour
