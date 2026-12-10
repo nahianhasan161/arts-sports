@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin, handleAdminError } from "@/lib/admin/auth";
 import { getAdminSupabase } from "@/lib/admin/supabase";
 import { uploadMediaFile, removeMediaObjects, publicUrlFor } from "@/lib/media/upload";
+import { getServiceSupabase } from "@/lib/supabase/service";
+import { imageFileKey, readColorMedia } from "@/lib/products/color-images";
 import type { ProductImage } from "@/types";
 
 /**
@@ -9,6 +11,7 @@ import type { ProductImage } from "@/types";
  *
  *   GET     list the product's images, primary first
  *   POST    upload one or more files (multipart/form-data)
+ *   PUT     replace one image's file, keeping its place, alt text and colours (rotate)
  *   PATCH   update alt text / set primary / reorder
  *   DELETE  remove one image, or every image for the product
  *
@@ -215,6 +218,82 @@ export async function POST(request: NextRequest, { params }: Params) {
       uploaded: uploaded.length,
       failed,
     });
+  } catch (error) {
+    return handleAdminError(error);
+  }
+}
+
+/**
+ * Replace one image's file (multipart: `image_id`, `files`, `thumb_0`).
+ *
+ * The new file gets a new path, because a stored path is cached for a year.
+ * The old file is left in storage on purpose: the published pages, carts and
+ * past orders still show its URL until the site is published again.
+ */
+export async function PUT(request: NextRequest, { params }: Params) {
+  try {
+    const { user } = await requireAdmin();
+    const { productId } = await params;
+    const form = await request.formData().catch(() => null);
+    const file = form?.get("files");
+    const imageId = form?.get("image_id");
+    if (!(file instanceof File) || typeof imageId !== "string") {
+      return NextResponse.json({ error: "image_id and one file are required" }, { status: 400 });
+    }
+
+    const db = getServiceSupabase(user);
+    const { data: row, error: rowError } = await db
+      .from("product_images")
+      .select("id, storage_path")
+      .eq("id", imageId)
+      .eq("product_id", productId)
+      .maybeSingle();
+    if (rowError) return NextResponse.json({ error: rowError.message }, { status: 500 });
+    if (!row) return mediaErrorResponse("image_not_found");
+
+    const thumb = form?.get("thumb_0");
+    const outcome = await uploadMediaFile(db, file, productId, thumb instanceof File ? thumb : null);
+    if (!outcome.ok) return NextResponse.json({ error: outcome.reason }, { status: 400 });
+    const { asset } = outcome;
+
+    // The sync trigger rebuilds products.images from this row. Matching on the
+    // old path too means two people rotating at once cannot overwrite each other.
+    const { data: changed, error: updateError } = await db
+      .from("product_images")
+      .update({ storage_path: asset.storage_path, mime_type: asset.mime_type, byte_size: asset.byte_size })
+      .eq("id", imageId)
+      .eq("storage_path", row.storage_path)
+      .select("id");
+    if (updateError || !changed?.length) {
+      await removeMediaObjects(db, [asset.storage_path]);
+      return NextResponse.json(
+        { error: updateError?.message ?? "This picture was just changed by someone else. Reload and try again." },
+        { status: updateError ? 500 : 409 },
+      );
+    }
+
+    // Colours point at pictures by file name, so they follow the new file.
+    const { data: product } = await db.from("products").select("color_images").eq("id", productId).maybeSingle();
+    const oldKey = imageFileKey(String(row.storage_path));
+    const colors = readColorMedia(product?.color_images);
+    if (Object.values(colors).flat().some((entry) => imageFileKey(entry) === oldKey)) {
+      const url = publicUrlFor(asset.storage_path);
+      const next = Object.fromEntries(
+        Object.entries(colors).map(([color, list]) => [color, list.map((e) => (imageFileKey(e) === oldKey ? url : e))]),
+      );
+      const { error: colorError } = await db.from("products").update({ color_images: next }).eq("id", productId);
+      if (colorError) console.error(`[media] colour pictures of ${productId} not moved to the rotated file:`, colorError.message);
+    }
+
+    const { data, error } = await db
+      .from("product_images")
+      .select("*")
+      .eq("product_id", productId)
+      .order("is_primary", { ascending: false })
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: true });
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ data: (data ?? []).map((r) => toImage(r)) });
   } catch (error) {
     return handleAdminError(error);
   }

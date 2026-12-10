@@ -10,10 +10,11 @@
  * is uploaded later.
  */
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePasteImages } from "@/lib/media/paste";
-import { ImagePlus, Star, X, Loader2 } from "lucide-react";
+import { ImagePlus, RotateCw, Star, X, Loader2 } from "lucide-react";
 import { optimizeImageFile } from "@/lib/media/client-optimize";
+import { rotateImage } from "@/lib/media/rotate";
 import { MEDIA_ACCEPTED_TYPES, MEDIA_MAX_BYTES, MEDIA_MAX_PER_PRODUCT } from "@/types";
 
 export interface StagedImage {
@@ -79,6 +80,29 @@ export default function StagedImagePicker({ images, onChange, disabled }: Props)
     const gone = images.find((i) => i.id === id);
     if (gone) URL.revokeObjectURL(gone.preview);
     onChange(images.filter((i) => i.id !== id));
+  };
+
+  // The list may change while a picture is being turned, so write to the newest one.
+  const latest = useRef(images);
+  useEffect(() => {
+    latest.current = images;
+  }, [images]);
+  const [rotatingId, setRotatingId] = useState<string | null>(null);
+  const rotate = async (img: StagedImage) => {
+    setError(null);
+    setRotatingId(img.id);
+    try {
+      const file = await rotateImage(img.file, 1, img.file.name);
+      if (file.size > MEDIA_MAX_BYTES) throw new Error("The rotated picture is over 5 MB");
+      if (!latest.current.some((i) => i.id === img.id)) return;
+      const preview = URL.createObjectURL(file);
+      onChange(latest.current.map((i) => (i.id === img.id ? { ...i, file, preview } : i)));
+      URL.revokeObjectURL(img.preview);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not rotate the picture");
+    } finally {
+      setRotatingId(null);
+    }
   };
 
   // Ctrl/⌘+V pastes pictures in; tiles can be dragged into a new order.
@@ -163,7 +187,7 @@ export default function StagedImagePicker({ images, onChange, disabled }: Props)
               }`}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={img.preview} alt="" className="w-full aspect-square object-cover" />
+              <img src={img.preview} alt="" className="w-full aspect-square object-contain bg-surface-subtle" />
               <div className="px-2 py-1 text-[10px] text-text-muted">
                 {kb(img.originalBytes)} → <span className="font-semibold text-on-surface">{kb(img.file.size)}</span>
               </div>
@@ -183,6 +207,16 @@ export default function StagedImagePicker({ images, onChange, disabled }: Props)
                     <Star className="w-3 h-3" />
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => void rotate(img)}
+                  disabled={disabled || rotatingId !== null}
+                  aria-label="Rotate image"
+                  title="Rotate"
+                  className="p-1 rounded bg-black/60 text-white disabled:opacity-50"
+                >
+                  {rotatingId === img.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <RotateCw className="w-3 h-3" />}
+                </button>
                 <button
                   type="button"
                   onClick={() => remove(img.id)}

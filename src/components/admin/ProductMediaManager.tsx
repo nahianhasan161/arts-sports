@@ -11,6 +11,7 @@ import {
   ImagePlus,
   AlertCircle,
   Loader2,
+  RotateCw,
   X,
 } from "lucide-react";
 import type { ProductImage } from "@/types";
@@ -21,6 +22,10 @@ import {
   MEDIA_MAX_PER_PRODUCT,
 } from "@/types";
 import { appendImageFiles, optimizeImageFiles } from "@/lib/media/client-optimize";
+import { rotateProductImage } from "@/lib/media/rotate";
+
+/** Taps on Rotate are gathered for this long, then saved once. */
+const ROTATE_SAVE_MS = 700;
 
 interface PendingUpload {
   id: string;
@@ -34,11 +39,17 @@ interface ProductMediaManagerProps {
   productId: string;
   /** Called whenever the saved set changes, so the parent can refresh. */
   onChange?: (images: ProductImage[]) => void;
+  /** A picture got a new file (rotated). Called before onChange. */
+  onReplaced?: (beforeUrl: string, afterUrl: string) => void;
+  /** True while a rotation is waiting or being saved. */
+  onBusyChange?: (busy: boolean) => void;
 }
 
 export default function ProductMediaManager({
   productId,
   onChange,
+  onReplaced,
+  onBusyChange,
 }: ProductMediaManagerProps) {
   const [images, setImages] = useState<ProductImage[]>([]);
   const [loading, setLoading] = useState(true);
@@ -192,7 +203,78 @@ export default function ProductMediaManager({
     await patch({ image_ids: order });
   };
 
+  // Rotate: the picture turns on screen at once (quarter turns per image id);
+  // the turned file is saved when the taps stop, or when the form is closed.
+  const [turns, setTurns] = useState<Record<string, number>>({});
+  const [rotatingId, setRotatingId] = useState<string | null>(null);
+  const waiting = useRef(new Map<string, { image: ProductImage; count: number; timer: number }>());
+
+  const forgetTurn = (id: string) =>
+    setTurns((cur) => Object.fromEntries(Object.entries(cur).filter(([k]) => k !== id)));
+
+  // One at a time: each save also rewrites the product's colour pictures.
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const saveTurn = (id: string) => {
+    queue.current = queue.current.then(() => runTurn(id));
+  };
+  const runTurn = async (id: string) => {
+    const job = waiting.current.get(id);
+    if (!job) return;
+    window.clearTimeout(job.timer);
+    waiting.current.delete(id);
+    if (job.count % 4 === 0) {
+      forgetTurn(id);
+      onBusyChange?.(waiting.current.size > 0);
+      return;
+    }
+    setRotatingId(id);
+    try {
+      const { images: next, url } = await rotateProductImage(job.image, job.count);
+      // Load the new file first, so the tile does not flash back to the old one.
+      const preload = new window.Image();
+      preload.src = url;
+      await preload.decode().catch(() => undefined);
+      onReplaced?.(job.image.url, url);
+      setImages(next);
+      onChange?.(next);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not rotate the picture");
+    } finally {
+      forgetTurn(id);
+      setRotatingId(null);
+      onBusyChange?.(waiting.current.size > 0);
+    }
+  };
+
+  const saveTurnRef = useRef(saveTurn);
+  useEffect(() => {
+    saveTurnRef.current = saveTurn;
+  });
+  useEffect(() => {
+    const jobs = waiting.current;
+    return () => {
+      for (const id of [...jobs.keys()]) saveTurnRef.current(id);
+    };
+  }, []);
+
+  const rotate = (image: ProductImage) => {
+    setError(null);
+    const job = waiting.current.get(image.id);
+    if (job) window.clearTimeout(job.timer);
+    const count = (job?.count ?? 0) + 1;
+    const timer = window.setTimeout(() => saveTurnRef.current(image.id), ROTATE_SAVE_MS);
+    waiting.current.set(image.id, { image, count, timer });
+    setTurns((cur) => ({ ...cur, [image.id]: count }));
+    onBusyChange?.(true);
+  };
+
   const removeOne = async (image: ProductImage) => {
+    const job = waiting.current.get(image.id);
+    if (job) {
+      window.clearTimeout(job.timer);
+      waiting.current.delete(image.id);
+      onBusyChange?.(waiting.current.size > 0);
+    }
     setSavingId(image.id);
     setError(null);
     try {
@@ -372,15 +454,43 @@ export default function ProductMediaManager({
                   image.is_primary ? "border-primary" : "border-border-light"
                 } ${dragId === image.id ? "opacity-40" : ""} ${overId === image.id && dragId !== image.id ? "ring-2 ring-primary" : ""}`}
               >
-                <div className="relative aspect-square">
+                <div className="relative aspect-square overflow-hidden">
                   <Image
+                    key={image.url}
                     src={image.url}
                     alt={image.alt_text ?? ""}
                     fill
                     sizes="200px"
-                    className="object-cover"
+                    className={`object-contain ${turns[image.id] ? "transition-transform duration-200" : ""}`}
+                    style={turns[image.id] ? { transform: `rotate(${turns[image.id] * 90}deg)` } : undefined}
                     unoptimized
                   />
+                  {rotatingId === image.id && (
+                    <span className="absolute inset-0 flex items-center justify-center bg-black/30 text-white">
+                      <Loader2 className="w-5 h-5 animate-spin" aria-label="Saving the rotated picture" />
+                    </span>
+                  )}
+                  <div className="absolute bottom-0 inset-x-0 flex items-center justify-between bg-black/55 px-1.5 py-1">
+                    <button
+                      type="button"
+                      onClick={() => move(index, -1)}
+                      disabled={index === 0}
+                      aria-label="Move earlier"
+                      className="p-0.5 rounded text-white hover:bg-white/20 disabled:opacity-30"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                    </button>
+                    <span className="text-[9px] text-white/90">{index + 1}</span>
+                    <button
+                      type="button"
+                      onClick={() => move(index, 1)}
+                      disabled={index === images.length - 1}
+                      aria-label="Move later"
+                      className="p-0.5 rounded text-white hover:bg-white/20 disabled:opacity-30"
+                    >
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
 
                 {image.is_primary && (
@@ -405,35 +515,23 @@ export default function ProductMediaManager({
                   )}
                   <button
                     type="button"
+                    onClick={() => rotate(image)}
+                    disabled={rotatingId !== null || savingId === image.id}
+                    aria-label="Rotate image"
+                    title="Rotate"
+                    className="p-1 rounded bg-black/60 text-white hover:bg-primary disabled:opacity-50"
+                  >
+                    <RotateCw className="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => removeOne(image)}
-                    disabled={savingId === image.id}
+                    disabled={savingId === image.id || rotatingId === image.id}
                     aria-label="Delete image"
                     title="Delete image"
                     className="p-1 rounded bg-black/60 text-white hover:bg-badge-discount disabled:opacity-50"
                   >
                     <Trash2 className="w-3 h-3" />
-                  </button>
-                </div>
-
-                <div className="absolute bottom-0 inset-x-0 flex items-center justify-between bg-black/55 px-1.5 py-1">
-                  <button
-                    type="button"
-                    onClick={() => move(index, -1)}
-                    disabled={index === 0}
-                    aria-label="Move earlier"
-                    className="p-0.5 rounded text-white hover:bg-white/20 disabled:opacity-30"
-                  >
-                    <ChevronLeft className="w-3.5 h-3.5" />
-                  </button>
-                  <span className="text-[9px] text-white/90">{index + 1}</span>
-                  <button
-                    type="button"
-                    onClick={() => move(index, 1)}
-                    disabled={index === images.length - 1}
-                    aria-label="Move later"
-                    className="p-0.5 rounded text-white hover:bg-white/20 disabled:opacity-30"
-                  >
-                    <ChevronRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
 

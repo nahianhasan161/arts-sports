@@ -59,7 +59,7 @@ export function UpdatedAgo({ at, inline }: { at: string | null | undefined; inli
   );
 }
 
-/** A product picture: the small thumbnail when there is one, else the full image, else a placeholder. */
+/** A product picture, shown whole (not cropped): the small thumbnail when there is one, else the full image, else a placeholder. */
 export function Thumb({ src, className = "" }: { src: string | null | undefined; className?: string }) {
   const [failed, setFailed] = useState(false);
   if (!src) {
@@ -69,5 +69,5 @@ export function Thumb({ src, className = "" }: { src: string | null | undefined;
       </span>
     );
   }
-  return <img src={failed ? src : thumbUrl(src)} alt="" loading="lazy" onError={() => setFailed(true)} className={`object-cover bg-surface-subtle ${className}`} />;
+  return <img src={failed ? src : thumbUrl(src)} alt="" loading="lazy" onError={() => setFailed(true)} className={`object-contain bg-surface-subtle ${className}`} />;
 }

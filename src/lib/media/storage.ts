@@ -156,9 +156,16 @@ export function endpoint(): string {
     : env("TIGRIS_STORAGE_ENDPOINT").replace(/\/+$/, "");
 }
 
-/** The bucket's public base URL, without a trailing slash, or "" when private. */
+/**
+ * The bucket's public base URL, without a trailing slash, or "" when private.
+ * A bare host ("media.example.com") gets https://, otherwise the browser reads
+ * it as a path on the current page and every picture is broken.
+ */
 export function publicBaseUrl(): string {
-  if (storageProvider() === "r2") return env("R2_PUBLIC_URL").replace(/\/+$/, "");
+  if (storageProvider() === "r2") {
+    const base = env("R2_PUBLIC_URL").replace(/\/+$/, "");
+    return base && !/^https?:\/\//i.test(base) ? `https://${base}` : base;
+  }
   return env("TIGRIS_STORAGE_PUBLIC") === "true" ? `${endpoint()}/${bucketName()}` : "";
 }
 

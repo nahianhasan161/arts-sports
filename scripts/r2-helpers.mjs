@@ -27,7 +27,8 @@ for (const file of [".env.local", ".env"]) {
 
 export const R2_BUCKET = process.env.R2_BUCKET || "artssports-media";
 export const R2_ENDPOINT = `https://${(process.env.R2_ACCOUNT_ID || "").trim()}.r2.cloudflarestorage.com`;
-export const R2_PUBLIC_URL = (process.env.R2_PUBLIC_URL || "").trim().replace(/\/+$/, "");
+// A bare host gets https://, same as publicBaseUrl() in src/lib/media/storage.ts.
+export const R2_PUBLIC_URL = (process.env.R2_PUBLIC_URL || "").trim().replace(/\/+$/, "").replace(/^(?!https?:\/\/)(?=.)/i, "https://");
 
 export const R2_REQUIRED = ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"];
 

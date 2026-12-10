@@ -21,7 +21,9 @@ const hostOf = (url) => {
   }
 };
 
-const r2PublicHost = hostOf(process.env.R2_PUBLIC_URL ?? "");
+// R2_PUBLIC_URL may be a bare host (see publicBaseUrl() in src/lib/media/storage.ts).
+const r2PublicUrl = (process.env.R2_PUBLIC_URL ?? "").trim();
+const r2PublicHost = hostOf(/^https?:\/\//i.test(r2PublicUrl) ? r2PublicUrl : `https://${r2PublicUrl}`);
 // Tigris is the fallback provider until R2 is set up (see src/lib/media/storage.ts).
 const tigrisStorageHost = hostOf(process.env.TIGRIS_STORAGE_ENDPOINT ?? "");
 const supabaseStorageHost = hostOf(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "");

@@ -827,6 +827,7 @@ export function ProductFormModal({
       ...videos.map((v, i) => ({ key: videoEntry(v), ...vid(v, i) })),
     ];
   }, [isEdit, staged, stagedVideos, mediaImages, mediaVideos, product]);
+  const mainPicture = isEdit ? (mediaImages ? mediaImages[0]?.url : product?.images?.[0]) : staged[0]?.preview;
   // Media deleted on the Images & video tab is no longer a choice: drop it.
   const liveColorMedia = useMemo(() => {
     const cmp = (key: string) => (isEdit ? entryKey(key) : key);
@@ -844,6 +845,8 @@ export function ProductFormModal({
   // Pictures pasted/dropped on a colour: added to the product, then to the colour.
   // A saved product uploads them now; a new one stages them like the Images tab.
   const [mediaVersion, setMediaVersion] = useState(0);
+  // A picture is being rotated: Save waits, so colours are saved with the new file.
+  const [rotating, setRotating] = useState(false);
   const [busyColor, setBusyColor] = useState<string | null>(null);
   const addColorFiles = async (color: string, files: File[]) => {
     if (busyColor) return;
@@ -1607,7 +1610,7 @@ export function ProductFormModal({
             <button
               type="button"
               onClick={handleSubmit}
-              disabled={submitting}
+              disabled={submitting || rotating}
               className="inline-flex items-center gap-2 px-4 h-8 bg-primary text-white rounded-lg font-semibold text-sm hover:bg-primary-container disabled:opacity-50"
             >
               {submitting ? "Saving..." : "Save"}
@@ -1651,9 +1654,9 @@ export function ProductFormModal({
               aria-label="Product images"
               className="shrink-0 w-24 h-24 rounded-lg border border-border-light bg-surface-subtle overflow-hidden flex items-center justify-center text-text-muted hover:border-primary"
             >
-              {staged[0] ? (
+              {mainPicture ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={staged[0].preview} alt="" className="w-full h-full object-cover" />
+                <img src={mainPicture} alt="" className="w-full h-full object-contain" />
               ) : (
                 <ImagePlus className="w-8 h-8" />
               )}
@@ -2264,7 +2267,18 @@ export function ProductFormModal({
           <div hidden={tab !== "images"} className="space-y-4">
           {isEdit && product?.id ? (
             <>
-              <ProductMediaManager key={mediaVersion} productId={product.id} onChange={setMediaImages} />
+              <ProductMediaManager
+                key={mediaVersion}
+                productId={product.id}
+                onChange={setMediaImages}
+                onBusyChange={setRotating}
+                onReplaced={(before, after) => {
+                  const from = entryKey(before);
+                  setColorMedia((cur) =>
+                    Object.fromEntries(Object.entries(cur).map(([color, list]) => [color, list.map((k) => (entryKey(k) === from ? after : k))])),
+                  );
+                }}
+              />
               <ProductVideoManager
                 productId={product.id}
                 onSavedChange={setMediaVideos}
