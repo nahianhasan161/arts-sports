@@ -33,7 +33,7 @@ function header(b: Base): string {
   const lines = [
     `# Arts Sports (আর্টস স্পোর্টস)`,
     "",
-    `> Online sports shop in Bangladesh. Custom team jerseys with your names, numbers and logo from just 1 piece${b.from ? ` (from ${taka(b.from.price)} per piece${b.from.from > 1 ? ` on ${b.from.from}+ pieces` : ""})` : ""}, plus ready-made jerseys, sportswear and sports accessories for football, cricket, badminton and more. Delivery to all 64 districts, cash on delivery. Website in Bangla (default) and English: ${facts.url}`,
+    `> Online sports shop in Bangladesh. Custom team jerseys with your names, numbers and logo from just 1 piece${b.from ? ` (one jersey from ${taka(b.from.one)}${b.from.from > 1 ? `, ${taka(b.from.price)} each on ${b.from.from}+ pieces` : ""}; no minimum order)` : ""}, plus ready-made jerseys, sportswear and sports accessories for football, cricket, badminton and more. Delivery to all 64 districts, cash on delivery. Website in Bangla (default) and English: ${facts.url}`,
     "",
     "## Key facts",
     "",

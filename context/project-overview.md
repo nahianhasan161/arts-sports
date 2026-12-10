@@ -103,6 +103,7 @@ goods and custom jerseys separately.
    - Logo, sponsor, name, number, by method: **sublimation** (printed with the design, usually no
      extra), **DTF** (pressed on, often on the back; extra), **silicon** (rare; extra), embroidery
    - Roster: name + number + size per player (CSV/xlsx import)
+   - Main selling point: we make even 1 piece, no minimum. Price texts say the 1-piece price first, the 10+ price second (owner, 2026-12-11)
    - Price per piece falls with every piece from 1 to 10, then stays at the fabric's lowest price (owner, 2026-12-11; replaces "no quantity discount" of 2026-11-29)
 6. **Production** (outside workshops = our making cost):
    a. **Print shop**: sublimation-prints the design on the fabric and bills us.

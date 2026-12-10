@@ -68,7 +68,7 @@ export function CustomHero({ startPrice, advancePercent, normalDays, freeRevisio
           </div>
           {startPrice !== null && (
             <p className="text-sm text-white/80">
-              <span className="font-semibold text-white">{t(startPrice.from > 1 ? "home.hero.fromQty" : "home.hero.from", { price: formatMoney(startPrice.price, locale), n: new Intl.NumberFormat(locale === "bn" ? "bn-BD" : "en-IN").format(startPrice.from) })}</span>
+              <span className="font-semibold text-white">{t(startPrice.from > 1 ? "home.hero.fromQty" : "home.hero.from", { one: formatMoney(startPrice.one, locale), price: formatMoney(startPrice.price, locale), n: new Intl.NumberFormat(locale === "bn" ? "bn-BD" : "en-IN").format(startPrice.from) })}</span>
             </p>
           )}
         </div>

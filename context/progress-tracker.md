@@ -28,6 +28,7 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 
 ## In Progress (uncommitted)
 
+- **1 piece first in custom jersey price texts 2026-12-11** (no migration, deployed with this commit): owner: making even 1 piece is the main selling point. Home, sport and custom page price lines, the home fabric shirts, the quantity step and `/llms.txt` now say the 1-piece price first, 10+ second (`StartPrice.one`).
 - **Custom jersey prices by group and quantity 2026-12-11** (LIVE: commit `2e52de0`, run 48633124668; migration `20261211100000_custom_jersey_price_groups.sql`, **applied live 2026-12-11**; old prices kept in `.git/custom-jersey-prices-before-2026-12-11.json`):
   owner's price poster. Half-sleeve T-shirt, 1 piece → 10+ pieces: Basic 550 → 320 (PP, Chiniguda, Mesh, Honeycomb), Premium 600 → 370 (Thai mesh, Lorex), Exclusive 700 → 450 (Leaf, Tiger, Brush, Adidas, Nike; Honeycomb jacquard 400).
   Full sleeve +50, collar +20 from 5 pieces (free below), printed + DTF logo free, the rest unchanged. Owner chose +20 / +50 over the poster's own polo and full-sleeve prices, so those differ from the poster (polo 340/390/470 vs 350/400/500).

@@ -42,8 +42,10 @@ export function onePiecePrice(fabric: Pick<Fabric, "price_per_piece" | "price_ti
   ).total;
 }
 
-/** Lowest price of a plain jersey over the fabrics and the pieces it starts from, for "from ৳X on N+ pieces". Null when unknown. */
+/** The cheapest plain jersey ordered alone, and the lowest price with the pieces it starts from. Null when unknown. */
 export function startPrice(fabrics: Fabric[]): StartPrice | null {
-  const prices = fabrics.map(lowestPrice).filter((p) => p.price > 0);
-  return prices.length ? prices.reduce((a, b) => (b.price < a.price ? b : a)) : null;
+  const priced = fabrics.filter((f) => f.price_per_piece > 0);
+  if (priced.length === 0) return null;
+  const low = priced.map(lowestPrice).reduce((a, b) => (b.price < a.price ? b : a));
+  return { one: Math.min(...priced.map((f) => f.price_per_piece)), ...low };
 }

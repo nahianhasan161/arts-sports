@@ -152,7 +152,7 @@ export const bn: SiteMessages = {
       useRoster: "দলের তালিকা দেব (প্রতি খেলোয়াড়ের নাম, নম্বর, size)",
       fromRoster: "{count} পিস, দলের তালিকা থেকে গোনা",
       ladderTitle: "যত বেশি পিস, তত কম দাম",
-      ladderHint: "আপনার বাছাই করা ফেব্রিক আর অপশনে প্রতি পিসের দাম",
+      ladderHint: "১ পিসও বানাই, কোনো মিনিমাম নেই। বেশি নিলে প্রতি পিসের দাম কমে।",
       piecesShort: "{n} পিস",
       nextStep: "আর {more} পিস নিলে প্রতি পিস {price} (এখন {now})",
       lowestDeal: "{n} পিস নিলে প্রতিটি মাত্র {price}। আর {extra} দিলেই {more}টা জার্সি বেশি পাবেন।",

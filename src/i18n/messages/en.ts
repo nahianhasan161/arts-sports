@@ -158,7 +158,7 @@ export const en = {
       useRoster: "Add a team list (name, number, size for each player)",
       fromRoster: "{count} pieces, counted from the team list",
       ladderTitle: "More pieces, lower price",
-      ladderHint: "Price per piece with the fabric and options you picked",
+      ladderHint: "We make even 1 piece, no minimum order. Each one costs less when you order more.",
       piecesShort: "{n} pcs",
       nextStep: "Add {more} more and each piece is {price} (now {now})",
       lowestDeal: "At {n} pieces each one is only {price}. {more} more jerseys for just {extra} extra.",

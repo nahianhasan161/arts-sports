@@ -117,8 +117,13 @@ export interface FabricPriceTier {
   price: number;
 }
 
-/** "From ৳320 on 10+ pieces" (`from` 1 = any quantity). */
+/**
+ * "1 piece from ৳550, ৳320 each on 10+ pieces" (`from` 1 = the same at any quantity). Always show `one`
+ * first: making a single jersey is the shop's main selling point (owner, 2026-12-11).
+ */
 export interface StartPrice {
+  /** Cheapest jersey ordered alone. */
+  one: number;
   price: number;
   from: number;
 }

@@ -101,7 +101,7 @@ export function HomeHero({ startPrice }: { startPrice: StartPrice | null }) {
             {startPrice !== null && (
               <span className="inline-flex items-center gap-1.5 font-semibold text-white">
                 <BadgeCheck className="w-4 h-4 text-gold-ink" />
-                {t(startPrice.from > 1 ? "home.hero.fromQty" : "home.hero.from", { price: formatMoney(startPrice.price, locale), n: new Intl.NumberFormat(locale === "bn" ? "bn-BD" : "en-IN").format(startPrice.from) })}
+                {t(startPrice.from > 1 ? "home.hero.fromQty" : "home.hero.from", { one: formatMoney(startPrice.one, locale), price: formatMoney(startPrice.price, locale), n: new Intl.NumberFormat(locale === "bn" ? "bn-BD" : "en-IN").format(startPrice.from) })}
               </span>
             )}
             <Link href="/shop?category=accessories" className="inline-flex min-h-11 items-center gap-1 underline-offset-4 hover:underline hover:text-white">

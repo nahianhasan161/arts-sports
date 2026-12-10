@@ -101,7 +101,7 @@ export function SportLanding({ data, startPrice, delivery, returnDays }: { data:
         <More href={sportHref(sport)}>{t("sport.seeAll", { sport: sportName })}</More>
       </div>
 
-      <TeamJersey sport={sport} price={startPrice === null ? null : t(startPrice.from > 1 ? "home.hero.fromQty" : "home.hero.from", { price: formatMoney(startPrice.price, locale), n: new Intl.NumberFormat(locale === "bn" ? "bn-BD" : "en-IN").format(startPrice.from) })} />
+      <TeamJersey sport={sport} price={startPrice === null ? null : t(startPrice.from > 1 ? "home.hero.fromQty" : "home.hero.from", { one: formatMoney(startPrice.one, locale), price: formatMoney(startPrice.price, locale), n: new Intl.NumberFormat(locale === "bn" ? "bn-BD" : "en-IN").format(startPrice.from) })} />
       <Help sport={sport} />
     </div>
   );

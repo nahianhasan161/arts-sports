@@ -174,7 +174,7 @@ export function FabricGoal({ fabrics }: { fabrics: Fabric[] }) {
           const row = f as unknown as Record<string, unknown>;
           const name = localized(row, "name", locale);
           const low = lowestPrice(f);
-          const price = formatMoney(low.price, locale);
+          const price = formatMoney(f.price_per_piece, locale);
           return (
             <li key={f.id}>
               <div className="as-fg-kit">
@@ -183,7 +183,8 @@ export function FabricGoal({ fabrics }: { fabrics: Fabric[] }) {
                 <div className="as-fg-back">
                   <h3 data-long={name.length > 15 || undefined}>{name}</h3>
                   <p data-long={price.length > 5 || undefined}>{price}</p>
-                  <small>{low.from > 1 ? t("home.fabric.unitQty", { n: num(low.from) }) : t("home.fabric.unit")}</small>
+                  <small>{t("home.fabric.unit")}</small>
+                  {low.from > 1 && <small>{t("home.fabric.unitQty", { n: num(low.from), price: formatMoney(low.price, locale) })}</small>}
                 </div>
               </div>
               <p className="as-fg-label">{localized(row, "description", locale) || (f.category ? t(`customJersey.fabric.cat.${f.category}.text`) : "")}</p>
