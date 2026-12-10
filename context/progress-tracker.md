@@ -28,6 +28,9 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 
 ## In Progress (uncommitted)
 
+- 2026-12-10 Club jersey button showed 1 jersey: 47 were added after the last deploy, and a /shop filter set with its own saved file never read again.
+  `ShopLive` now re-reads every /shop page in the browser and swaps the list when it changed (an empty answer is ignored). Tested with a stale copy on the dev server.
+  Home, /team and /collection lists still only change on a deploy / "Publish site".
 - 2026-12-10 Club jerseys: kits + sleeve filter + menu (owner asked). SQL `20261210120000_jersey_kits_sleeves.sql` **NOT APPLIED yet (trialled on live with a rollback)**:
   sub-categories Away / 3rd Kit next to the owner's Home under Jersey, new term type `sleeve` (half / full), and files the 47 supplier jerseys (Home 17, Away 16,
   3rd 12; half 34, full 13; the three Messi jerseys have no kit). New supplier-sheet products get both by themselves (`SheetRow.kit`, `tagSleeves`). Sleeve = chip row on
