@@ -11,6 +11,8 @@
   "compatibility_date": "2026-06-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "workers_dev": false,
+  // Suppliers' stock sheets (scheduled() in index.ts), 12 and 6 o'clock Dhaka time. The dev env inherits it.
+  "triggers": { "crons": ["0 */6 * * *"] },
   "observability": { "enabled": true },
   "env": {
     "dev": {

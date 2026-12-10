@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { cookies } from "next/headers";
 import { requireAdmin, handleAdminError, type AdminContext } from "@/lib/admin/auth";
-import { getServiceSupabase } from "@/lib/supabase/service";
+import { getServiceSupabase, isServiceSupabaseConfigured } from "@/lib/supabase/service";
+import { supplierStockOf } from "@/lib/pos/supplier-stock";
 import { describeAdminError } from "@/lib/admin/pg-error";
 import { sanitizeProductHtml } from "@/lib/admin/rich-text";
 import { isProductGender, type Product } from "@/types";
@@ -361,8 +362,20 @@ export async function GET(request: NextRequest) {
       } as unknown as Product;
     });
 
+    // What suppliers can still give, shown apart from our own stock. The view
+    // is staff-only, so it is read with the service client (requireAdmin passed).
+    const fromSupplier = new Map<string, number>();
+    if (isServiceSupabaseConfigured()) {
+      const ids = products.flatMap((p) => (p.variants ?? []).map((v) => v.id).filter((id): id is string => Boolean(id)));
+      const rows = await supplierStockOf(getServiceSupabase(), ids).catch((e) => {
+        console.error("Supplier stock for the product list:", e);
+        return [];
+      });
+      for (const r of rows) fromSupplier.set(r.variant_id, (fromSupplier.get(r.variant_id) ?? 0) + r.available);
+    }
+
     return NextResponse.json({
-      data: products,
+      data: products.map((p) => ({ ...p, supplier_stock: (p.variants ?? []).reduce((n, v) => n + (v.id ? fromSupplier.get(v.id) ?? 0 : 0), 0) })),
       // `total` is the count of everything that matched the filters, not the
       // size of this page, so the UI can say "showing 20 of 214" instead of
       // implying the twenty it loaded are all there are. The page count is

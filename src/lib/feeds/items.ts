@@ -85,6 +85,9 @@ export async function loadFeedItems(site: string = feedSite()): Promise<FeedItem
   for (const s of stock ?? []) {
     available.set(s.variant_id, (available.get(s.variant_id) ?? 0) + Math.max(0, s.quantity - (s.reserved_quantity ?? 0)));
   }
+  // Ours + suppliers' (SQL 20261210100000); before it, only our own shelf as counted above.
+  const { data: online } = await db.from("product_variants").select("id, online_stock").eq("is_active", true);
+  for (const v of online ?? []) if (v.online_stock !== null) available.set(v.id, Number(v.online_stock));
   const byProduct = new Map<string, NonNullable<typeof variants>>();
   for (const v of variants ?? []) {
     const list = byProduct.get(v.product_id) ?? [];

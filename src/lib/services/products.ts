@@ -4,6 +4,7 @@ import { PRODUCTS, CATEGORIES } from "@/lib/data/mock-data";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { sportFilter, type SportRow } from "@/lib/sports";
 import { productTextFilter, searchTerms } from "@/lib/search";
+import { withOnlineStock } from "@/lib/services/online-stock";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 async function getActiveSupabaseClient(): Promise<SupabaseClient | null> {
@@ -27,9 +28,12 @@ function sizesFilter(sizes: string[]): string {
     .join(",");
 }
 
-/** What the shop paid for a product is not for the pages it is sold on. */
-function withoutCost(product: Product): Product {
-  const copy = { ...product };
+/**
+ * A row as the pages it is sold on may see it: without what the shop paid,
+ * and with the stock that can be ordered (ours + suppliers').
+ */
+function forShoppers(product: Product): Product {
+  const copy = withOnlineStock(product);
   delete copy.cost_price;
   return copy;
 }
@@ -150,7 +154,7 @@ export async function getProducts(options?: {
       if (!error) {
         // Lists (cards, grids) don't show the search text; only the product page reads it.
         return ((data ?? []) as Product[]).map((row) => {
-          const copy = withoutCost(row);
+          const copy = forShoppers(row);
           delete copy.seo;
           return copy;
         });
@@ -227,7 +231,7 @@ export const getProductBySlug = cache(async (slug: string): Promise<Product | nu
         .eq("status", "published")
         .maybeSingle();
       if (!error) {
-        return data ? withoutCost(data as Product) : null;
+        return data ? forShoppers(data as Product) : null;
       }
       console.warn("Supabase getProductBySlug error, using fallback:", error.message);
     } catch (err) {
@@ -269,21 +273,23 @@ export async function variantCombosFrom(
   productId: string
 ): Promise<VariantCombo[]> {
   try {
-    const { data, error } = await supabase
-      .from("product_variants")
-      .select("id, stock, regular_price_override, colors(name), sizes(name, display_name)")
-      .eq("product_id", productId)
-      .eq("is_active", true);
+    const read = (columns: string) =>
+      supabase.from("product_variants").select(columns).eq("product_id", productId).eq("is_active", true);
+    const base = "id, stock, regular_price_override, colors(name), sizes(name, display_name)";
+    let { data, error } = await read(`${base}, online_stock`);
+    // Before SQL 20261210100000 there is no online_stock: our own stock only.
+    if (error) ({ data, error } = await read(base));
     if (error || !data) return [];
     type Row = {
       id: string;
       stock: number | null;
+      online_stock?: number | null;
       regular_price_override: number | string | null;
       colors: { name: string } | { name: string }[] | null;
       sizes: { name: string; display_name: string | null } | { name: string; display_name: string | null }[] | null;
     };
     const one = <T,>(x: T | T[] | null): T | null => (Array.isArray(x) ? (x[0] ?? null) : x);
-    const rows = data as Row[];
+    const rows = data as unknown as Row[];
     const priced = new Map<string, { regular: number; final: number }>();
     const own = rows.filter((r) => r.regular_price_override != null).map((r) => r.id);
     if (own.length > 0) {
@@ -301,7 +307,7 @@ export async function variantCombosFrom(
       return {
         color: c ? c.name.toLowerCase() : null,
         sizes: s ? [...new Set([s.name, s.display_name ?? ""].filter(Boolean).map((x) => x.toLowerCase()))] : [],
-        stock: Math.max(0, r.stock ?? 0),
+        stock: Math.max(0, r.online_stock ?? r.stock ?? 0),
         ...(price ? { price } : {}),
       };
     });

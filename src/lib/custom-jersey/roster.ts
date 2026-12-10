@@ -1,3 +1,5 @@
+import { firstSheetPath, sheetCells } from "../xlsx/sheet";
+import { openZip } from "../xlsx/zip";
 import { BOYS_SIZES, CUSTOM_SIZE, type Fit, type RosterRow, type Sleeve } from "./types";
 
 /**
@@ -170,90 +172,12 @@ export function rowsToRoster(cells: string[][], defaultSleeve: Sleeve = "short")
 
 // ---------------------------------------------------------------------------
 // .xlsx: a zip of XML files. Only the first sheet's text and numbers are read,
-// which needs the zip directory, the browser's own inflate and two XML files.
+// see lib/xlsx.
 // ---------------------------------------------------------------------------
 
-async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
-  const stream = new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
-}
-
-async function unzip(buffer: ArrayBuffer, wanted: (name: string) => boolean): Promise<Map<string, string>> {
-  const bytes = new Uint8Array(buffer);
-  const view = new DataView(buffer);
-  // End of central directory: search backwards for its signature.
-  let eocd = -1;
-  for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 66_000); i--) {
-    if (view.getUint32(i, true) === 0x06054b50) {
-      eocd = i;
-      break;
-    }
-  }
-  if (eocd === -1) throw new Error("Not an .xlsx file");
-  const count = view.getUint16(eocd + 10, true);
-  let offset = view.getUint32(eocd + 16, true);
-
-  const decoder = new TextDecoder();
-  const files = new Map<string, string>();
-  for (let n = 0; n < count; n++) {
-    if (view.getUint32(offset, true) !== 0x02014b50) break;
-    const method = view.getUint16(offset + 10, true);
-    const compressedSize = view.getUint32(offset + 20, true);
-    const nameLength = view.getUint16(offset + 28, true);
-    const extraLength = view.getUint16(offset + 30, true);
-    const commentLength = view.getUint16(offset + 32, true);
-    const localOffset = view.getUint32(offset + 42, true);
-    const name = decoder.decode(bytes.subarray(offset + 46, offset + 46 + nameLength));
-    offset += 46 + nameLength + extraLength + commentLength;
-    if (!wanted(name)) continue;
-
-    const localNameLength = view.getUint16(localOffset + 26, true);
-    const localExtraLength = view.getUint16(localOffset + 28, true);
-    const start = localOffset + 30 + localNameLength + localExtraLength;
-    const data = bytes.subarray(start, start + compressedSize);
-    const content = method === 0 ? data : method === 8 ? await inflateRaw(data) : null;
-    if (content) files.set(name, decoder.decode(content));
-  }
-  return files;
-}
-
-function columnIndex(ref: string): number {
-  let n = 0;
-  for (const ch of ref.replace(/\d+/g, "")) n = n * 26 + (ch.charCodeAt(0) - 64);
-  return n - 1;
-}
-
 export async function parseXlsx(buffer: ArrayBuffer): Promise<string[][]> {
-  if (typeof DecompressionStream === "undefined") {
-    throw new Error("This browser cannot read .xlsx files. Save the sheet as CSV and upload that.");
-  }
-  const files = await unzip(buffer, (name) => name === "xl/sharedStrings.xml" || /^xl\/worksheets\/sheet\d+\.xml$/.test(name));
-  const sheetName = [...files.keys()].filter((n) => n.startsWith("xl/worksheets/")).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))[0];
-  if (!sheetName) throw new Error("No sheet found in the file");
-
-  const xml = (text: string) => new DOMParser().parseFromString(text, "application/xml");
-  const shared: string[] = [];
-  const sharedXml = files.get("xl/sharedStrings.xml");
-  if (sharedXml) {
-    for (const si of Array.from(xml(sharedXml).getElementsByTagName("si"))) {
-      shared.push(Array.from(si.getElementsByTagName("t")).map((t) => t.textContent ?? "").join(""));
-    }
-  }
-
-  const rows: string[][] = [];
-  for (const rowEl of Array.from(xml(files.get(sheetName)!).getElementsByTagName("row"))) {
-    const row: string[] = [];
-    for (const c of Array.from(rowEl.getElementsByTagName("c"))) {
-      const index = columnIndex(c.getAttribute("r") ?? "A1");
-      const type = c.getAttribute("t");
-      const v = c.getElementsByTagName("v")[0]?.textContent ?? "";
-      let value = v;
-      if (type === "s") value = shared[Number(v)] ?? "";
-      else if (type === "inlineStr") value = Array.from(c.getElementsByTagName("t")).map((t) => t.textContent ?? "").join("");
-      row[index] = value;
-    }
-    rows.push(Array.from(row, (cell) => cell ?? ""));
-  }
+  const zip = openZip(buffer);
+  const rows = await sheetCells(zip, await firstSheetPath(zip));
   return rows.filter((r) => r.some((c) => c.trim() !== ""));
 }
 

@@ -3,7 +3,8 @@
 import React, { useEffect, useState } from "react";
 import { OrderOpsPanel, CONFIRMATION_LABEL, RISK_STYLE, type OrderOps } from "@/components/admin/OrderOpsPanel";
 import { useSearchParams } from "next/navigation";
-import { Search, Package, ChevronDown, ChevronRight, Plus } from "lucide-react";
+import Link from "next/link";
+import { Search, Package, ChevronDown, ChevronRight, Plus, Truck } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PaymentTransactionsTable } from "@/components/admin/payments/PaymentTransactionsTable";
 import { ManualOrderForm } from "@/components/admin/orders/ManualOrderForm";
@@ -19,6 +20,8 @@ interface OrderItem {
   quantity: number;
   unit_price: number;
   image: string;
+  /** The shop it is held in; empty on hand-made orders (they hold nothing). */
+  showroom_id?: string | null;
 }
 
 interface AdminOrder {
@@ -42,7 +45,19 @@ interface AdminOrder {
   created_at: string;
 }
 
-type AdminOrderRow = AdminOrder & OrderOps;
+/** A part of an order line that comes from a supplier (SQL 20261210100000). */
+interface SupplyLine {
+  id: string;
+  order_item_id: string;
+  supplier: string;
+  lead_days: number | null;
+  quantity: number;
+  status: "to_bring" | "received";
+}
+
+type AdminOrderRow = AdminOrder & OrderOps & { supply?: SupplyLine[] };
+
+const toBring = (o: AdminOrderRow) => (o.supply ?? []).filter((s) => s.status === "to_bring").reduce((n, s) => n + s.quantity, 0);
 
 interface ApiResponse<T> {
   data: T[];
@@ -63,6 +78,31 @@ const statusColors: Record<string, string> = {
   shipped: "bg-blue-100 text-blue-700",
   delivered: "bg-green-100 text-green-700",
 };
+
+/** Where the pieces of one line are: on our shelf, or still at a supplier. */
+function ItemSource({ item, supply }: { item: OrderItem; supply: SupplyLine[] }) {
+  const mine = supply.filter((s) => s.order_item_id === item.id);
+  const coming = mine.filter((s) => s.status === "to_bring");
+  const ready = item.quantity - coming.reduce((n, s) => n + s.quantity, 0);
+  // Hand-made orders hold no stock, so nothing true can be said about them.
+  if (!item.showroom_id && mine.length === 0) return null;
+  return (
+    <p className="flex flex-wrap items-center gap-1 mt-1 text-[11px] font-semibold">
+      {ready > 0 && <span className="px-1.5 py-0.5 rounded bg-green-100 text-green-800">Ready stock: {ready}</span>}
+      {coming.map((s) => (
+        <span key={s.id} className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 inline-flex items-center gap-1">
+          <Truck className="w-3 h-3" /> Bring {s.quantity} from {s.supplier || "supplier"}
+          {s.lead_days !== null && ` (about ${s.lead_days} days)`}
+        </span>
+      ))}
+      {coming.length > 0 && (
+        <Link href="/admin/online/inventory?tab=bring" className="underline text-primary">
+          Open the list
+        </Link>
+      )}
+    </p>
+  );
+}
 
 export default function AdminOrders() {
   const [orders, setOrders] = useState<AdminOrderRow[]>([]);
@@ -111,6 +151,8 @@ export default function AdminOrders() {
       if (statusFilter.startsWith("confirm:")) {
         const want = statusFilter.slice("confirm:".length);
         filtered = (data.data as AdminOrderRow[]).filter((o) => o.confirmation_status === want);
+      } else if (statusFilter === "supply") {
+        filtered = (data.data as AdminOrderRow[]).filter((o) => toBring(o) > 0);
       } else if (statusFilter !== "all") {
         filtered = data.data.filter((o) => o.status === statusFilter);
       }
@@ -212,6 +254,7 @@ export default function AdminOrders() {
               <option value="all">All Status</option>
               <option value="confirm:needs_call">Call to confirm</option>
               <option value="confirm:awaiting_payment">Awaiting payment</option>
+              <option value="supply">Bring from supplier</option>
               {statusOptions.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
@@ -336,6 +379,11 @@ export default function AdminOrders() {
                             {order.customer_phone}
                           </p>
                           <div className="flex flex-wrap gap-1 mt-1">
+                            {toBring(order) > 0 && (
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-amber-100 text-amber-800 inline-flex items-center gap-1">
+                                <Truck className="w-3 h-3" /> Bring {toBring(order)} from supplier
+                              </span>
+                            )}
                             {order.risk_level && (
                               <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${RISK_STYLE[order.risk_level]}`}>
                                 {order.risk_level} risk
@@ -451,6 +499,7 @@ export default function AdminOrders() {
                                       Size: {item.size} • Color: {item.color} • Qty:{" "}
                                       {item.quantity}
                                     </p>
+                                    <ItemSource item={item} supply={order.supply ?? []} />
                                   </div>
                                   <p className="text-sm font-medium text-on-surface">
                                     ৳ {Number(item.unit_price || 0).toLocaleString("en-US", { minimumFractionDigits: 2 })}

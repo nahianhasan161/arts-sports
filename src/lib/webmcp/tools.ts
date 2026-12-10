@@ -48,9 +48,11 @@ const searchProducts: WebMcpTool = {
       const db = getPublicSupabase();
       if (!db || ids.length === 0) return ok({ query, total: 0, products: [], tip: `Nothing found. Try other words or browse ${url("/shop")}.` });
       const top = ids.slice(0, maxPrice !== null ? 60 : limit);
-      const [{ data, error }, promos] = await Promise.all([
+      const { onlineStockOf } = await import("@/lib/services/online-stock");
+      const [{ data, error }, promos, online] = await Promise.all([
         db.from("products").select("id, slug, title, title_bn, category, price, original_price, stock").in("id", top),
         liveBadges(top).catch(() => ({}) as Awaited<ReturnType<typeof liveBadges>>),
+        onlineStockOf(db, top),
       ]);
       if (error) throw new Error(error.message);
       const byId = new Map((data ?? []).map((p) => [p.id as string, p]));
@@ -68,7 +70,7 @@ const searchProducts: WebMcpTool = {
             price_bdt: price,
             ...(was && was > price ? { regular_price_bdt: was } : {}),
             ...(promo?.badge_label ? { offer: promo.badge_label } : {}),
-            in_stock: Number(p.stock) > 0,
+            in_stock: (online.get(p.id as string) ?? Number(p.stock)) > 0,
             slug: p.slug as string,
             url: url(`/products/${p.slug}`),
           };

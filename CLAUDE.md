@@ -132,6 +132,11 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
   shared). Label number's last 7 digits = "1"+lot no / "2"+piece no (`labelRef` in `lib/pos/label-code.ts`). Trace page `/admin/{online,offline}/trace`
   (`components/admin/inventory/Trace.tsx`, `lib/pos/trace.ts`, API `api/admin/stock/{trace,lots}`), purchase label sheet `/admin/offline/pos/purchase-labels/[id]`,
   toggle `api/admin/products/[productId]/track-units`. SQL `20261129100000_stock_lots_units.sql` (applied live 2026-11-29). Plain products (no colour/size) and online orders are not lot-tracked.
+- Supplier stock on the website (2026-12-10, SQL `20261210100000_supplier_stock_online.sql`, applied live 2026-12-10): `stock` = ours, `online_stock`/`online_sizes` = ours
+  free + suppliers' (triggers). Storefront reads must use `lib/services/online-stock.ts`; admin shows the two apart (`lib/pos/supplier-stock.ts`). Order lines that
+  wait for a supplier = `order_supply`, handled in Stock → "To bring" (`components/admin/inventory/ToBring.tsx`, API `api/admin/stock/to-bring`).
+  Supplier's Google Sheet: `components/admin/inventory/SupplierSheet.tsx` (link rows / add products) + automatic check every 6 h
+  (`lib/pos/supplier-sheet-sync.ts`, cron of the shop API Worker, last result in `supplier_sheet_checks`).
 - Business report (owner): `/admin/{online,offline}/reports` (perm `reports.financial`), sums in `lib/admin/report.ts` (rules at the top),
   API `api/admin/reports`; spendings `lib/admin/expenses.ts` + API `api/admin/expenses` + table `expenses` (SQL `20261128100000_expenses.sql`, applied live 2026-11-28);
   UI `components/admin/reports/` (print + CSV), text `admin.report.*`.

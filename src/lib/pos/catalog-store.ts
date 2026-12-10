@@ -168,7 +168,7 @@ export function buildIndex(catalog: PosCatalog, stock: PosStock): LocalIndex {
       price: c.price,
       base_price: c.base_price,
       variants: c.variants.length
-        ? c.variants.map((v) => ({ variant_id: v.variant_id, label: v.label, sku: v.sku, barcode: v.barcode, available: stock.variants[v.variant_id] ?? 0 }))
+        ? c.variants.map((v) => ({ variant_id: v.variant_id, label: v.label, sku: v.sku, barcode: v.barcode, available: stock.variants[v.variant_id] ?? 0, bring: stock.supplier?.[v.variant_id] }))
         : [{ variant_id: null, label: "", sku: null, barcode: null, available: stock.plain[c.product_id] ?? 0 }],
       ...(c.track_units ? { track_units: true } : {}),
     };

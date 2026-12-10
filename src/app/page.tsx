@@ -1,7 +1,7 @@
 import React from "react";
 import type { Metadata } from "next";
 import { getProducts } from "@/lib/services/products";
-import { getAccessoryShowcase } from "@/lib/services/accessories";
+import { getSportShowcase } from "@/lib/services/sport-showcase";
 import { categoryHref, getHomeReviews } from "@/lib/services/home";
 import { getPublicCatalogue, getPublicFabrics, onePiecePrice, startPrice } from "@/lib/custom-jersey/designs-public";
 import { loadPublicPricing } from "@/lib/custom-jersey/server";
@@ -23,7 +23,7 @@ import {
   TeamBand,
   WhyUs,
 } from "@/components/home/HomeSections";
-import { AccessoryShowcase } from "@/components/home/AccessoryShowcase";
+import { SportShowcase } from "@/components/home/SportShowcase";
 import { getServerUrl, SHARE_IMAGE } from "@/lib/config";
 
 export const metadata: Metadata = {
@@ -48,12 +48,12 @@ export const metadata: Metadata = {
 export const revalidate = 60;
 
 export default async function HomePage() {
-  const [newArrivals, catalogue, fabrics, pricing, accessories, reviews, jerseysHref, sportswearHref] = await Promise.all([
+  const [newArrivals, catalogue, fabrics, pricing, bySport, reviews, jerseysHref, sportswearHref] = await Promise.all([
     getProducts({ limit: 10 }),
     getPublicCatalogue({ limit: 12 }),
     getPublicFabrics(),
     loadPublicPricing(),
-    getAccessoryShowcase().catch(() => null),
+    getSportShowcase().catch(() => null),
     getHomeReviews(),
     categoryHref("jersey"),
     categoryHref("t-shirt"),
@@ -73,8 +73,8 @@ export default async function HomePage() {
 
       <HomeHero startPrice={startPrice(fabrics, pricing)} />
       <Perks normalDays={pricing.rush.normal_days} />
-      <ShopCategories jerseysHref={jerseysHref} sportswearHref={sportswearHref} accessoriesHref={accessories ? "/#accessories" : "/shop"} />
-      {/* New arrivals first, accessories under them (owner, 2026-12-09) */}
+      <ShopCategories jerseysHref={jerseysHref} sportswearHref={sportswearHref} accessoriesHref="/shop?category=accessories" />
+      {/* New arrivals first, products by sport under them (owner, 2026-12-09 / 12-10) */}
       <section className="max-w-container-max mx-auto px-4 sm:px-6 pt-16 sm:pt-24 w-full">
         <NewArrivalsHeading />
         <ErrorBoundary fallback={<ProductGridErrorFallback />}>
@@ -91,7 +91,7 @@ export default async function HomePage() {
         {newArrivals.length > 0 && <NewArrivalsMore />}
       </section>
 
-      {accessories && <AccessoryShowcase data={accessories} />}
+      {bySport && <SportShowcase data={bySport} />}
       <CatalogueShowcase designs={catalogue.designs} categories={catalogue.categories} />
       <FabricQuality fabrics={described} />
       <HowItWorks advancePercent={pricing.advance_percent} />

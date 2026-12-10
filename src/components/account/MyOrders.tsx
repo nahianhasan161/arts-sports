@@ -7,6 +7,7 @@ import { Loader2, RotateCcw, XCircle } from "lucide-react";
 import { useCartStore } from "@/lib/store/cart-store";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { formatTaka } from "@/lib/pricing";
+import { onlineStockOf } from "@/lib/services/online-stock";
 import type { CartItem } from "@/types";
 
 interface Line {
@@ -104,6 +105,7 @@ export function MyOrders() {
             .in("id", ids)
         : { data: [] };
       const live = new Map((data ?? []).map((p) => [p.id, p]));
+      const online = supabase ? await onlineStockOf(supabase, ids) : new Map<string, number>();
       const lines: CartItem[] = [];
       for (const l of order.order_items) {
         const p = live.get(l.product_id);
@@ -119,7 +121,7 @@ export function MyOrders() {
           size: l.size ?? "",
           color: l.color ?? "",
           quantity: l.quantity,
-          maxStock: Math.max(1, Number(p.stock ?? 20)),
+          maxStock: Math.max(1, online.get(p.id) ?? Number(p.stock ?? 20)),
         });
       }
       if (lines.length === 0) {

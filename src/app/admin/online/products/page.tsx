@@ -15,6 +15,7 @@ import {
   FileSpreadsheet,
   Eye,
   EyeOff,
+  Truck,
 } from "lucide-react";
 import { ProductFormModal } from "@/components/admin/products/ProductFormModal";
 import { ProductImport } from "@/components/admin/products/ProductImport";
@@ -95,6 +96,16 @@ interface ApiResponse<T> {
   pagination: { page: number; limit: number; total: number; pages: number };
   sort?: string;
   error?: string;
+}
+
+/** Pieces a supplier can still give, beside our own (ready) number. Nothing when none. */
+function SupplierStock({ n }: { n?: number }) {
+  if (!n) return null;
+  return (
+    <span title="At a supplier: takes time to bring" className="inline-flex items-center justify-center gap-1 px-1.5 h-6 text-xs rounded-full font-semibold bg-amber-100 text-amber-800">
+      <Truck className="w-3 h-3" /> {n}
+    </span>
+  );
 }
 
 export default function AdminProducts() {
@@ -613,7 +624,10 @@ export default function AdminProducts() {
                       <span className="relative block aspect-square">
                         <Thumb src={product.images?.[0]} className="absolute inset-0 w-full h-full" />
                         <span className={`absolute top-1.5 left-1.5 inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold ${STATUS_STYLES[product.status ?? "draft"]}`}>{product.status ?? "draft"}</span>
-                        <span className={`absolute top-1.5 right-1.5 min-w-7 px-1.5 h-6 text-xs rounded-full flex items-center justify-center font-semibold ${stock > LOW_STOCK ? "bg-green-100 text-green-700" : stock > 0 ? "bg-orange-100 text-orange-700" : "bg-red-100 text-red-700"}`}>{stock}</span>
+                        <span className="absolute top-1.5 right-1.5 flex flex-col items-end gap-1">
+                          <span title="Our own stock" className={`min-w-7 px-1.5 h-6 text-xs rounded-full flex items-center justify-center font-semibold ${stock > LOW_STOCK ? "bg-green-100 text-green-700" : stock > 0 ? "bg-orange-100 text-orange-700" : "bg-red-100 text-red-700"}`}>{stock}</span>
+                          <SupplierStock n={product.supplier_stock} />
+                        </span>
                       </span>
                       <span className="p-2.5 flex flex-col gap-0.5 flex-1">
                         <span className="text-sm font-medium text-on-surface line-clamp-2">{product.title}</span>
@@ -852,6 +866,7 @@ export default function AdminProducts() {
                       >
                         {product.stock || 0}
                       </span>
+                      <SupplierStock n={product.supplier_stock} />
                     </td>
 
                     <td className="px-4 py-3 text-center">

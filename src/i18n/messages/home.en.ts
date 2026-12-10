@@ -49,12 +49,13 @@ export const homeEn = {
     photos: "{count} photos",
     empty: "New designs are being added. Send us your own idea meanwhile.",
   },
-  accessories: {
-    eyebrow: "Gear by sport",
-    title: "Accessories for your game",
-    text: "Balls, guards, gloves, bats and more, sorted by sport.",
+  bySport: {
+    eyebrow: "Shop by sport",
+    title: "Find your game",
+    text: "Pick a sport to see what we have for it.",
     all: "All sports",
-    viewAll: "See all accessories",
+    viewAll: "See all products",
+    viewSport: "{sport}: see all",
     soldOut: "Sold out",
   },
   fabric: {

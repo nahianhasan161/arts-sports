@@ -12,6 +12,7 @@ import { BEFORE_APPROVAL, PRODUCTION_STEPS, logoTypeOf, type CustomOrderDetail, 
 import { JerseyPreview } from "./JerseyPreview";
 import { SizeSummary } from "./RosterEditor";
 import { LanguageToggle } from "./LanguageToggle";
+import { openPaymentPopup } from "@/lib/payments/popup";
 
 interface Due {
   total: number;
@@ -58,9 +59,12 @@ export function CustomOrderView({ token: givenToken }: { token: string }) {
   const [accept, setAccept] = useState(false);
   const [newFiles, setNewFiles] = useState<UploadedFile[]>([]);
   const [resubmitNote, setResubmitNote] = useState("");
-  // Back from the gateway the URL carries ?payment=<id>; it is checked below.
-  const paymentId = params.get("payment");
-  const [payment, setPayment] = useState<"verifying" | "successful" | "pending" | null>(paymentId ? "verifying" : null);
+  // The payment to check: from the popup on this page, or ?payment=<id> when
+  // the gateway sent the customer back here after its full-page checkout.
+  const [popupPayment, setPopupPayment] = useState<string | null>(null);
+  const [checkRun, setCheckRun] = useState(0);
+  const paymentId = popupPayment ?? params.get("payment");
+  const [payment, setPayment] = useState<"verifying" | "successful" | "pending" | null>(params.get("payment") ? "verifying" : null);
   const [resumeUrl, setResumeUrl] = useState<string | null>(null);
 
   const fetchOrder = useCallback(async (): Promise<Payload | null> => {
@@ -111,7 +115,7 @@ export function CustomOrderView({ token: givenToken }: { token: string }) {
     return () => {
       alive = false;
     };
-  }, [paymentId, load]);
+  }, [paymentId, checkRun, load]);
 
   const act = async (action: string, body: Record<string, unknown> = {}): Promise<Record<string, unknown> | null> => {
     setBusy(action);
@@ -138,9 +142,27 @@ export function CustomOrderView({ token: givenToken }: { token: string }) {
     }
   };
 
+  /** bKash / Nagad opens in a popup on this page; afterwards the payment is re-checked with the gateway. */
+  const openPopup = async (checkoutUrl: string, id: string | null) => {
+    setBusy("pay");
+    const outcome = await openPaymentPopup(checkoutUrl);
+    if (outcome === "redirected") return; // full-page fallback: the browser is leaving
+    setBusy(null);
+    setPayment("verifying");
+    if (id) setPopupPayment(id);
+    setCheckRun((n) => n + 1);
+  };
+
   const pay = async () => {
     const json = await act("pay");
-    if (typeof json?.checkout_url === "string") window.location.href = json.checkout_url;
+    if (typeof json?.checkout_url === "string") await openPopup(json.checkout_url, typeof json.payment_id === "string" ? json.payment_id : null);
+  };
+
+  const resumePayment = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    // Let new-tab clicks through to the plain link.
+    if (!resumeUrl || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    void openPopup(resumeUrl, null);
   };
 
   const uploadMore = async (list: FileList | null) => {
@@ -221,7 +243,7 @@ export function CustomOrderView({ token: givenToken }: { token: string }) {
           {payment === "verifying" && <Loader2 className="w-4 h-4 animate-spin" />}
           {t(payment === "verifying" ? "customJersey.order.paymentVerifying" : payment === "successful" ? "customJersey.order.paymentReceived" : "customJersey.order.paymentPending")}
           {payment === "pending" && resumeUrl && (
-            <a href={resumeUrl} className="font-bold underline underline-offset-2">
+            <a href={resumeUrl} onClick={resumePayment} aria-disabled={busy === "pay"} className="font-bold underline underline-offset-2">
               {t("customJersey.order.finishPayment")}
             </a>
           )}

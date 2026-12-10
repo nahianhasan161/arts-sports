@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, History, ScanSearch, Search } from "lucide-react";
+import { AlertTriangle, History, ScanSearch, Search, Truck } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useT } from "@/i18n/client";
@@ -9,13 +9,14 @@ import { taka } from "@/lib/pos/types";
 import { api, btnGhost, btnPrimary, card, dateTime, field } from "@/components/admin/pos/api";
 import { Worksheet } from "@/components/admin/inventory/Worksheet";
 import { Suppliers } from "@/components/admin/inventory/Suppliers";
+import { ToBring } from "@/components/admin/inventory/ToBring";
 import { Labels } from "@/components/admin/inventory/Labels";
 import { ItemHistory } from "@/components/admin/inventory/ItemHistory";
 import type { Showroom, StockRow, Supplier } from "@/components/admin/inventory/types";
 import { LIST_VIEWS, Thumb, ViewToggle, type ListView } from "@/components/admin/list/ViewBits";
 import { useUrlState } from "@/lib/url-state";
 
-const TABS = ["stock", "receive", "count", "transfer", "labels", "suppliers", "history"] as const;
+const TABS = ["stock", "bring", "receive", "count", "transfer", "labels", "suppliers", "history"] as const;
 type Tab = (typeof TABS)[number];
 
 interface Movement {
@@ -32,6 +33,14 @@ interface Movement {
 
 const KNOWN_REASONS = ["pos_sale", "pos_return", "stock_in", "stock_in_fix", "adjust_count", "adjust_damaged", "adjust_lost", "adjust_found", "adjust_other", "transfer_in", "transfer_out"] as const;
 
+/** On our shelf and free: what online orders already hold is not ready to give. */
+const ready = (r: StockRow) => Math.max(0, r.quantity - r.reserved);
+/** Pieces suppliers can still give of one item. */
+const atSupplier = (r: StockRow) => r.suppliers.reduce((n, s) => n + s.quantity, 0);
+/** Ours = green (red when none); a supplier's = amber with a truck, so staff see it takes time. */
+const READY = "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200";
+const FROM_SUPPLIER = "bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200";
+
 /** Stock (roadmap 4.4). Needs the `inventory.manage` permission. */
 export default function InventoryPage() {
   const { t } = useT();
@@ -39,7 +48,8 @@ export default function InventoryPage() {
   const traceBase = `${pathname.startsWith("/admin/offline") ? "/admin/offline" : "/admin/online"}/trace`;
   // Lots and numbered pieces of one item (the "Find a piece" screen).
   const traceHref = (r: StockRow) => `${traceBase}?q=${encodeURIComponent(r.barcode ?? r.sku ?? `variant:${r.variant_id}`)}`;
-  const [tab, setTab] = useState<Tab>("stock");
+  const [tab, setTab] = useUrlState<Tab>("tab", "stock", { fromUrl: (v) => (TABS.includes(v as Tab) ? (v as Tab) : null) });
+  const [toBring, setToBring] = useState(0);
   const [rows, setRows] = useState<StockRow[]>([]);
   const [showrooms, setShowrooms] = useState<Showroom[]>([]);
   const [showroomId, setShowroomId] = useState("");
@@ -55,12 +65,13 @@ export default function InventoryPage() {
   const [view, setView] = useUrlState<ListView>("view", "cards", { fromUrl: (v) => (LIST_VIEWS.includes(v as ListView) ? (v as ListView) : null) });
 
   const load = useCallback(async () => {
-    const res = await api<{ rows: StockRow[]; showrooms: Showroom[]; showroom_id: string }>(`/api/admin/inventory?q=${encodeURIComponent(q)}&low=${lowOnly ? 1 : 0}&showroom_id=${encodeURIComponent(showroomId)}`);
+    const res = await api<{ rows: StockRow[]; showrooms: Showroom[]; showroom_id: string; to_bring?: number }>(`/api/admin/inventory?q=${encodeURIComponent(q)}&low=${lowOnly ? 1 : 0}&showroom_id=${encodeURIComponent(showroomId)}`);
     setLoading(false);
     if (!res.ok) return setError(res.error);
     setError(null);
     setRows(res.data.rows);
     setShowrooms(res.data.showrooms);
+    setToBring(res.data.to_bring ?? 0);
     setShowroomId((current) => current || res.data.showroom_id);
     // Keep the chosen rows' numbers fresh after a save.
     setPicked((current) => {
@@ -128,6 +139,7 @@ export default function InventoryPage() {
         {visibleTabs.map((id) => (
           <button key={id} onClick={() => setTab(id)} className={`px-3 py-2 rounded-lg text-sm font-semibold ${tab === id ? "bg-primary text-primary-foreground" : "bg-surface-card border border-border-light"}`}>
             {t(`shop.stock.tabs.${id}`)}
+            {id === "bring" && toBring > 0 && <span className={`ml-1.5 rounded-full px-1.5 py-0.5 text-xs ${FROM_SUPPLIER}`}>{toBring}</span>}
           </button>
         ))}
         <Link href={traceBase} className="px-3 py-2 rounded-lg text-sm font-semibold bg-surface-card border border-border-light inline-flex items-center gap-1.5">
@@ -170,6 +182,12 @@ export default function InventoryPage() {
             </div>
           </div>
           <p className="text-xs text-text-muted">{t("shop.stock.pickHint")}</p>
+          <p className="flex flex-wrap gap-2 text-xs">
+            <span className={`rounded-full px-2 py-0.5 ${READY}`}>{t("shop.stock.legendReady")}</span>
+            <span className={`rounded-full px-2 py-0.5 inline-flex items-center gap-1 ${FROM_SUPPLIER}`}>
+              <Truck className="w-3 h-3" /> {t("shop.stock.legendSupplier")}
+            </span>
+          </p>
           {view === "cards" ? (
             loading ? (
               <p className="text-sm text-text-muted">{t("shop.common.loading")}</p>
@@ -179,7 +197,8 @@ export default function InventoryPage() {
               <ul className="grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-3">
                 {byProduct.map((list) => {
                   const first = list[0];
-                  const total = list.reduce((n, r) => n + r.quantity, 0);
+                  const total = list.reduce((n, r) => n + ready(r), 0);
+                  const supplierTotal = list.reduce((n, r) => n + atSupplier(r), 0);
                   const low = list.some((r) => r.low);
                   const allPicked = list.every((r) => picked.has(r.variant_id));
                   return (
@@ -191,8 +210,15 @@ export default function InventoryPage() {
                         title={t("shop.stock.pickAll")}
                       >
                         <Thumb src={first.image} className="absolute inset-0 w-full h-full" />
-                        <span className={`absolute top-1.5 right-1.5 rounded-full px-2 py-0.5 text-xs font-bold tabular-nums ${low ? "bg-badge-discount text-white" : "bg-surface-card/90 text-on-surface"}`}>
-                          {total}{low && <AlertTriangle className="w-3 h-3 inline ml-1 -mt-0.5" />}
+                        <span className="absolute top-1.5 right-1.5 flex flex-col items-end gap-1 text-xs font-bold tabular-nums">
+                          <span className={`rounded-full px-2 py-0.5 ${low ? "bg-badge-discount text-white" : READY}`}>
+                            {t("shop.stock.ready", { n: total })}{low && <AlertTriangle className="w-3 h-3 inline ml-1 -mt-0.5" />}
+                          </span>
+                          {supplierTotal > 0 && (
+                            <span className={`rounded-full px-2 py-0.5 inline-flex items-center gap-1 ${FROM_SUPPLIER}`}>
+                              <Truck className="w-3 h-3" /> {t("shop.stock.fromSupplier", { n: supplierTotal })}
+                            </span>
+                          )}
                         </span>
                       </button>
                       <div className="p-2.5 flex flex-col gap-2 flex-1">
@@ -217,7 +243,8 @@ export default function InventoryPage() {
                                 title={`${r.barcode ?? r.sku ?? ""}${r.cost_price === null ? "" : ` · ${taka(r.cost_price)}`}`}
                                 className={`h-7 px-2 rounded-md border text-xs inline-flex items-center gap-1 ${on ? "border-primary bg-primary/10 text-on-surface font-semibold" : r.low ? "border-badge-discount/50 text-badge-discount" : "border-border-light text-on-surface-variant hover:bg-surface-subtle"}`}
                               >
-                                {r.label || "—"} <b className="tabular-nums">{r.quantity}</b>
+                                {r.label || "—"} <b className="tabular-nums">{ready(r)}</b>
+                                {atSupplier(r) > 0 && <span className={`rounded px-1 tabular-nums ${FROM_SUPPLIER}`}>+{atSupplier(r)}</span>}
                               </button>
                             );
                           })}
@@ -269,11 +296,20 @@ export default function InventoryPage() {
                     </td>
                     <td className="p-2 font-mono text-xs text-text-muted">{r.barcode ?? r.sku ?? "—"}</td>
                     <td className={`p-2 text-right font-semibold ${r.low ? "text-badge-discount" : ""}`}>
-                      {r.quantity}
+                      <span title={t("shop.stock.shelfTotal", { n: r.quantity })}>{ready(r)}</span>
                       {r.low && <AlertTriangle className="w-3.5 h-3.5 inline ml-1" />}
                     </td>
                     <td className="p-2 text-right text-text-muted">{r.reserved || ""}</td>
-                    <td className="p-2 text-xs">{r.suppliers.map((s) => `${supplierName.get(s.supplier_id) ?? "?"}: ${s.quantity}`).join(", ")}</td>
+                    <td className="p-2 text-xs">
+                      <span className="flex flex-wrap gap-1">
+                        {r.suppliers.filter((s) => s.quantity > 0).map((s) => (
+                          <span key={s.supplier_id} className={`rounded-full px-2 py-0.5 inline-flex items-center gap-1 whitespace-nowrap ${FROM_SUPPLIER}`}>
+                            <Truck className="w-3 h-3" /> {supplierName.get(s.supplier_id) ?? "?"}: <b className="tabular-nums">{s.quantity}</b>
+                            {s.lead_days !== null && ` · ${t("shop.suppliers.days", { n: s.lead_days })}`}
+                          </span>
+                        ))}
+                      </span>
+                    </td>
                     <td className="p-2 text-right text-text-muted">{r.cost_price === null ? "" : taka(r.cost_price)}</td>
                     <td className="p-2">
                       <input defaultValue={r.low_stock_threshold ?? ""} placeholder={String(r.threshold)} onBlur={(e) => saveThreshold(r, e.target.value.trim())} className="w-16 border border-border-light rounded px-1.5 py-1 bg-surface-subtle text-xs" inputMode="numeric" />
@@ -297,6 +333,7 @@ export default function InventoryPage() {
 
       {(tab === "receive" || tab === "count" || tab === "transfer") && <Worksheet key={tab} mode={tab} rows={chosen} suppliers={suppliers} showrooms={showrooms} showroomId={showroomId} onDone={done} />}
       {historyOf && <ItemHistory variantId={historyOf} onClose={() => setHistoryOf(null)} />}
+      {tab === "bring" && <ToBring showroomId={showroomId} onChanged={done} />}
       {tab === "labels" && <Labels rows={chosen} onChanged={done} />}
       {tab === "suppliers" && <Suppliers onChanged={() => void Promise.all([load(), loadSuppliers()])} />}
 

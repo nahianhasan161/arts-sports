@@ -17,7 +17,8 @@ export interface StockRow {
   reserved: number;
   threshold: number;
   low: boolean;
-  suppliers: { supplier_id: string; quantity: number }[];
+  /** What suppliers can still give; `held` = open orders already wait for it. */
+  suppliers: { supplier_id: string; quantity: number; held: number; lead_days: number | null }[];
   /** Selling price (register price), for labels. */
   price?: number | null;
 }

@@ -28,6 +28,38 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 
 ## In Progress (uncommitted)
 
+- 2026-12-10 Register (POS) shows supplier stock (owner asked): shop stock = "Ready Stock: n"; nothing in the shop but a supplier has it = blue truck badge
+  "Supplier Stock: n" on the tile and per size (days = tooltip + scan message). Information only: the register still sells only what is in the shop. Days = the supplier's
+  `lead_days` (default 3; owner wants 1 for this supplier, set it on the supplier). Read through new `pos_supplier_stock()` (staff only, no supplier name/cost,
+  in the unapplied `20261210100000`) by `loadShelf`. Before the SQL the register looks as before. SQL + shelf tested on PGlite; the screen not clicked through.
+- 2026-12-10 Supplier's Google Sheet syncs by itself every 6 hours (owner's choice; 6 and 12 o'clock Dhaka). Cron in `workers/shop-api/wrangler.jsonc` → `scheduled()` →
+  `lib/pos/supplier-sheet-sync.ts`; row → stock rule shared with the screen in `lib/pos/supplier-sheet-stock.ts`; link parsing in `lib/google-sheet.ts`.
+  Writes only changed numbers. Unreadable sheet, or most linked rows gone at once = old stock kept, reason in new table `supplier_sheet_checks`
+  (added to the unapplied `20261210100000`), shown on the supplier's sheet card. New jerseys still need staff to add them.
+  Tested with the supplier's real sheet on a throwaway local Postgres (PGlite, stub tables, stand-in for supabase-js): 9 scenarios pass; tsc/eslint clean;
+  The Worker's cron handler also ran in local workerd (`wrangler dev`) with the real supabase-js against a fake REST server: 1488/1488 pieces, second run wrote no stock.
+  NOT tested: real Supabase, the deployed cron, its CPU time (free plan), the admin screen. Blocked: GitHub has no `dev` environment/`APP_ENV`, no `dev` branch,
+  no dev Supabase ref/token here (the dev address answers 200, so an older dev deploy exists).
+- 2026-12-10 Home: the accessories-by-sport section is now "products by sport" (owner asked): all published products, a tab per sport that has one
+  (product form Sport first, words only when none is picked: `productInSport`), in stock first, "see all" opens `/shop?sport=`.
+  `lib/services/sport-showcase.ts`, `components/home/SportShowcase.tsx` (replace `accessories.ts` / `AccessoryShowcase.tsx`), text `home.bySport.*`.
+  The Accessories tile now opens `/shop?category=accessories`.
+- 2026-12-10 Website sells supplier stock (roadmap 4.4 "secondary stock"). Owner: the shopper only sees "in stock"; the admin shows ready stock and
+  supplier stock apart. SQL `20261210100000_supplier_stock_online.sql` applied live 2026-12-10. It adds trigger-kept
+  `product_variants.online_stock`, `products.online_stock` / `online_sizes` (= ours - reserved + open supplier stock; `stock` still means ours), table
+  `order_supply` ("bring this from that supplier"), view `supplier_stock_open`, `order_supply_receive()`, and re-creates `create_order_with_reservations()`
+  (only the reserve step differs: ours first, the rest from suppliers). Held supplier pieces are counted from open `order_supply` rows, so re-uploading a
+  supplier's list never loses them. Storefront reads go through `lib/services/online-stock.ts` and fall back to `stock` before the SQL.
+  Admin: Stock page cards/table (Ready green, Supplier amber + truck), new tab "To bring" (`inventory/ToBring.tsx`, API `api/admin/stock/to-bring`:
+  Goods came = purchase bill + held for the order / Give from our stock / Not needed), supplier number on the Products list, badges + filter
+  "Bring from supplier" on Orders. The register (POS) still sells our own stock only (it now shows supplier stock as "can bring", see above). Products without colour/size cannot have supplier stock.
+  Tested: 24 scenarios in a throwaway local Postgres (PGlite, stubbed tables), tsc + eslint clean, public pages on the dev server before the SQL.
+  Not tested: against the real DB, and the admin screens signed in. `online_stock` is readable through the public API next to `stock`.
+
+- 2026-12-09 Custom jersey order page (`CustomOrderView.tsx`): "Pay" and "Finish payment" now open the bKash/Nagad popup on the page
+  (`openPaymentPopup`, same as website checkout) instead of a full-page redirect; after the popup the payment is re-checked in place
+  (`popupPayment` + `checkRun`). The full page is still the fallback if the SDK can't load or the domain isn't allowed in the UnivaPayment dashboard.
+  tsc + eslint clean; not tried with a real payment.
 - 2026-12-09 Product form "Write with AI" (owner asked: AI for specs too, plus a box to write in). `components/admin/products/AiWriteBox.tsx` on the
   Description and Specs tabs (one shared note): staff type facts/style notes (Bangla/English), then "Write description" / "Write specs" /
   "Description + specs" (one AI call). `lib/seo/ai-writer.ts` `writeProductCopy()` replaces `writeProductDescription` (specs come back as
@@ -448,6 +480,10 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
   Not tested: admin/POS screens, final order submit, gateway.
 
 ## Open Questions
+
+- Own stock held by an online order: nothing in the repo gives it back when staff cancel an order (`api/admin/cancellations` only sets the status), or takes it
+  off the shelf when the order is delivered (it stays "held"). A live-only trigger may do it (`release_stock` is not in the migrations either); check the live DB.
+- Excel stock import with one row per size (own + supplier quantity): waiting for the owner's file. Today's product import puts the same stock on every size.
 
 - Website order lines store no buying price, so report profit uses today's `products.cost_price`. Store `order_items.cost_price` at order time (needs a change in the order RPC)?
 - **Demo data removed from the live DB 2026-12-01** (owner asked; `demo-data.mjs remove`, dry run first). All `demo-*` rows are gone, so the earlier demo seed/photo questions are closed. Launch checklist step 1 is done.

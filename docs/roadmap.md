@@ -352,7 +352,7 @@ Phase 1-এর code সব তৈরি। নিচেরগুলো করত
 > - Receipt-এ দোকানের phone `src/lib/config.ts`-এর `business.phone` থেকে আসে (এখন নমুনা নম্বর)।
 >
 > **যা এখনো হয়নি:**
-> - **Online order-এ supplier-এর stock:** site এখনো শুধু নিজেদের stock দেখে। Primary-তে না থাকলে secondary থেকে নেওয়া আর "Supplier থেকে আনতে হবে" তালিকা হয়নি, কারণ তার জন্য checkout-এর order function বদলাতে হয়; সেটা database-এ চালিয়ে দেখার সুযোগ ছাড়া করা হয়নি।
+> - **Online order-এ supplier-এর stock:** বানানো হয়েছে (2026-12-10), কিন্তু SQL `20261210100000` এখনো database-এ চালানো হয়নি। চালালে নিজেদের stock-এ না থাকলে supplier থেকে order নেওয়া যাবে, আর Stock পাতার "আনতে হবে" tab-এ তালিকা আসবে।
 > - Product page-এ "Dokan-এ আছে" আর checkout-এ "dokan থেকে নিয়ে যান" (একই কারণে)।
 > - POS-এ UnivaPayment-এর QR/link। এখন bKash/Nagad হাতে লেখা হয় (Trx ID সহ); টাকা দোকানের নম্বরেই আসে।
 > - Digital receipt SMS/WhatsApp-এ।

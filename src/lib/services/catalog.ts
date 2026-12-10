@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getPublicSupabase } from "@/lib/supabase/public";
+import { withOnlineStock } from "@/lib/services/online-stock";
 import type { Product } from "@/types";
 
 /**
@@ -155,7 +156,7 @@ export async function getCollectionProducts(collection: Collection, limit = 48):
   if (collection.kind === "new") {
     const since = new Date(Date.now() - 30 * DAY).toISOString();
     const { data } = await live(supabase.from("products")).gte("published_at", since).order("published_at", { ascending: false }).limit(limit);
-    return (data ?? []) as Product[];
+    return ((data ?? []) as Product[]).map((p) => withOnlineStock(p));
   }
 
   if (collection.kind === "bestseller") {
@@ -181,7 +182,7 @@ async function orderedProducts(supabase: SupabaseClient, ids: string[]): Promise
     .in("id", ids)
     .is("deleted_at", null)
     .eq("status", "published");
-  const byId = new Map(((data ?? []) as Product[]).map((p) => [p.id, p]));
+  const byId = new Map(((data ?? []) as Product[]).map((p) => [p.id, withOnlineStock(p)]));
   return ids.map((id) => byId.get(id)).filter((p): p is Product => Boolean(p));
 }
 
@@ -200,7 +201,7 @@ export async function getTermProducts(termId: string, limit = 48): Promise<Produ
     .eq("status", "published")
     .order("published_at", { ascending: false, nullsFirst: false })
     .limit(limit);
-  return (data ?? []) as Product[];
+  return ((data ?? []) as Product[]).map((p) => withOnlineStock(p));
 }
 
 // ---------------------------------------------------------------------------

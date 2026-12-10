@@ -8,29 +8,30 @@ import { useT } from "@/i18n/client";
 import { formatMoney } from "@/i18n";
 import { thumbUrl } from "@/lib/media/thumb";
 import { useLiveBadges } from "@/lib/promotions/useLiveBadges";
-import type { AccessoryItem, AccessoryShowcaseData, AccessorySport } from "@/lib/services/accessories";
+import type { ShowcaseItem, SportShowcaseData, ShowcaseSport } from "@/lib/services/sport-showcase";
 import type { SportFrame } from "@/lib/sport-frames";
 import { SportCard } from "@/components/product/SportCard";
 import { AllIcon, ChipIcon } from "@/components/ui/ChipIcon";
 import { SectionHeading } from "./HomeSections";
 
-/** Accessories with a tab per sport, on the same plain card as the shop grid (`SportCard`). */
+/** Products with a tab per sport, in stock first, on the same plain card as the shop grid (`SportCard`). */
 
 const LIMIT = 8;
 
-/** One from each sport in turn, so the "all" tab shows a mix. */
-function mixSports(items: AccessoryItem[]): AccessoryItem[] {
-  const groups = new Map<string, AccessoryItem[]>();
+/** One from each sport in turn, so the "all" tab shows a mix; sold-out ones go last. */
+function mixSports(items: ShowcaseItem[]): ShowcaseItem[] {
+  const groups = new Map<string, ShowcaseItem[]>();
   for (const item of items) {
-    const key = item.sport_id ?? "";
+    const key = item.sports[0] ?? "";
     groups.set(key, [...(groups.get(key) ?? []), item]);
   }
   const lists = [...groups.values()];
   const longest = Math.max(0, ...lists.map((l) => l.length));
-  return Array.from({ length: longest }, (_, i) => lists.flatMap((l) => l[i] ?? [])).flat();
+  const mixed = Array.from({ length: longest }, (_, i) => lists.flatMap((l) => l[i] ?? [])).flat();
+  return [...mixed.filter((i) => i.stock > 0), ...mixed.filter((i) => i.stock <= 0)];
 }
 
-function AccessoryCard({ item, sport, frame, price, was }: { item: AccessoryItem; sport: string | null; frame: SportFrame; price: number; was: number }) {
+function ShowcaseCard({ item, sport, frame, price, was }: { item: ShowcaseItem; sport: string | null; frame: SportFrame; price: number; was: number }) {
   const { t, locale } = useT();
   const [thumbFailed, setThumbFailed] = useState(false);
   const title = (locale === "bn" && item.title_bn) || item.title;
@@ -64,7 +65,7 @@ function AccessoryCard({ item, sport, frame, price, was }: { item: AccessoryItem
                 <span />
               )}
               {soldOut ? (
-                <span className="shrink-0 px-2 py-0.5 rounded-full bg-badge-discount text-white text-xs font-semibold">{t("home.accessories.soldOut")}</span>
+                <span className="shrink-0 px-2 py-0.5 rounded-full bg-badge-discount text-white text-xs font-semibold">{t("home.bySport.soldOut")}</span>
               ) : (
                 item.images?.length > 1 && (
                   <span className="shrink-0 inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-full bg-black/55 backdrop-blur text-white text-xs font-semibold">
@@ -90,15 +91,14 @@ function AccessoryCard({ item, sport, frame, price, was }: { item: AccessoryItem
   );
 }
 
-export function AccessoryShowcase({ data }: { data: AccessoryShowcaseData }) {
+export function SportShowcase({ data }: { data: SportShowcaseData }) {
   const { t, locale } = useT();
   const [active, setActive] = useState<string | null>(null);
-  const name = (s: AccessorySport) => (locale === "bn" && s.name_bn) || s.name;
+  const name = (s: ShowcaseSport) => (locale === "bn" && s.name_bn) || s.name;
 
-  // Only offer tabs for sports that have a product.
-  const sports = useMemo(() => data.sports.filter((s) => data.items.some((i) => i.sport_id === s.id)), [data]);
+  const { sports } = data;
   const shown = useMemo(
-    () => (active ? data.items.filter((i) => i.sport_id === active) : mixSports(data.items)).slice(0, LIMIT),
+    () => (active ? data.items.filter((i) => i.sports.includes(active)) : mixSports(data.items)).slice(0, LIMIT),
     [data, active]
   );
   const ids = useMemo(() => data.items.map((i) => i.id), [data]);
@@ -106,23 +106,24 @@ export function AccessoryShowcase({ data }: { data: AccessoryShowcaseData }) {
 
   const chip = (on: boolean) =>
     `sp-chip ${on ? "sp-on" : ""} shrink-0 h-9 inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider`;
-  const href = `/shop?category=${encodeURIComponent(data.categorySlug)}`;
+  const activeSport = sports.find((s) => s.slug === active);
+  const href = activeSport ? `/shop?sport=${activeSport.slug}` : "/shop";
 
   return (
-    <section id="accessories" className="max-w-container-max mx-auto px-4 sm:px-6 pt-16 sm:pt-24 w-full scroll-mt-20">
+    <section id="by-sport" className="max-w-container-max mx-auto px-4 sm:px-6 pt-16 sm:pt-24 w-full scroll-mt-20">
       <SectionHeading
-        eyebrow={t("home.accessories.eyebrow")}
-        title={t("home.accessories.title")}
-        text={t("home.accessories.text")}
+        eyebrow={t("home.bySport.eyebrow")}
+        title={t("home.bySport.title")}
+        text={t("home.bySport.text")}
       />
       {sports.length > 0 && (
         <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-1 px-1 py-0.5 mb-4">
           <button type="button" aria-pressed={active === null} className={chip(active === null)} onClick={() => setActive(null)}>
             <AllIcon />
-            {t("home.accessories.all")}
+            {t("home.bySport.all")}
           </button>
           {sports.map((s) => (
-            <button key={s.id} type="button" aria-pressed={active === s.id} className={chip(active === s.id)} onClick={() => setActive(s.id)}>
+            <button key={s.slug} type="button" aria-pressed={active === s.slug} className={chip(active === s.slug)} onClick={() => setActive(s.slug)}>
               <ChipIcon of={[s.slug, s.name, s.name_bn]} fallback={Medal} />
               {name(s)}
             </button>
@@ -130,12 +131,12 @@ export function AccessoryShowcase({ data }: { data: AccessoryShowcaseData }) {
         </div>
       )}
       <ul className="max-sm:[&>*:nth-child(n+5)]:hidden grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-7 sm:gap-x-6 sm:gap-y-9 pt-4 pb-2">
-        {shown.map((item, i) => {
-          const sport = data.sports.find((s) => s.id === item.sport_id);
+        {shown.map((item) => {
+          const sport = activeSport ?? sports.find((s) => s.slug === item.sports[0]);
           const price = live[item.id]?.final_price ?? item.price;
           return (
             <li key={item.id}>
-              <AccessoryCard
+              <ShowcaseCard
                 item={item}
                 frame="plain"
                 sport={sport ? name(sport) : null}
@@ -148,7 +149,7 @@ export function AccessoryShowcase({ data }: { data: AccessoryShowcaseData }) {
       </ul>
       <div className="flex justify-center pt-6">
         <Link href={href} className="sp-btn sp-bat h-11 font-display uppercase tracking-wider text-xs font-bold inline-flex items-center gap-2">
-          {t("home.accessories.viewAll")}
+          {activeSport ? t("home.bySport.viewSport", { sport: name(activeSport) }) : t("home.bySport.viewAll")}
           <ArrowRight className="w-4 h-4" />
         </Link>
       </div>

@@ -6,6 +6,7 @@ import { getServiceSupabase } from "@/lib/supabase/service";
 import { effectivePrices, explainPosError, listShowrooms, loadVariants, numericSetting, shelfStock, staffNames, type VariantRow } from "@/lib/pos/server";
 import { bad, failed } from "@/lib/pos/http";
 import { auditFor } from "@/lib/pos/purchases";
+import { supplierStockOf, type SupplierOpen } from "@/lib/pos/supplier-stock";
 
 /**
  * GET  /api/admin/inventory?q=&low=1&showroom_id=      stock per variant
@@ -91,18 +92,17 @@ export async function GET(request: Request) {
     }
 
     const variantIds = variants.map((v) => v.variant_id);
-    const [shelf, supplier, fallback, prices] = await Promise.all([
+    const [shelf, supplier, fallback, prices, toBring] = await Promise.all([
       showroomId ? shelfStock(db, showroomId, variantIds) : Promise.resolve(new Map()),
-      variantIds.length ? db.from("supplier_stock").select("variant_id, supplier_id, quantity, unit_cost").in("variant_id", variantIds).gt("quantity", 0) : Promise.resolve({ data: [], error: null }),
+      supplierStockOf(db, variantIds),
       numericSetting(db, "low_stock_threshold", 3),
       // Selling price (same function as the register), for labels.
       effectivePrices(db, [...new Set(variants.map((v) => v.product_id))]).catch(() => new Map<string, { final: number; base: number }>()),
+      // Website order lines waiting for a supplier (no table before SQL 20261210100000: 0).
+      db.from("order_supply").select("id", { count: "exact", head: true }).eq("status", "to_bring"),
     ]);
-    if (supplier.error) return bad(explainPosError(supplier.error.message), 500);
-    const atSupplier = new Map<string, { supplier_id: string; quantity: number }[]>();
-    for (const s of supplier.data ?? []) {
-      atSupplier.set(s.variant_id, [...(atSupplier.get(s.variant_id) ?? []), { supplier_id: s.supplier_id, quantity: s.quantity }]);
-    }
+    const atSupplier = new Map<string, SupplierOpen[]>();
+    for (const s of supplier) atSupplier.set(s.variant_id, [...(atSupplier.get(s.variant_id) ?? []), s]);
 
     let rows = variants.map((v) => {
       const s = shelf.get(v.variant_id);
@@ -114,14 +114,14 @@ export async function GET(request: Request) {
         reserved: s?.reserved ?? 0,
         threshold,
         low: v.is_active && quantity - (s?.reserved ?? 0) <= threshold,
-        suppliers: atSupplier.get(v.variant_id) ?? [],
+        suppliers: (atSupplier.get(v.variant_id) ?? []).map((s) => ({ supplier_id: s.supplier_id, quantity: s.available, held: s.held, lead_days: s.lead_days })),
         price: prices.get(v.product_id)?.final ?? null,
       };
     });
     if (url.searchParams.get("low") === "1") rows = rows.filter((r) => r.low);
     rows.sort((a, b) => a.title.localeCompare(b.title) || a.label.localeCompare(b.label));
 
-    return NextResponse.json({ rows, showrooms, showroom_id: showroomId, default_threshold: fallback });
+    return NextResponse.json({ rows, showrooms, showroom_id: showroomId, default_threshold: fallback, to_bring: toBring.error ? 0 : toBring.count ?? 0 });
   } catch (error) {
     return failed(error);
   }

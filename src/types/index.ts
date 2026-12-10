@@ -219,6 +219,8 @@ export interface Product {
   size_ids?: string[];
   variants?: ProductVariant[];
   promotion_ids?: string[];
+  /** Admin product list only: pieces suppliers can still give (`stock` is ours). */
+  supplier_stock?: number;
 }
 
 export type ProductStatus = "draft" | "published" | "archived";

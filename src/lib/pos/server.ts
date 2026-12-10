@@ -36,6 +36,7 @@ const MESSAGES: Record<string, string> = {
   invalid_transfer: "Choose two different places and a quantity",
   invalid_amount: "Enter the amount",
   supplier_not_found: "Choose a supplier",
+  supply_not_open: "This was already received or taken off the list. Reload the page.",
   purchase_not_found: "That purchase is not from this supplier",
   drawer_cash_only: "Only cash can come out of the cash drawer",
   discount_over_total: "The discount is more than the purchase total",
@@ -54,6 +55,9 @@ export function explainPosError(message: string): string {
   }
   if (/does not exist|schema cache|Could not find/i.test(message) && /supplier_(purchase|pay|payments|balances)|receipt_no|opening_due|contact_person|payment_info|alt_phone|extra_cost|invoice_date/.test(message)) {
     return "Supplier purchases are not set up yet: the migration 20261117120000_supplier_purchases.sql has not been applied.";
+  }
+  if (/does not exist|schema cache|Could not find/i.test(message) && /order_supply|supplier_stock_open|online_stock|stock_sheet/.test(message)) {
+    return "Selling supplier stock is not set up yet: the migration 20261210100000_supplier_stock_online.sql has not been applied.";
   }
   if (/does not exist|schema cache|Could not find/i.test(message) && /stock_lot|stock_unit|track_units|_lots\b|lots|unit_ids/.test(message)) {
     return "Lot tracking is not set up yet: the migration 20261129100000_stock_lots_units.sql has not been applied.";

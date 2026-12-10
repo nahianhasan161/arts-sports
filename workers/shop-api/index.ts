@@ -16,6 +16,7 @@ import "./env-init"; // first: route modules read process.env when they load
 import { requestContext, parseCookies } from "./shims/context";
 import { NextRequest } from "./shims/next-server";
 import { ROUTES } from "./routes";
+import { syncSupplierSheets } from "@/lib/pos/supplier-sheet-sync";
 
 interface Ctx {
   waitUntil(p: Promise<unknown>): void;
@@ -58,5 +59,10 @@ export default {
       }
     }
     return json(404, { error: "Not found" });
+  },
+
+  /** Every 6 hours (wrangler.jsonc "triggers"): suppliers' Google Sheets → their stock here. */
+  async scheduled(): Promise<void> {
+    await syncSupplierSheets();
   },
 };

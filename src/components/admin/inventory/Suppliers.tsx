@@ -6,6 +6,7 @@ import { useT } from "@/i18n/client";
 import { parseDelimited, parseXlsx } from "@/lib/custom-jersey/roster";
 import { api, btnGhost, btnPrimary, card, field } from "@/components/admin/pos/api";
 import type { Supplier } from "./types";
+import { SupplierSheet } from "./SupplierSheet";
 import { useConfirm } from "@/components/ui/confirm";
 import { useToast } from "@/components/ui/toast";
 import { SkeletonRows } from "@/components/ui/PageSkeleton";
@@ -183,6 +184,17 @@ export function Suppliers({ onChanged }: { onChanged: () => void }) {
           </div>
           {message && <p className="text-xs text-green-700">{message}</p>}
         </div>
+
+        {target && (
+          <SupplierSheet
+            key={target}
+            supplierId={target}
+            onChanged={() => {
+              void load();
+              onChanged();
+            }}
+          />
+        )}
 
         {stock.length > 0 && (
           <div className={`${card} overflow-x-auto`}>

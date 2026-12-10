@@ -2,6 +2,7 @@ import { getCategories, getProducts, getProductsCount } from "@/lib/services/pro
 import { resolveTermProductIds, TERM_TYPES, type TermType } from "@/lib/services/catalog";
 import { getPublicSupabase } from "@/lib/supabase/public";
 import { searchProductIds } from "@/lib/services/search";
+import { withOnlineStock } from "@/lib/services/online-stock";
 import { parseSportSlug, productInSport, sportFilter, type SportRow } from "@/lib/sports";
 import { findSport, getStoreSports } from "@/lib/services/sports";
 import type { Category, Product, ProductSize } from "@/types";
@@ -95,10 +96,12 @@ async function facetRows(f: ShopFilters, productIds: string[] | null, sport: Spo
     return q.order("published_at", { ascending: false, nullsFirst: false }).limit(FACET_ROWS);
   };
   const base = "id, category, sub_category, title, tags, price, stock, sizes";
-  let { data, error } = await read(`${base}, sport_id`);
+  let { data, error } = await read(`${base}, sport_id, online_stock, online_sizes`);
+  // Before SQL 20261210100000 there is no online stock: our own only.
+  if (error) ({ data, error } = await read(`${base}, sport_id`));
   // Before SQL 20261202100000 there is no sport_id: words only.
   if (error && !sport?.id) ({ data, error } = await read(base));
-  return error ? [] : ((data ?? []) as unknown as FacetRow[]);
+  return error ? [] : ((data ?? []) as unknown as FacetRow[]).map((r) => withOnlineStock(r));
 }
 
 /** In stock, in one of the chosen sizes when any is chosen. */

@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
 import { handleAdminError } from "@/lib/admin/auth";
 import { requirePermission } from "@/lib/auth/permissions";
+import { sheetCsvUrl } from "@/lib/google-sheet";
 
 /**
  * Helpers for the product import (components/admin/products/ProductImport.tsx).
  *
  *   GET ?sheet=<Google Sheets link>  -> the sheet tab as CSV text
  *   GET ?image=<picture link>        -> the picture's bytes
+ *   GET ?book=<Google Sheets link>   -> the whole sheet as .xlsx, with its pictures (supplier sheet import)
  *
  * Both exist because the browser cannot read those links itself (Google and
  * most image hosts send no CORS headers). Nothing is stored here: the browser
@@ -16,24 +18,6 @@ import { requirePermission } from "@/lib/auth/permissions";
 
 const MAX_SHEET_BYTES = 3 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
-
-/** Google Sheets link -> its CSV export URL, or null. */
-function sheetCsvUrl(link: string): string | null {
-  let u: URL;
-  try {
-    u = new URL(link.trim());
-  } catch {
-    return null;
-  }
-  if (u.hostname !== "docs.google.com") return null;
-  const gid = u.searchParams.get("gid") ?? u.hash.match(/gid=(\d+)/)?.[1] ?? null;
-  // "Publish to the web" link: /spreadsheets/d/e/<id>/pubhtml
-  const pub = u.pathname.match(/^\/spreadsheets\/d\/e\/([\w-]+)/);
-  if (pub) return `https://docs.google.com/spreadsheets/d/e/${pub[1]}/pub?output=csv${gid ? `&gid=${gid}` : ""}`;
-  const id = u.pathname.match(/^\/spreadsheets\/d\/([\w-]{20,})/);
-  if (id) return `https://docs.google.com/spreadsheets/d/${id[1]}/export?format=csv${gid ? `&gid=${gid}` : ""}`;
-  return null;
-}
 
 /** Share links that point at a page rather than the picture, turned into the picture link. */
 function directImageUrl(link: string): URL | null {
@@ -85,6 +69,8 @@ async function readCapped(res: Response, max: number): Promise<Uint8Array | null
   return out;
 }
 
+const NOT_SHARED = 'The sheet is not open to links. In Google Sheets: Share → General access → "Anyone with the link" (Viewer), then try again.';
+
 const fail = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
 export async function GET(request: Request) {
@@ -97,6 +83,22 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const sheet = params.get("sheet");
   const image = params.get("image");
+  const book = params.get("book");
+
+  if (book) {
+    const id = sheetCsvUrl(book)?.match(/^https:\/\/docs\.google\.com\/spreadsheets\/d\/([\w-]{20,})\/export/)?.[1];
+    if (!id) return fail("That is not a Google Sheets link. Copy the link from the browser address bar of the sheet.");
+    let res: Response;
+    try {
+      res = await fetch(`https://docs.google.com/spreadsheets/d/${id}/export?format=xlsx`, { redirect: "follow", signal: AbortSignal.timeout(180_000) });
+    } catch {
+      return fail("Google Sheets did not answer. Try again.", 502);
+    }
+    const type = res.headers.get("content-type") ?? "";
+    if (!res.ok || type.includes("text/html")) return fail(NOT_SHARED, res.status === 404 ? 404 : 403);
+    // Passed on as it comes (60 MB and more): nothing is kept in the Worker.
+    return new NextResponse(res.body, { headers: { "content-type": type, "cache-control": "no-store" } });
+  }
 
   if (sheet) {
     const url = sheetCsvUrl(sheet);
@@ -110,10 +112,7 @@ export async function GET(request: Request) {
     const type = res.headers.get("content-type") ?? "";
     // A private sheet answers with a sign-in page (HTML), not CSV.
     if (!res.ok || type.includes("text/html")) {
-      return fail(
-        'The sheet is not open to links. In Google Sheets: Share → General access → "Anyone with the link" (Viewer), then try again.',
-        res.status === 404 ? 404 : 403,
-      );
+      return fail(NOT_SHARED, res.status === 404 ? 404 : 403);
     }
     const bytes = await readCapped(res, MAX_SHEET_BYTES);
     if (!bytes) return fail("The sheet is over 3 MB. Split it into smaller tabs.");
@@ -150,5 +149,5 @@ export async function GET(request: Request) {
     return new NextResponse(bytes as unknown as BodyInit, { headers: { "content-type": type, "cache-control": "no-store" } });
   }
 
-  return fail("Send ?sheet= or ?image=");
+  return fail("Send ?sheet=, ?image= or ?book=");
 }

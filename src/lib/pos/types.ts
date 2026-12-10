@@ -8,6 +8,13 @@ export interface PosVariant {
   sku: string | null;
   barcode: string | null;
   available: number;
+  /** Not for sale here: what a supplier has and in how many days it can come. */
+  bring?: SupplierHas;
+}
+
+export interface SupplierHas {
+  n: number;
+  days: number;
 }
 
 export interface PosProduct {
@@ -161,5 +168,7 @@ export interface PosStock {
   variants: Record<string, number>;
   /** product_id -> stock, for products without variants. */
   plain: Record<string, number>;
+  /** variant_id -> free at suppliers (missing in copies saved before it was added). */
+  supplier?: Record<string, SupplierHas>;
   at: string;
 }

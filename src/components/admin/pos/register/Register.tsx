@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTheme } from "@/lib/theme";
 import { useAdminAccess } from "@/components/admin/access";
-import { ArrowLeft, Camera, Coins, EllipsisVertical, MapPin, Phone, History, Menu, PauseCircle, Plus, Printer, ScanLine, Search, Shirt, Ticket, Trash2, Upload, X, ShoppingCart, LayoutGrid, LifeBuoy, Monitor, Moon, Sun, Download, Banknote, RotateCw, ChevronLeft, KeyRound, UserRound, Eye, EyeOff, Pencil, Check, ChevronDown, Store, FolderPlus, PackagePlus } from "lucide-react";
+import { ArrowLeft, Camera, Coins, EllipsisVertical, MapPin, Phone, History, Menu, PauseCircle, Plus, Printer, ScanLine, Search, Shirt, Ticket, Trash2, Upload, X, ShoppingCart, LayoutGrid, LifeBuoy, Monitor, Moon, Sun, Download, Banknote, RotateCw, ChevronLeft, KeyRound, UserRound, Eye, EyeOff, Pencil, Check, ChevronDown, Store, FolderPlus, PackagePlus, Truck } from "lucide-react";
 import { ScrollRow } from "@/components/ui/ScrollRow";
 import { useT } from "@/i18n/client";
 import { useConfirm } from "@/components/ui/confirm";
@@ -113,6 +113,9 @@ interface Draft {
   note: string;
   heldId: string | null;
 }
+
+/** "Can bring in 1 day", next to "Supplier Stock". Information for staff; the register sells only what is in the shop. */
+const bringText = (t: ReturnType<typeof useT>["t"], days: number) => (days > 0 ? t("shop.register.bring", { d: days }) : t("shop.register.bringToday"));
 
 /**
  * The register (roadmap 4.1–4.3), full screen. Left: the bill with its
@@ -296,7 +299,7 @@ export function Register() {
     setPicking(null);
     // Nothing on the shelf: not for sale (scans land here too). Ask for the newest count.
     if (v.available <= 0) {
-      setError(`${name}: ${t("shop.register.soldOut")}`);
+      setError(`${name}: ${v.bring ? `${t("shop.register.supplierStock", { n: v.bring.n })} (${bringText(t, v.bring.days)})` : t("shop.register.soldOut")}`);
       void loadStock(showroomId);
       return;
     }
@@ -1397,15 +1400,17 @@ export function Register() {
                 <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
                   {products.map((p) => {
                     const stock = p.variants.reduce((s, v) => s + v.available, 0);
+                    const bring = p.variants.flatMap((v) => (v.bring ? [v.bring] : []));
+                    const bringLabel = bring.length ? t("shop.register.supplierStock", { n: bring.reduce((s, b) => s + b.n, 0) }) : null;
                     const inBill = lines.filter((l) => l.product_id === p.product_id).reduce((s, l) => s + l.quantity, 0);
                     return (
                       <li key={p.product_id} className="relative">
                         <button
                           type="button"
-                          disabled={stock <= 0 && !editProducts}
-                          onClick={() => (editProducts ? setEditingProduct(p.product_id) : p.variants.length === 1 ? addLine(p, p.variants[0]) : setPicking(p))}
+                          disabled={stock <= 0 && !bringLabel && !editProducts}
+                          onClick={() => (editProducts ? setEditingProduct(p.product_id) : p.variants.length === 1 && stock > 0 ? addLine(p, p.variants[0]) : setPicking(p))}
                           title={`${p.title} · ${taka(p.price)}`}
-                          className={`group relative w-full h-40 flex flex-col text-left rounded-md border bg-surface-card overflow-hidden border-b-4 transition active:scale-[0.98] ${editProducts ? "border-dashed border-accent-gold" : inBill ? "border-accent-gold" : "border-border-light border-b-accent-gold/60 hover:border-accent-gold"} ${stock > 0 || editProducts ? "" : "opacity-60 cursor-not-allowed"}`}
+                          className={`group relative w-full h-40 flex flex-col text-left rounded-md border bg-surface-card overflow-hidden border-b-4 transition active:scale-[0.98] ${editProducts ? "border-dashed border-accent-gold" : inBill ? "border-accent-gold" : "border-border-light border-b-accent-gold/60 hover:border-accent-gold"} ${stock > 0 || bringLabel || editProducts ? "" : "opacity-60 cursor-not-allowed"}`}
                         >
                           {editProducts && <span className="absolute bottom-1.5 left-1.5 z-10 w-7 h-7 rounded-md bg-accent-gold text-white flex items-center justify-center"><Pencil className="w-3.5 h-3.5" /></span>}
                           {p.image ? (
@@ -1429,11 +1434,15 @@ export function Register() {
                           ) : null}
                           <span className={`px-2 py-1.5 text-sm text-on-surface leading-snug line-clamp-2 ${p.image ? "pr-8" : "flex-1 flex items-center justify-center text-center"}`}>{p.title}</span>
                           <span className="absolute top-1 right-1 rounded bg-surface-card/90 text-on-surface text-[11px] font-semibold px-1.5 py-0.5 tabular-nums">{taka(p.price)}</span>
-                          {stock <= 0 ? (
+                          {stock <= 0 && bringLabel ? (
+                            <span className="absolute top-1 left-1 max-w-[60%] rounded bg-sky-700 text-white text-[11px] leading-tight font-semibold px-1.5 py-0.5 flex items-center gap-1">
+                              <Truck className="w-3 h-3 shrink-0" /> {bringLabel}
+                            </span>
+                          ) : stock <= 0 ? (
                             <span className="absolute top-1 left-1 rounded bg-badge-discount text-white text-[11px] font-semibold px-1.5 py-0.5">{t("shop.register.soldOut")}</span>
                           ) : (
                             <span className={`absolute top-1 left-1 rounded text-[11px] font-semibold px-1.5 py-0.5 tabular-nums ${stock <= 3 ? "bg-amber-500 text-white" : "bg-neutral-900/80 text-white"}`} title={t("shop.pos.left", { n: stock })}>
-                              {t("shop.register.pieces", { n: stock })}
+                              {t("shop.register.ready", { n: stock })}
                             </span>
                           )}
                           {inBill > 0 && <span className="absolute bottom-1.5 right-1.5 min-w-6 h-6 px-1.5 rounded-md bg-neutral-900 text-white text-xs font-bold flex items-center justify-center tabular-nums">{inBill}</span>}
@@ -1480,9 +1489,15 @@ export function Register() {
           </p>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {picking.variants.map((v) => (
-              <button key={v.variant_id ?? "one"} type="button" disabled={v.available <= 0} onClick={() => addLine(picking, v)} title={v.sku ?? v.barcode ?? undefined} className={`rounded-xl border p-3 text-left ${v.available > 0 ? "border-border-light hover:border-accent-gold" : "border-border-light opacity-50 cursor-not-allowed"}`}>
+              <button key={v.variant_id ?? "one"} type="button" disabled={v.available <= 0} onClick={() => addLine(picking, v)} title={v.sku ?? v.barcode ?? undefined} className={`rounded-xl border p-3 text-left ${v.available > 0 ? "border-border-light hover:border-accent-gold" : `border-border-light cursor-not-allowed ${v.bring ? "" : "opacity-50"}`}`}>
                 <span className="block text-sm font-bold text-on-surface">{v.label || t("shop.common.add")}</span>
-                <span className={`block text-xs ${v.available > 0 ? "text-text-muted" : "text-badge-discount"}`}>{v.available > 0 ? t("shop.pos.left", { n: v.available }) : t("shop.register.soldOut")}</span>
+                {v.available > 0 && <span className="block text-xs font-semibold text-green-700 dark:text-green-400">{t("shop.register.ready", { n: v.available })}</span>}
+                {v.available <= 0 && !v.bring && <span className="block text-xs text-badge-discount">{t("shop.register.soldOut")}</span>}
+                {v.bring && (
+                  <span className="block text-xs font-semibold text-sky-700 dark:text-sky-400" title={bringText(t, v.bring.days)}>
+                    {t("shop.register.supplierStock", { n: v.bring.n })}
+                  </span>
+                )}
               </button>
             ))}
           </div>

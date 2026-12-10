@@ -3,6 +3,8 @@ import { createSupabaseServerClient, isDynamicServerUsage } from "@/lib/supabase
 import { checkRateLimit } from "@/lib/rate-limit";
 import { cookies } from "next/headers";
 import { requireAdmin, handleAdminError } from "@/lib/admin/auth";
+import { orderSupply } from "@/lib/pos/supplier-stock";
+import { getServiceSupabase, isServiceSupabaseConfigured } from "@/lib/supabase/service";
 import type { Order } from "@/types";
 
 async function getSupabase() {
@@ -61,8 +63,13 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
+    // Lines that come from a supplier (staff see it, the customer never does).
+    const supply = isServiceSupabaseConfigured()
+      ? await orderSupply(getServiceSupabase(), { orderIds: (data ?? []).map((o) => o.id as string) }).catch(() => [])
+      : [];
+
     return NextResponse.json({
-      data: data as Order[],
+      data: (data as Order[]).map((o) => ({ ...o, supply: supply.filter((s) => s.order_id === o.id && s.status !== "cancelled") })),
       pagination: { page, limit, total: count ?? 0 },
     });
   } catch (error) {

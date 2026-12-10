@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { CatalogCategory, CatalogProduct, PosCatalog, PosStock } from "./types";
+import type { CatalogCategory, CatalogProduct, PosCatalog, PosStock, SupplierHas } from "./types";
 import type { DesignCategoryRow, DesignRow } from "@/lib/custom-jersey/designs";
 
 /**
@@ -188,20 +188,37 @@ export async function buildCatalog(db: SupabaseClient): Promise<PosCatalog> {
   return { version: await hash(JSON.stringify(body)), ...body };
 }
 
-/** One shop's shelf: every variant's free quantity, plus stock of products without variants. */
+/** Free pieces at suppliers. Extra information only: a failure must not hide the shop's own stock. */
+async function supplierShelf(db: SupabaseClient): Promise<Record<string, SupplierHas>> {
+  type Row = { variant_id: string; available: number; lead_days: number };
+  const out: Record<string, SupplierHas> = {};
+  if (!hasSupplier) return out;
+  try {
+    const rows = await all<Row>((from, to) => db.rpc("pos_supplier_stock").order("variant_id").range(from, to) as unknown as PromiseLike<Res<Row>>);
+    for (const r of rows) out[r.variant_id] = { n: Number(r.available) || 0, days: Math.max(0, Number(r.lead_days) || 0) };
+  } catch (e) {
+    // Comes with 20261210100000; until then, don't ask again.
+    if (/pos_supplier_stock/.test(e instanceof Error ? e.message : "")) hasSupplier = false;
+  }
+  return out;
+}
+let hasSupplier = true;
+
+/** One shop's shelf: every variant's free quantity, plus stock of products without variants and what suppliers have. */
 export async function loadShelf(db: SupabaseClient, showroomId: string): Promise<PosStock> {
   type Row = { variant_id: string; quantity: number; reserved_quantity: number };
-  const [rows, plain] = await Promise.all([
+  const [rows, plain, supplier] = await Promise.all([
     all<Row>((from, to) =>
       db.from("product_stock").select("variant_id, quantity, reserved_quantity").eq("showroom_id", showroomId).order("variant_id").range(from, to) as unknown as PromiseLike<Res<Row>>
     ),
     all<{ id: string; stock: number }>((from, to) =>
       db.from("products").select("id, stock").is("deleted_at", null).order("id").range(from, to) as unknown as PromiseLike<Res<{ id: string; stock: number }>>
     ),
+    supplierShelf(db),
   ]);
   const variants: Record<string, number> = {};
   for (const r of rows) variants[r.variant_id] = Math.max(0, (Number(r.quantity) || 0) - (Number(r.reserved_quantity) || 0));
   const plainOut: Record<string, number> = {};
   for (const p of plain) plainOut[p.id] = Math.max(0, Number(p.stock) || 0);
-  return { showroom_id: showroomId, variants, plain: plainOut, at: new Date().toISOString() };
+  return { showroom_id: showroomId, variants, plain: plainOut, supplier, at: new Date().toISOString() };
 }
