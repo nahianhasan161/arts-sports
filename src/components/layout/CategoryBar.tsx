@@ -33,8 +33,10 @@ export function NavIcon({ item, className = "w-4 h-4 shrink-0" }: { item: NavIte
 /** Is `item` the page being looked at? */
 function isCurrent(item: NavItem, pathname: string, search: string) {
   const [path, query = ""] = item.href.split("?");
-  if (path !== pathname) return false;
   const now = new URLSearchParams(search);
+  // A sport's page and the shop filtered by that sport are the same menu item.
+  if (path.startsWith("/sport/") && pathname === "/shop") return path === `/sport/${now.get("sport")}`;
+  if (path !== pathname) return false;
   // "Shop" is the whole shop: not while a category, sport or offer is open.
   if (!query && path === "/shop") return !["category", "sport", "deals"].some((k) => now.get(k));
   return Array.from(new URLSearchParams(query)).every(([k, v]) => {

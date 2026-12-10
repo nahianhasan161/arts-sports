@@ -92,6 +92,8 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
   Product sport = `products.sport_id` → `sports` (API `api/admin/sports`); gender may be `unisex`. Both written by the products API after
   `admin_save_product` (SQL `20261202100000_product_sport_unisex.sql`, applied live 2026-12-02).
   Shop sport filter (`/shop?sport=`, sidebar "Sport" card) uses `sport_id` first, words only for products with no sport (`lib/sports.ts`, `lib/services/sports.ts`).
+- Sport pages (ad landing pages, 2026-12-10): `/sport/{football,cricket,badminton}` = `components/sport/` (hero grounds in `sport-hero.css`), data `lib/services/sport-landing.ts`,
+  text `i18n/messages/sport.{en,bn}.ts`. What shows first here and on the home page (club jerseys, gear with big items first): rules in `lib/products/picks.ts`. A new sport = `STORE_SPORTS` + its entry in each per-sport map (tsc lists them).
 - No quantity discount on custom jerseys (owner, 2026-11-29): `normalizePricing()` forces `tiers` to 0%; fabrics have no own tiers.
 - Client i18n: `useT()` from `src/i18n/client.ts` (reads the `lang` cookie). **Bangla is the default locale**; English is the switch.
   Header/footer text: `i18n/messages/site.{en,bn}.ts`. Admin menu, dashboards, branches: `admin.{en,bn}.ts`.
@@ -121,6 +123,7 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
   API `api/admin/products/[productId]/videos`, admin `ProductVideoManager`, storefront `components/product/ProductVideo.tsx`. SQL `20261126100000_product_videos.sql` (applied live 2026-11-27).
 - Product import + specs paste: `lib/products/{import,spec-paste}.ts`, `components/admin/products/ProductImport.tsx` (Import button on products page),
   API `api/admin/products/import` (`?sheet=` Google Sheet link → CSV, `?image=` picture proxy). Unknown sheet columns become specs.
+- Rotate a product picture: `lib/media/rotate.ts` (browser canvas, reads through `/api/media`) → PUT `api/admin/products/[productId]/media` (new path, old file kept for published pages).
 - Colour media: `products.color_images` (colour → list of pictures / `video:<key>`) + `products.default_variant` (shown first); paste hook `lib/media/paste.ts`, `lib/products/color-images.ts`, admin `ColorPhotos.tsx` (`VariationsPanel`: variation list + per-colour pictures in one, Variations tab), API `api/admin/products/[productId]/color-images`; SQL `20261127100000_product_color_images.sql` (applied live 2026-11-27).
 - Product variations: admin `components/admin/products/VariantEditor.tsx` (WooCommerce-style list, add on purpose) + model `variants.ts`.
   Storage is still colour × size (`admin_save_product` stores every pair; pairs not added = off, 0 stock). Product page reads on-pairs via `getVariantCombos()`.

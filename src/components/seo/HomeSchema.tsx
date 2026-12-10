@@ -3,10 +3,10 @@ import { getServerUrl } from "@/lib/config";
 
 /**
  * Home page structured data: the site (with its search, so Google and AI
- * tools know /shop?q= is the search) and the newest products as a list.
+ * tools know /shop?q= is the search) and the club jerseys shown as a list.
  * Product markup itself belongs only on product pages.
  */
-export function HomeSchema({ products }: { products: Product[] }) {
+export function HomeSchema({ jerseys }: { jerseys: Product[] }) {
   const site = getServerUrl().replace(/\/+$/, "");
   const graph = [
     {
@@ -23,12 +23,12 @@ export function HomeSchema({ products }: { products: Product[] }) {
         "query-input": "required name=search_term_string",
       },
     },
-    ...(products.length > 0
+    ...(jerseys.length > 0
       ? [
           {
             "@type": "ItemList",
-            name: "New arrivals",
-            itemListElement: products.slice(0, 10).map((p, i) => ({
+            name: "Club jerseys",
+            itemListElement: jerseys.slice(0, 10).map((p, i) => ({
               "@type": "ListItem",
               position: i + 1,
               url: `${site}/products/${encodeURIComponent(p.slug)}`,

@@ -91,7 +91,7 @@ export function HomeHero({ startPrice }: { startPrice: number | null }) {
               <ArrowRight className="w-4 h-4" />
             </Link>
             <Link
-              href="/shop?sport=badminton"
+              href="/sport/badminton"
               className="sp-btn sp-racket h-12 font-display uppercase tracking-wider text-sm font-bold inline-flex items-center gap-2"
             >
               {t("home.hero.ctaBadminton")}
@@ -419,20 +419,20 @@ export function WhyUs() {
 
 /* ------------------------------------------------------- Product section */
 
-export function NewArrivalsHeading() {
+export function ClubJerseysHeading() {
   const { t } = useT();
   return (
-    <SectionHeading eyebrow={t("home.newArrivals.eyebrow")} title={t("home.newArrivals.title")} />
+    <SectionHeading eyebrow={t("home.clubJerseys.eyebrow")} title={t("home.clubJerseys.title")} />
   );
 }
 
 /** "View all" button, centred under the product grid. */
-export function NewArrivalsMore() {
+export function ClubJerseysMore() {
   const { t } = useT();
   return (
     <div className="flex justify-center pt-8">
-      <Link href="/shop?sort=newest" className="sp-btn sp-whistle h-11 inline-flex items-center gap-1.5 font-display uppercase tracking-wider text-xs font-bold">
-        {t("home.newArrivals.viewAll")}
+      <Link href="/shop?category=jersey" className="sp-btn sp-whistle h-11 inline-flex items-center gap-1.5 font-display uppercase tracking-wider text-xs font-bold">
+        {t("home.clubJerseys.viewAll")}
         <ArrowRight className="w-4 h-4" />
       </Link>
     </div>
@@ -441,5 +441,5 @@ export function NewArrivalsMore() {
 
 export function EmptyProducts() {
   const { t } = useT();
-  return <p className="text-center py-12 text-text-muted">{t("home.newArrivals.empty")}</p>;
+  return <p className="text-center py-12 text-text-muted">{t("home.clubJerseys.empty")}</p>;
 }

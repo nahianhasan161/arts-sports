@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 import { getProducts, getCategories } from "@/lib/services/products";
 import { getCollections, getTerms } from "@/lib/services/catalog";
 import { getServerUrl } from "@/lib/config";
+import { sportPageHref, STORE_SPORTS } from "@/lib/sports";
 
 /**
  * sitemap.xml: every page a shopper (or a search engine / AI crawler)
@@ -23,6 +24,7 @@ const STATIC_ROUTES: { path: string; priority: number; changeFrequency: "daily" 
   { path: "/", priority: 1.0, changeFrequency: "daily" },
   { path: "/shop", priority: 0.9, changeFrequency: "daily" },
   { path: "/custom-jersey", priority: 0.9, changeFrequency: "weekly" },
+  ...STORE_SPORTS.map((s) => ({ path: sportPageHref(s), priority: 0.9, changeFrequency: "daily" as const })),
   { path: "/custom-jersey/gallery", priority: 0.7, changeFrequency: "weekly" },
   { path: "/shop?deals=true", priority: 0.6, changeFrequency: "daily" },
   { path: "/returns", priority: 0.5, changeFrequency: "monthly" },

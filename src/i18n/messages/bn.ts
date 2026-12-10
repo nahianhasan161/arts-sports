@@ -1,5 +1,6 @@
 import { storeBn } from "./store.bn";
 import { homeBn } from "./home.bn";
+import { sportBn } from "./sport.bn";
 import { buyBn } from "./buy.bn";
 import type { SiteMessages } from "./en";
 import { siteBn } from "./site.bn";
@@ -393,6 +394,7 @@ export const bn: SiteMessages = {
   site: siteBn,
   auth: authBn,
   home: homeBn,
+  sport: sportBn,
   store: storeBn,
   buy: buyBn,
 };

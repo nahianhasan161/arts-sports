@@ -3,12 +3,14 @@ import { getPublicSupabase } from "@/lib/supabase/public";
 import { withOnlineStock } from "@/lib/services/online-stock";
 import { getStoreSports } from "@/lib/services/sports";
 import { productInSport } from "@/lib/sports";
+import { isClothing, sortGear } from "@/lib/products/picks";
 
 /**
- * Products by sport for the home page: every published product, with a tab for
- * each sport that has one. A product's sport is the "Sport" picked on the
- * product form, by the same rule as /shop?sport= (lib/sports.ts). Products in
- * stock come first. Cookie-free, so the home page stays cacheable.
+ * Sports gear for the home page: every published product that is not clothing
+ * (club jerseys have their own section), with a tab for each sport that has
+ * some. A product's sport is the "Sport" picked on the product form, by the
+ * same rule as /shop?sport= (lib/sports.ts). Big items (bats, rackets, balls)
+ * come first. Cookie-free, so the home page stays cacheable.
  */
 
 export interface ShowcaseSport {
@@ -31,9 +33,9 @@ export interface ShowcaseItem {
 }
 
 export interface SportShowcaseData {
-  /** Only sports that have a product. */
+  /** Only sports that have gear. */
   sports: ShowcaseSport[];
-  /** In stock first, then newest. */
+  /** Big items first, in stock before sold out (`sortGear`). */
   items: ShowcaseItem[];
 }
 
@@ -49,6 +51,7 @@ interface LightRow {
   title: string | null;
   tags: string[] | null;
   sport_id?: string | null;
+  price: number;
   stock: number | null;
 }
 
@@ -66,7 +69,7 @@ export async function getSportShowcase(): Promise<SportShowcaseData | null> {
       .order("published_at", { ascending: false, nullsFirst: false })
       .order("id")
       .limit(MAX_ROWS);
-  const base = "id, category, sub_category, title, tags, sport_id, stock";
+  const base = "id, category, sub_category, title, tags, sport_id, price, stock";
   const [allSports, rows] = await Promise.all([
     getStoreSports(),
     (async () => {
@@ -77,8 +80,7 @@ export async function getSportShowcase(): Promise<SportShowcaseData | null> {
     })(),
   ]);
 
-  const inStock = (r: LightRow) => (r.stock ?? 0) > 0;
-  const listed = [...rows.filter(inStock), ...rows.filter((r) => !inStock(r))].map((row) => ({
+  const listed = sortGear(rows.filter((r) => !isClothing(r))).map((row) => ({
     row,
     sports: allSports.filter((s) => productInSport(row, s)).map((s) => s.slug),
   }));

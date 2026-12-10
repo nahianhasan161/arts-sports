@@ -51,9 +51,9 @@ export const homeEn = {
     empty: "New designs are being added. Send us your own idea meanwhile.",
   },
   bySport: {
-    eyebrow: "Shop by sport",
-    title: "Find your game",
-    text: "Pick a sport to see what we have for it.",
+    eyebrow: "Bats · Rackets · Balls · Gloves",
+    title: "Sports gear",
+    text: "Pick your sport to see its gear.",
     all: "All sports",
     viewAll: "See all products",
     viewSport: "{sport}: see all",
@@ -76,11 +76,11 @@ export const homeEn = {
     title: "From idea to kit in 4 steps",
     goal: "Goal!",
   },
-  newArrivals: {
-    eyebrow: "Fresh drops",
-    title: "New arrivals",
-    viewAll: "View all products",
-    empty: "New products are coming soon.",
+  clubJerseys: {
+    eyebrow: "Home · Away · Third kit",
+    title: "Club jerseys",
+    viewAll: "All club jerseys",
+    empty: "New jerseys are coming soon.",
   },
   team: {
     eyebrow: "Clubs · Schools · Offices · Tournaments",

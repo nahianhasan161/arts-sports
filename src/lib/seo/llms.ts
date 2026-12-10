@@ -5,6 +5,7 @@ import { getPublicFabrics, onePiecePrice, startPrice } from "@/lib/custom-jersey
 import { loadPublicPricing } from "@/lib/custom-jersey/server";
 import { getStoreFacts } from "./store-facts";
 import { clip, plainText, taka } from "./product-seo";
+import { sportPageHref, STORE_SPORTS } from "@/lib/sports";
 
 /**
  * /llms.txt and /llms-full.txt (llmstxt.org): the shop in plain Markdown for
@@ -63,6 +64,7 @@ function sections(b: Base): string {
     "## Shop",
     "",
     `- [All products](${facts.url}/shop)`,
+    ...STORE_SPORTS.map((s) => `- [${s[0].toUpperCase()}${s.slice(1)}](${facts.url}${sportPageHref(s)})`),
     `- [Offers](${facts.url}/shop?deals=true)`,
     cat,
     ...collections.map((c) => `- [${c.title_en || c.slug}](${facts.url}/collection/${encodeURIComponent(c.slug)})`),

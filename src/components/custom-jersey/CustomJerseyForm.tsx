@@ -283,6 +283,9 @@ export function CustomJerseyForm() {
         setConfig(json);
         // Start with the first fabric so the price shows straight away; the customer can change it.
         setFabricId((id) => id ?? json.fabrics[0]?.id ?? null);
+        // /custom-jersey?sport=cricket (from a sport page) starts with that sport picked.
+        const wanted = SPORTS.find((s) => s === new URLSearchParams(window.location.search).get("sport"));
+        if (wanted) setSport(wanted);
       })
       .catch((err) => setLoadError(err instanceof Error && err.message ? err.message : "unavailable"));
   }, []);

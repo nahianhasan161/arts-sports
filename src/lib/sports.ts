@@ -67,5 +67,7 @@ export function productInSport(
 }
 
 export const sportHref = (sport: StoreSport) => `/shop?sport=${sport}`;
+/** The sport's own page (hero, gear, team jerseys), the one ads and the menu open. */
+export const sportPageHref = (sport: StoreSport) => `/sport/${sport}`;
 /** Opens the jersey builder with the sport already chosen. */
 export const sportJerseyHref = (sport: StoreSport) => `/custom-jersey?sport=${sport}#order`;

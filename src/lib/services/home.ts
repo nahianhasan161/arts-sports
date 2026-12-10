@@ -1,6 +1,8 @@
 import "server-only";
 import { getPublicSupabase } from "@/lib/supabase/public";
 import { getCategories, getProducts } from "@/lib/services/products";
+import { isJersey, pickClubJerseys } from "@/lib/products/picks";
+import type { Product } from "@/types";
 
 /** Reads for the home page. Cookie-free, so it stays cacheable. */
 
@@ -35,3 +37,13 @@ export async function categoryHref(name: string): Promise<string> {
   }
   return "/shop";
 }
+
+/** Club jerseys that can be bought, one per club first (pickClubJerseys). */
+export async function getClubJerseys(limit: number): Promise<Product[]> {
+  const names = (await getCategories()).filter((c) => isJersey({ category: c.name })).map((c) => c.name);
+  const lists = await Promise.all(names.map((category) => getProducts({ category, limit: 500 })));
+  return pickClubJerseys(lists.flat(), limit).map(cardOnly);
+}
+
+/** Cards are client components: what they are given is also sent as data. Leaves out what a card does not show. */
+export const cardOnly = (p: Product): Product => ({ ...p, description: "", description_bn: null, short_description: null, specs: undefined, cost_price: undefined });

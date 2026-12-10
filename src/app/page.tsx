@@ -1,8 +1,7 @@
 import React from "react";
 import type { Metadata } from "next";
-import { getProducts } from "@/lib/services/products";
 import { getSportShowcase } from "@/lib/services/sport-showcase";
-import { categoryHref, getHomeReviews } from "@/lib/services/home";
+import { categoryHref, getClubJerseys, getHomeReviews } from "@/lib/services/home";
 import { getPublicCatalogue, getPublicFabrics, onePiecePrice, startPrice } from "@/lib/custom-jersey/designs-public";
 import { loadPublicPricing } from "@/lib/custom-jersey/server";
 import { ProductCard } from "@/components/product/ProductCard";
@@ -10,13 +9,13 @@ import { ErrorBoundary, ProductGridErrorFallback } from "@/components/ui/ErrorBo
 import { HomeSchema } from "@/components/seo/HomeSchema";
 import {
   CatalogueShowcase,
+  ClubJerseysHeading,
+  ClubJerseysMore,
   CustomerReviews,
   EmptyProducts,
   FabricQuality,
   HomeHero,
   HowItWorks,
-  NewArrivalsHeading,
-  NewArrivalsMore,
   Perks,
   ShopCategories,
   SportsMarquee,
@@ -48,8 +47,8 @@ export const metadata: Metadata = {
 export const revalidate = 60;
 
 export default async function HomePage() {
-  const [newArrivals, catalogue, fabrics, pricing, bySport, reviews, jerseysHref, sportswearHref] = await Promise.all([
-    getProducts({ limit: 10 }),
+  const [clubJerseys, catalogue, fabrics, pricing, bySport, reviews, jerseysHref, sportswearHref] = await Promise.all([
+    getClubJerseys(10),
     getPublicCatalogue({ limit: 12 }),
     getPublicFabrics(),
     loadPublicPricing(),
@@ -63,32 +62,29 @@ export default async function HomePage() {
     .filter((f) => f.description_bn || f.description_en)
     .map((f) => ({ ...f, price: onePiecePrice(f, pricing) }));
 
-  // The cards are client components: what they are given is also sent as data.
-  // Leave out what a card does not show (descriptions can be long).
-  const arrivalCards = newArrivals.map((p) => ({ ...p, description: "", short_description: null, specs: undefined, cost_price: undefined }));
 
   return (
     <div className="flex flex-col w-full pb-24">
-      <HomeSchema products={newArrivals} />
+      <HomeSchema jerseys={clubJerseys} />
 
       <HomeHero startPrice={startPrice(fabrics, pricing)} />
       <Perks normalDays={pricing.rush.normal_days} />
       <ShopCategories jerseysHref={jerseysHref} sportswearHref={sportswearHref} accessoriesHref="/shop?category=accessories" />
-      {/* New arrivals first, products by sport under them (owner, 2026-12-09 / 12-10) */}
+      {/* Club jerseys only, then the gear with the big items first (owner, 2026-12-10) */}
       <section className="max-w-container-max mx-auto px-4 sm:px-6 pt-16 sm:pt-24 w-full">
-        <NewArrivalsHeading />
+        <ClubJerseysHeading />
         <ErrorBoundary fallback={<ProductGridErrorFallback />}>
-          {newArrivals.length === 0 ? (
+          {clubJerseys.length === 0 ? (
             <EmptyProducts />
           ) : (
             <div className="max-sm:[&>*:nth-child(n+5)]:hidden grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-x-3 gap-y-7 sm:gap-x-5 sm:gap-y-9 pt-4">
-              {arrivalCards.map((product) => (
+              {clubJerseys.map((product) => (
                 <ProductCard key={product.id} product={product} aspectRatio="square" />
               ))}
             </div>
           )}
         </ErrorBoundary>
-        {newArrivals.length > 0 && <NewArrivalsMore />}
+        {clubJerseys.length > 0 && <ClubJerseysMore />}
       </section>
 
       {bySport && <SportShowcase data={bySport} />}

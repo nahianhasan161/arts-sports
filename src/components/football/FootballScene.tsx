@@ -31,10 +31,10 @@ function Player({ look, number, x, y, size, dir, delay }: { look: Look; number: 
   );
 }
 
-/** Stadium behind the hero: crowd, floodlights and the pitch in perspective. */
-export function Stadium() {
+/** Stadium behind the hero: crowd, floodlights and the pitch in perspective. Another sport's ground is drawn by its own class (sport-hero.css). */
+export function Stadium({ className = "" }: { className?: string }) {
   return (
-    <div className="fb-stadium" aria-hidden>
+    <div className={`fb-stadium ${className}`} aria-hidden>
       <div className="fb-crowd" />
       <div className="fb-light fb-light-l" />
       <div className="fb-light fb-light-r" />

@@ -28,6 +28,18 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 
 ## In Progress (uncommitted)
 
+- 2026-12-10 Product pictures: broken previews + Rotate (owner asked). Cause of the broken tiles: `R2_PUBLIC_URL` is a bare host (no `https://`), so every link from
+  `publicUrlFor()` was read as a path on the page; `publicBaseUrl()` now adds it (also fixes the Photos library, custom-order and design pictures). DB links were right.
+  Rotate button (90° clockwise per tap, saved 0.7 s after the last tap) on saved pictures (`lib/media/rotate.ts` → PUT `api/admin/products/[id]/media`: new file, same row, colour
+  pictures follow, old file kept because published pages still use it) and on a new product's staged pictures. Admin pictures are shown whole, not cropped (`Thumb`).
+  tsc/eslint/build clean; buttons tested in a browser with a mocked save API. The real save (PUT while signed in) not tried yet. Pushed to main 2026-12-10 (owner said yes).
+- 2026-12-10 Home sections split + a page per sport (owner asked). Home: "New arrivals" is now "Club jerseys" (`getClubJerseys`: in stock, one per club first, best stocked first;
+  button → `/shop?category=jersey`); the by-sport section is now gear only, no clothing, big items (৳500+) first (`lib/products/picks.ts`, `GearCard`).
+  New pages `/sport/{football,cricket,badminton}` (`components/sport/`, `lib/services/sport-landing.ts`, text `sport.*`) for ads: hero with the shop's photos, delivery/COD/returns,
+  jerseys (where the sport has them), main gear, other gear, team jersey → `/custom-jersey?sport=<sport>#order` (the form now reads `?sport=`), call/WhatsApp.
+  Menu, footer, home hero button and the gear tabs' "see all" open these pages; `/shop?sport=` still works. In the sitemap and llms.txt.
+  tsc/eslint/build clean; seen at desktop + phone width, dark, English on the dev server. Pushed to main 2026-12-10 (owner said yes).
+  Lists and "sold out" labels on these pages change with a deploy / "Publish site" only. Most rackets, all bats and all footballs have 0 stock in the DB (owner told).
 - 2026-12-10 Home hero (owner runs badminton ads): third button "Badminton gear" (racket style) → `/shop?sport=badminton`; the small link "Shop sportswear" → `/shop` is now
   "Sports accessories" → `/shop?category=accessories`. tsc/eslint clean, seen at desktop and phone width on the dev server. Pushed to main 2026-12-10 (owner said yes).
 - 2026-12-10 Club jersey button showed 1 jersey: 47 were added after the last deploy, and a /shop filter set with its own saved file never read again.

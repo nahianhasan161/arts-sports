@@ -1,5 +1,6 @@
 import { storeEn } from "./store.en";
 import { homeEn } from "./home.en";
+import { sportEn } from "./sport.en";
 import { buyEn } from "./buy.en";
 import type { shopEn } from "./shop.en";
 import { siteEn } from "./site.en";
@@ -399,6 +400,7 @@ export const en = {
   site: siteEn,
   auth: authEn,
   home: homeEn,
+  sport: sportEn,
   store: storeEn,
   buy: buyEn,
 };
