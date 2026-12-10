@@ -334,9 +334,8 @@ export async function getCategories(): Promise<Category[]> {
   const supabase = await getActiveSupabaseClient();
   if (supabase) {
     try {
-      // `name`, matching the admin list. The categories table carries no
-      // display_order column, so ordering by one would fail the whole query
-      // and silently fall back to the mock tree.
+      // `name`, matching the admin list. Sub-categories are then put in
+      // their display_order by buildCategoryTree.
       const { data, error } = await supabase
         .from("categories")
         .select("*")
@@ -375,6 +374,9 @@ function buildCategoryTree(rows: Category[]): Category[] {
       roots.push(node);
     }
   }
+  // Home, Away, 3rd Kit: rows with a display_order first, the rest by name.
+  const place = (c: Category) => c.display_order || Number.MAX_SAFE_INTEGER;
+  for (const root of roots) root.children?.sort((a, b) => place(a) - place(b));
 
   return roots;
 }

@@ -26,6 +26,7 @@ interface ShopContentProps {
   facets: ShopFacets;
   terms: CatalogTerm[];
   brands: ShopBrand[];
+  sleeves: ShopBrand[];
   termSelection: Partial<Record<TermType, string[]>>;
   parent: Named | null;
   /** Active category slug, "all" for none. */
@@ -52,6 +53,7 @@ export function ShopContent({
   facets,
   terms,
   brands,
+  sleeves,
   termSelection,
   parent,
   category,
@@ -127,6 +129,7 @@ export function ShopContent({
     [applyParams, termSelection]
   );
   const toggleBrand = useCallback((slug: string) => toggleTerm("brand", slug), [toggleTerm]);
+  const toggleSleeve = useCallback((slug: string) => toggleTerm("sleeve", slug), [toggleTerm]);
   const toggleInStock = useCallback(() => applyParams({ stock: inStockOnly ? null : "in" }), [applyParams, inStockOnly]);
   const setPriceRange = useCallback(
     (min: number | null, max: number | null) =>
@@ -198,6 +201,9 @@ export function ShopContent({
       brands={brands}
       chosenBrands={chosenBrands}
       onToggleBrand={toggleBrand}
+      sleeves={sleeves}
+      chosenSleeves={termSelection.sleeve ?? []}
+      onToggleSleeve={toggleSleeve}
       sizes={sizes}
       inStockOnly={inStockOnly}
       priceMin={priceMin}
@@ -277,7 +283,8 @@ export function ShopContent({
           )}
 
           {/* Team, league, edition, season: each row only appears when the
-              admin has created terms of that type. */}
+              admin has created terms of that type. The sleeve is
+              in the sidebar too. */}
           {FACET_ORDER.map((type) => {
             const list = terms.filter((x) => x.type === type);
             if (list.length === 0) return null;

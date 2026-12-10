@@ -45,16 +45,22 @@ export function shopQueryKey(params: URLSearchParams | Record<string, string | s
 
 export async function buildShop(filters: ShopFilters, limit = SHOP_PAGE_SIZE) {
   const [shop, allTerms] = await Promise.all([loadShop(filters, limit), getTerms()]);
-  const [here, brandHere] = await termCounts(shop.facets.productIds, shop.brandScope);
+  const [here, brandHere, sleeveHere] = await termCounts(shop.facets.productIds, shop.brandScope, shop.sleeveScope);
   const chosen = new Set(Object.values(filters.termSelection).flat());
-  const terms = allTerms.filter((x) => x.type !== "brand" && (here.has(x.id) || chosen.has(x.slug)));
+  const terms = allTerms.filter(
+    (x) => x.type !== "brand" && ((x.type === "sleeve" ? sleeveHere : here).has(x.id) || chosen.has(x.slug))
+  );
+  // Half / full sleeve, in the sidebar with counts like the brands.
+  const sleeves = terms
+    .filter((x) => x.type === "sleeve")
+    .map((x) => ({ slug: x.slug, name: x.name_en, name_bn: x.name_bn, count: sleeveHere.get(x.id) ?? 0 }));
   // Brands go in the sidebar with how many products each has here.
   const picked = new Set(filters.termSelection.brand ?? []);
   const brands = allTerms
     .filter((x) => x.type === "brand" && (brandHere.has(x.id) || picked.has(x.slug)))
     .map((x) => ({ slug: x.slug, name: x.name_en, name_bn: x.name_bn, count: brandHere.get(x.id) ?? 0 }));
   // The id list is only needed for the counts above; it is large, so it is not kept.
-  return { ...shop, facets: { ...shop.facets, productIds: [] as string[] }, brandScope: [] as string[], terms, brands };
+  return { ...shop, facets: { ...shop.facets, productIds: [] as string[] }, brandScope: [] as string[], sleeveScope: [] as string[], terms, brands, sleeves };
 }
 
 export type BuiltShop = Awaited<ReturnType<typeof buildShop>>;
@@ -67,6 +73,7 @@ export interface ShopViewProps {
   facets: ShopFacets;
   terms: CatalogTerm[];
   brands: ShopBrand[];
+  sleeves: ShopBrand[];
   termSelection: ShopFilters["termSelection"];
   parent: Named | null;
   category: string;
@@ -86,7 +93,7 @@ export interface ShopViewProps {
 
 /** The props ShopContent takes, from a built shop and its filters. */
 export function shopViewProps(built: BuiltShop, filters: ShopFilters, pageSize = SHOP_PAGE_SIZE): ShopViewProps {
-  const { terms, brands, ...shop } = built;
+  const { terms, brands, sleeves, ...shop } = built;
   const category = shop.category as (Category & { slug?: string }) | null | undefined;
   return {
     products: shop.products,
@@ -94,6 +101,7 @@ export function shopViewProps(built: BuiltShop, filters: ShopFilters, pageSize =
     facets: shop.facets,
     terms,
     brands,
+    sleeves,
     termSelection: filters.termSelection,
     parent: category ? { name: category.name, name_bn: category.name_bn } : null,
     category: category ? category.slug || category.id : filters.category,

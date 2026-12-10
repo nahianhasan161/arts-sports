@@ -147,6 +147,27 @@ export function SportList({ items, active, onPick }: { items: ShopSport[]; activ
   );
 }
 
+/** Half sleeve / full sleeve, with counts; both can be ticked. */
+export function SleeveList({ items, chosen, onToggle }: { items: ShopBrand[]; chosen: string[]; onToggle: (slug: string) => void }) {
+  const { t, locale } = useT();
+  if (items.length === 0) return null;
+  return (
+    <div className={cardClass}>
+      <h2 className={headingClass}>{t("store.shop.facets.sleeve")}</h2>
+      {items.map((s) => {
+        const on = chosen.includes(s.slug);
+        return (
+          <button key={s.slug} type="button" role="checkbox" aria-checked={on} onClick={() => onToggle(s.slug)} className={rowClass(on)}>
+            <Tick on={on} />
+            <span className="truncate">{(locale === "bn" && s.name_bn) || s.name}</span>
+            <Count n={s.count} />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /** Brands shown before "show more". */
 const FIRST = 8;
 /** From this many brands a search box helps. */

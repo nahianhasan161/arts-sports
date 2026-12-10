@@ -239,12 +239,14 @@ function passes(r: FacetRow, f: ShopFilters, skip: Skip = {}): boolean {
  * sidebar matches the grid it leads to.
  * `treeRows` are the rows the category list and brands count: the same as
  * `rows` unless a brand is ticked (brand is the last level, so ticking one
- * keeps the categories and the other brands in view).
+ * keeps the categories and the other brands in view). `sleeveRows` is the
+ * same for the sleeve list: ticking "half" keeps "full" in view.
  */
 function buildFacets(
   f: ShopFilters,
   rows: FacetRow[],
   treeRows: FacetRow[],
+  sleeveRows: FacetRow[],
   tree: Category[],
   sports: { list: SportRow[]; rows: FacetRow[] },
   category?: string,
@@ -287,7 +289,8 @@ function buildFacets(
     priceBands: priceBands(scope.filter((r) => passes(r, f, { price: true })).map((r) => Number(r.price))),
     hasSoldOut: scope.some((r) => !available(r, [])),
   };
-  return { facets, brandScope: treeRows.filter((r) => inScope(r) && passes(r, f)).map((r) => r.id) };
+  const idsOf = (list: FacetRow[]) => list.filter((r) => inScope(r) && passes(r, f)).map((r) => r.id);
+  return { facets, brandScope: idsOf(treeRows), sleeveScope: idsOf(sleeveRows) };
 }
 
 /** The sub-category a `?sub=` value means: slug, id or (older links) name. */
@@ -341,22 +344,24 @@ export async function loadShop(f: ShopFilters, limit: number) {
   const r = await resolve(f);
   const rows = await facetRows(f, r.productIds, r.sport);
   const base = query(f, r, rows);
-  const [products, total, loose, sportList, sportRows] = await Promise.all([
+  const [products, total, loose, sportList, sportRows, sleeveRows] = await Promise.all([
     getProducts({ ...base, sortBy: f.sortBy, limit, offset: 0 }),
     getProductsCount(base),
-    brandFreeRows(f, rows, r.sport),
+    rowsWithout("brand", f, rows, r.sport),
     getStoreSports(),
     // The sport list counts every sport, so it needs the rows without the sport filter.
     r.sport ? facetRows(f, r.productIds, null) : Promise.resolve(rows),
+    rowsWithout("sleeve", f, rows, r.sport),
   ]);
   const sports = { list: sportList, rows: sportRows };
-  const { facets, brandScope } = buildFacets(f, rows, loose, r.tree, sports, r.category, r.subCategory);
+  const { facets, brandScope, sleeveScope } = buildFacets(f, rows, loose, sleeveRows, r.tree, sports, r.category, r.subCategory);
   const sub = r.child ?? (r.subCategory ? { slug: r.subCategory, id: r.subCategory, name: r.subCategory, name_bn: null } : null);
   return {
     products,
     total,
     facets,
     brandScope,
+    sleeveScope,
     category: r.found?.parent ?? null,
     sport: r.sport ? { slug: r.sport.slug, name: r.sport.name_en, name_bn: r.sport.name_bn } : null,
     sub: sub ? { slug: sub.slug || sub.id, name: sub.name, name_bn: sub.name_bn ?? null } : null,
@@ -364,14 +369,14 @@ export async function loadShop(f: ShopFilters, limit: number) {
 }
 
 /**
- * The rows with every filter except the brand. Brand is the last level under
+ * The rows with every filter except this one. Brand is the last level under
  * category and sub-category, so ticking Yonex keeps the category list as it
  * was and still shows Li-Ning (with its count) to switch to or add.
  */
-async function brandFreeRows(f: ShopFilters, rows: FacetRow[], sport: SportRow | null): Promise<FacetRow[]> {
-  if (!f.termSelection.brand) return rows;
+async function rowsWithout(type: "brand" | "sleeve", f: ShopFilters, rows: FacetRow[], sport: SportRow | null): Promise<FacetRow[]> {
+  if (!f.termSelection[type]) return rows;
   const rest: ShopFilters = { ...f, termSelection: { ...f.termSelection } };
-  delete rest.termSelection.brand;
+  delete rest.termSelection[type];
   return facetRows(rest, await resolveTermProductIds(rest.termSelection), sport);
 }
 

@@ -33,8 +33,8 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
   Home, /team and /collection lists still only change on a deploy / "Publish site".
 - 2026-12-10 Club jerseys: kits + sleeve filter + menu (owner asked). SQL `20261210120000_jersey_kits_sleeves.sql` applied live 2026-12-10:
   sub-categories Away / 3rd Kit next to the owner's Home under Jersey, new term type `sleeve` (half / full), and files the 47 supplier jerseys (Home 17, Away 16,
-  3rd 12; half 34, full 13; the three Messi jerseys have no kit). New supplier-sheet products get both by themselves (`SheetRow.kit`, `tagSleeves`). Sleeve = chip row on
-  /shop (`?sleeve=`), added to SHOP_KEYS in the guard and the snapshot; by hand: admin Catalogue → Sleeves. Menu: Club Jersey (`/shop?category=jersey`) and Shop.
+  3rd 12; half 34, full 13; the three Messi jerseys have no kit). New supplier-sheet products get both by themselves (`SheetRow.kit`, `tagSleeves`). Sleeve = sidebar card with counts (`SleeveList`)
+  and the chip row above the grid, both (owner's wish) (`?sleeve=`; ticking one keeps the other in view), added to SHOP_KEYS in the guard and the snapshot; by hand: admin Catalogue → Sleeves. Menu: Club Jersey (`/shop?category=jersey`) and Shop.
   tsc/eslint clean, menu checked in a browser.
 - 2026-12-10 Supplier stock is LIVE (main e9036c2, migration `20261210100000` applied through `npx supabase@3.5.0 db query --remote=<ref> -f`, cron `0 */6 * * *` deployed).
   Live checks: order function was identical to the repo before the change; an order for supplier stock ran in a rolled-back block (5 → 3 online, `order_supply` row,

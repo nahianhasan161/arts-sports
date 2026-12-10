@@ -290,6 +290,7 @@ export interface Category {
   slug: string;
   name: string;
   name_bn?: string | null;
+  display_order?: number | null;
   children?: Category[];
   depth?: number;
 }
