@@ -90,6 +90,12 @@ export function HomeHero({ startPrice }: { startPrice: number | null }) {
               {t("home.hero.ctaClub")}
               <ArrowRight className="w-4 h-4" />
             </Link>
+            <Link
+              href="/shop?sport=badminton"
+              className="sp-btn sp-racket h-12 font-display uppercase tracking-wider text-sm font-bold inline-flex items-center gap-2"
+            >
+              {t("home.hero.ctaBadminton")}
+            </Link>
           </div>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-white/75">
             {startPrice !== null && (
@@ -98,8 +104,8 @@ export function HomeHero({ startPrice }: { startPrice: number | null }) {
                 {t("home.hero.from", { price: formatMoney(startPrice, locale) })}
               </span>
             )}
-            <Link href="/shop" className="inline-flex min-h-11 items-center gap-1 underline-offset-4 hover:underline hover:text-white">
-              {t("home.hero.ctaShop")}
+            <Link href="/shop?category=accessories" className="inline-flex min-h-11 items-center gap-1 underline-offset-4 hover:underline hover:text-white">
+              {t("home.hero.ctaAccessories")}
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>

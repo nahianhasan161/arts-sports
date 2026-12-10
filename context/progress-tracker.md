@@ -28,6 +28,8 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 
 ## In Progress (uncommitted)
 
+- 2026-12-10 Home hero (owner runs badminton ads): third button "Badminton gear" (racket style) → `/shop?sport=badminton`; the small link "Shop sportswear" → `/shop` is now
+  "Sports accessories" → `/shop?category=accessories`. tsc/eslint clean, seen at desktop and phone width on the dev server. Pushed to main 2026-12-10 (owner said yes).
 - 2026-12-10 Club jersey button showed 1 jersey: 47 were added after the last deploy, and a /shop filter set with its own saved file never read again.
   `ShopLive` now re-reads every /shop page in the browser and swaps the list when it changed (an empty answer is ignored). Tested with a stale copy on the dev server.
   Home, /team and /collection lists still only change on a deploy / "Publish site".
