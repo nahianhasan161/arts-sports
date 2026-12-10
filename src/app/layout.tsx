@@ -91,7 +91,7 @@ export const metadata: Metadata = {
     },
   },
   // Site ownership checks: Google Search Console, Yandex, Bing Webmaster
-  // Tools, Pinterest (rich pins, catalog) and Meta (domain for the pixel).
+  // Tools, Naver, Pinterest (rich pins, catalog) and Meta (domain for the pixel).
   // Each tag is added only when its env value is set.
   verification: {
     google: process.env.GOOGLE_VERIFICATION_TOKEN,
@@ -99,6 +99,7 @@ export const metadata: Metadata = {
     other: Object.fromEntries(
       [
         ["msvalidate.01", process.env.BING_VERIFICATION_TOKEN],
+        ["naver-site-verification", process.env.NAVER_VERIFICATION_TOKEN],
         ["p:domain_verify", process.env.PINTEREST_DOMAIN_VERIFY],
         ["facebook-domain-verification", process.env.FACEBOOK_DOMAIN_VERIFICATION],
       ].filter((e): e is [string, string] => Boolean(e[1]?.trim()))

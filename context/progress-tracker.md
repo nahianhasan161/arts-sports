@@ -28,12 +28,13 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 
 ## In Progress (uncommitted)
 
-- **Custom jersey prices by group and quantity 2026-12-11** (migration `20261211100000_custom_jersey_price_groups.sql`, **applied live 2026-12-11**; old prices kept in `.git/custom-jersey-prices-before-2026-12-11.json`):
+- **Custom jersey prices by group and quantity 2026-12-11** (LIVE: commit `2e52de0`, run 48633124668; migration `20261211100000_custom_jersey_price_groups.sql`, **applied live 2026-12-11**; old prices kept in `.git/custom-jersey-prices-before-2026-12-11.json`):
   owner's price poster. Half-sleeve T-shirt, 1 piece → 10+ pieces: Basic 550 → 320 (PP, Chiniguda, Mesh, Honeycomb), Premium 600 → 370 (Thai mesh, Lorex), Exclusive 700 → 450 (Leaf, Tiger, Brush, Adidas, Nike; Honeycomb jacquard 400).
   Full sleeve +50, collar +20 from 5 pieces (free below), printed + DTF logo free, the rest unchanged. Owner chose +20 / +50 over the poster's own polo and full-sleeve prices, so those differ from the poster (polo 340/390/470 vs 350/400/500).
   The migration adds 8 fabrics, reprices 4, and switches off "Polo pique" and "Jacquard / premium" (not on the poster). Order form: fabrics by group, `PriceLadder` in the quantity step, "add N more" line in the summary.
   Checked: tsc, eslint, migration on a local PGlite copy (twice), website = POS totals for every fabric/collar/sleeve, the form in Chrome (1300 + 375 px, dark) with the new prices mocked. Not checked: the admin price forms and the POS panel in a browser (need sign-in).
 
+- 2026-12-11 Naver Search Advisor: ownership file `public/naver0461eb6c1ec9a3c6f98439a512832948.html` (keep it, Naver re-checks). `NAVER_VERIFICATION_TOKEN` also adds the meta tag if ever set; not needed with the file.
 - 2026-12-11 robots.txt: removed the `Host:` line (Bing Webmaster Tools reported it as a syntax error; only old Yandex used it). Everything else in the file is unchanged.
 - 2026-12-11 Print files page: whole jersey from a photo (owner asked, after looking at PigmentaLab's "Subli Extractor") + choice of AI model. Their public script names Qwen 3.8 27B for reading,
   GPT Image (Sunburst) for backgrounds and Qwen Image Edit 2511 on their own GPUs for artwork. Ours: the same Qwen reads the photo on free Workers AI, free FLUX.2 klein draws; paid OpenAI / Gemini / fal models
