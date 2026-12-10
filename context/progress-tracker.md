@@ -31,11 +31,11 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 - 2026-12-10 Register (POS) shows supplier stock (owner asked): shop stock = "Ready Stock: n"; nothing in the shop but a supplier has it = blue truck badge
   "Supplier Stock: n" on the tile and per size (days = tooltip + scan message). Information only: the register still sells only what is in the shop. Days = the supplier's
   `lead_days` (default 3; owner wants 1 for this supplier, set it on the supplier). Read through new `pos_supplier_stock()` (staff only, no supplier name/cost,
-  in the unapplied `20261210100000`) by `loadShelf`. Before the SQL the register looks as before. SQL + shelf tested on PGlite; the screen not clicked through.
+  in `20261210100000`) by `loadShelf`. Before the SQL the register looks as before. SQL + shelf tested on PGlite; the screen not clicked through.
 - 2026-12-10 Supplier's Google Sheet syncs by itself every 6 hours (owner's choice; 6 and 12 o'clock Dhaka). Cron in `workers/shop-api/wrangler.jsonc` → `scheduled()` →
   `lib/pos/supplier-sheet-sync.ts`; row → stock rule shared with the screen in `lib/pos/supplier-sheet-stock.ts`; link parsing in `lib/google-sheet.ts`.
   Writes only changed numbers. Unreadable sheet, or most linked rows gone at once = old stock kept, reason in new table `supplier_sheet_checks`
-  (added to the unapplied `20261210100000`), shown on the supplier's sheet card. New jerseys still need staff to add them.
+  (added to `20261210100000`), shown on the supplier's sheet card. New jerseys still need staff to add them.
   Tested with the supplier's real sheet on a throwaway local Postgres (PGlite, stub tables, stand-in for supabase-js): 9 scenarios pass; tsc/eslint clean;
   The Worker's cron handler also ran in local workerd (`wrangler dev`) with the real supabase-js against a fake REST server: 1488/1488 pieces, second run wrote no stock.
   NOT tested: real Supabase, the deployed cron, its CPU time (free plan), the admin screen. Blocked: GitHub has no `dev` environment/`APP_ENV`, no `dev` branch,
