@@ -28,6 +28,7 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 
 ## In Progress (uncommitted)
 
+- 2026-12-11 `/custom-jersey` order (owner): hero → order form → popular designs → steps banner → size chart. Uploaded designs show in the summary at once, while still uploading: whole picture, small ones to switch, tap to enlarge (`components/custom-jersey/DesignPreview.tsx`). Deployed with this commit. Checked in Chrome (1300 + 375 px) with a mocked upload.
 - 2026-12-11 POS custom jersey, selling above the price (no migration, deployed with this commit): new pad key "বেশি/পিস" (Extra/pc, per design; `unitExtras` in `CustomRegister.tsx`). The slip, the saved screen, the order list and the online order drawer show how much was taken above (or, in POS, below) the price:
   always `final_price` − `estimated_price` (`over` in GET `api/admin/pos/custom`), nothing extra is stored. Not on the receipt (the customer gets a copy). Typed price / extra no longer count in the total under "Mockup first" (it was never saved there).
   Checked: tsc, eslint, sums and saving in Chrome (1366 + 390 px) with a mocked API outside the admin shell; the online drawer not seen in a browser.

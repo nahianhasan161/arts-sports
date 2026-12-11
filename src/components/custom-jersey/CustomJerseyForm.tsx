@@ -51,6 +51,7 @@ import { fabricPicture } from "@/lib/custom-jersey/fabric-pictures";
 import { DESIGN_ACCEPT } from "@/lib/custom-jersey/files";
 import { DEFAULT_PRICING, FABRIC_CATEGORIES, JERSEY_TYPES, LOGO_TYPES, SPORTS, type Collar, type Fabric, type FabricCategory, type LogoType, type CustomJerseyConfig, type JerseyTemplate, type RosterRow, type Sleeve, type Sport, type UploadedFile } from "@/lib/custom-jersey/types";
 import { JerseyPreview, svgToPng } from "./JerseyPreview";
+import { DesignPreview, type PreviewItem } from "./DesignPreview";
 import { RosterEditor } from "./RosterEditor";
 import { SizeChartButton } from "./SizeChart";
 import { BOYS_CHART_SIZES } from "@/lib/custom-jersey/size-chart";
@@ -227,6 +228,9 @@ export function CustomJerseyForm() {
   const [sport, setSport] = useState<Sport>("football");
   const [files, setFiles] = useState<UploadedFile[]>([]);
   const [uploading, setUploading] = useState(false);
+  // Pictures still on their way up: the summary shows them straight away.
+  const [pending, setPending] = useState<PreviewItem[]>([]);
+  const [previewKey, setPreviewKey] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
 
   const [templateId, setTemplateId] = useState<string | null>(null);
@@ -372,15 +376,28 @@ export function CustomJerseyForm() {
     if (!list?.length) return;
     setUploading(true);
     setError(null);
+    const batch = Array.from(list)
+      .slice(0, 10 - files.length)
+      .map((file) => ({ file, url: file.type.startsWith("image/") ? URL.createObjectURL(file) : null }));
+    const waiting = batch.flatMap(({ file, url }) => (url ? [{ key: url, src: url, name: file.name, uploading: true }] : []));
+    setPending(waiting);
+    if (waiting[0]) setPreviewKey(waiting[0].key);
+    const stored = new Set<string>();
     try {
-      for (const file of Array.from(list).slice(0, 10 - files.length)) {
+      for (const { file, url } of batch) {
         const uploaded = await uploadFile(file, "design");
-        if (file.type.startsWith("image/")) previewUrls.set(uploaded.path, URL.createObjectURL(file));
+        if (url) {
+          previewUrls.set(uploaded.path, url);
+          stored.add(url);
+          setPending((prev) => prev.filter((x) => x.key !== url));
+        }
         setFiles((prev) => [...prev, { path: uploaded.path, name: uploaded.name, mime: uploaded.mime, size: uploaded.size, kind: "design" }]);
       }
     } catch (err) {
       setError({ text: err instanceof Error ? err.message : t("customJersey.errors.generic"), at: "cj-design" });
     } finally {
+      for (const { url } of batch) if (url && !stored.has(url)) URL.revokeObjectURL(url);
+      setPending([]);
       setUploading(false);
     }
   };
@@ -509,8 +526,14 @@ export function CustomJerseyForm() {
   const plus = (n: number | undefined) => (n && n > 0 ? t("home.cj.perPiece", { price: money(n) }) : t("customJersey.options.free"));
 
 
-  // Pictures to show in the summary when the customer brings their own design.
-  const pictures = files.map((f) => (f.design_id ? f.path : previewUrls.get(f.path))).filter((src): src is string => Boolean(src));
+  // What the summary shows when the customer brings their own design.
+  const previewItems: PreviewItem[] = [
+    ...files.map((f) => {
+      const src = (f.design_id ? f.path : previewUrls.get(f.path)) ?? null;
+      return { key: src ?? f.path, src, name: f.name };
+    }),
+    ...pending,
+  ];
 
   // The price groups in order, then fabrics without one. No headings when no fabric has a group.
   const fabricGroups = [...FABRIC_CATEGORIES, null]
@@ -1049,22 +1072,11 @@ export function CustomJerseyForm() {
               <h2 className="font-display text-lg font-bold">{t("home.cj.summary.title")}</h2>
               <span className="text-xs font-semibold text-white/80 tabular-nums">{t("home.cj.summary.pieces", { count: num(pieces) })}</span>
             </div>
-            <div className="relative mt-3 h-44 flex items-center justify-center">
+            <div className={`relative mt-3 flex items-center justify-center ${source === "upload" && previewItems.length > 0 ? "" : "h-44"}`}>
               {source === "template" && template ? (
                 <JerseyPreview {...previewProps} side={side} className="h-full w-auto drop-shadow-[0_20px_30px_rgba(0,0,0,0.45)]" />
-              ) : pictures.length > 0 ? (
-                <div className="h-full flex items-center gap-2">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={pictures[0]} alt="" className="h-full aspect-square object-cover rounded-xl shadow-xl ring-2 ring-white/20" />
-                  {pictures.length > 1 && (
-                    <div className="flex flex-col gap-2 h-full">
-                      {pictures.slice(1, 3).map((src) => (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img key={src} src={src} alt="" className="h-[calc(50%-4px)] aspect-square object-cover rounded-lg ring-1 ring-white/20" />
-                      ))}
-                    </div>
-                  )}
-                </div>
+              ) : source === "upload" && previewItems.length > 0 ? (
+                <DesignPreview items={previewItems} selected={previewKey} onSelect={setPreviewKey} />
               ) : (
                 <div className="h-full flex flex-col items-center justify-center gap-1">
                   <JerseyPreview pattern="plain" colors={["#334155", "#475569", "#94a3b8"]} side="back" sleeve={sleeve} number="10" className="h-32 w-auto opacity-60" />

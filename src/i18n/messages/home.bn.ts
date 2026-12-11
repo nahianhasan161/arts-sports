@@ -169,6 +169,7 @@ export const homeBn: HomeMessages = {
       empty: "আপনার ডিজাইন এখানে দেখা যাবে",
       pieces: "{count} পিস",
       files: "{count}টা ছবি যোগ হয়েছে",
+      zoom: "ছবি বড় করে দেখুন",
       help: "সাহায্য লাগবে? কল করুন",
       private: "আপনার file গোপন থাকে। শুধু আমাদের ডিজাইনার দেখে।",
     },

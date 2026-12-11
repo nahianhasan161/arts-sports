@@ -171,6 +171,7 @@ export const homeEn = {
       empty: "Your design shows up here",
       pieces: "{count} pcs",
       files: "{count} pictures added",
+      zoom: "Enlarge the picture",
       help: "Need help? Call",
       private: "Your files are private. Only our designers see them.",
     },

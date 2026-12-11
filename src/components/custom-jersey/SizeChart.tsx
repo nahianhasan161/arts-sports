@@ -87,7 +87,7 @@ function ChartTable({ title, sub, sizes }: { title: string; sub: string; sizes: 
   );
 }
 
-/** The chart as a section of /custom-jersey, above the order form. */
+/** The chart as a section of /custom-jersey, at the end of the page. */
 export function SizeChartSection() {
   const { t } = useT();
   return (

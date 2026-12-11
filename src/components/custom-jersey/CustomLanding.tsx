@@ -105,7 +105,7 @@ export function CustomHero({ startPrice, advancePercent, normalDays, freeRevisio
 
 export function CustomSteps({ advancePercent }: { advancePercent: number }) {
   return (
-    <section className="max-w-container-max mx-auto px-4 sm:px-6 pt-10 sm:pt-14 w-full">
+    <section className="max-w-container-max mx-auto px-4 sm:px-6 pt-14 sm:pt-20 w-full">
       <HowItWorks advancePercent={advancePercent} compact />
     </section>
   );
