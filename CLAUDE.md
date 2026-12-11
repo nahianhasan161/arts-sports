@@ -40,7 +40,7 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
   `server.ts` (`getSupabaseServerClient`), `service.ts` (`getServiceSupabase`, bypasses RLS, server only),
   `lib/admin/supabase.ts` (`getAdminSupabase`)
 - Website orders (2026-12-12): list `app/admin/online/orders/page.tsx` (Active / Rejected-cancelled), record page `orders/[id]` (`components/admin/orders/OrderRecord.tsx`, API `api/admin/orders/[id]`),
-  Reject / Bring back `OrderActions.tsx` → `api/admin/order-confirmation` → SQL `admin_set_order_confirmation` (`20261212100000`: reject cancels + frees stock), new-order bell `OrderBell.tsx` (browser → Supabase, no Worker), text `admin.orders.*`.
+  Reject / Bring back `OrderActions.tsx` → `api/admin/order-confirmation` → SQL `admin_set_order_confirmation` (`20261212100000`, applied live 2026-12-12: reject cancels + frees stock), new-order bell `OrderBell.tsx` (browser → Supabase, no Worker), text `admin.orders.*`.
 - Payments: `lib/payments/` (gateway interface in `gateway/`, UnivaPayment impl, `state-machine.ts`)
 - Courier: `lib/courier/` (Steadfast, Pathao). Tracking: `lib/tracking/` (`events.ts` browser fan-out to Meta/GA4/GTM dataLayer/TikTok/Pinterest,
   `server.ts` server events to Meta CAPI/TikTok/Pinterest/GA4 MP, ids + event names in `config.ts`; tags in `components/seo/Pixels.tsx`, off under /admin and on localhost).
