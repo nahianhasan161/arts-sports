@@ -28,6 +28,17 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 
 ## In Progress 
 
+- **Cancel / return a website order from anywhere 2026-12-12** (owner): one dialog `components/admin/orders/CancelReturn.tsx` (`OrderFixDialog`, text `admin.orderFix.*`).
+  Order page (`OrderRecord`): "Cancel order" while not sent, "Return items" once sent. Cancellations and Returns lists: "New cancellation" / "New return" open an order picker
+  (newest first, status chips, pages, search by number / mobile / name = new `q` on GET `api/admin/orders`), then the form. Cancel = create + approve + execute in one go (untick = request only);
+  refund defaults to what was paid online (`/api/orders/<id>/financials` `refundable_now`). API `api/admin/cancellations`: POST refuses unknown / sent / already cancelled orders and a second open
+  cancellation; execute now refunds first, then cancels, and records 'executed' only after it worked (it used to mark executed first). The list's Execute now sends the typed refund (it was dropped), "Cancel" on executed rows (always refused) became "Withdraw" on approved ones.
+  Migration `20261212130000_order_cancel_apply.sql` (**not applied live**): cancel + void unpaid links + free held stock in one transaction; before it, execute falls back to the old way (stock stays held) and says so.
+  Checked: tsc, eslint, build, the SQL on PGlite with stub tables (cancel, sent refused, rerun). Not checked: any screen in a browser (admin needs sign-in), a real refund.
+- **Bulk actions in admin: orders + AI 2026-12-12** (owner asked; no migration, not committed yet): shared kit `components/admin/bulk/Bulk.tsx` (`useSelection`, `useBulkRunner` = one row per request from the browser, progress, Stop, "not done" list; AI stops at the daily limit), floating `BulkBar`, text `admin.bulk.*`.
+  Website orders (`/admin/online/orders`): tick boxes + Confirm (sends the usual confirmed message), Set status, Book courier (auto rule), Reject (same dialog, one reason for all, optional block; `rejectMany` in `OrderActions.tsx`), CSV of the ticked orders. Rejected / cancelled / already-done rows are skipped.
+  Products list: "AI: search text" (new POST `action: "write"` on `api/admin/products/[id]/seo`, saves at once as `source: "ai"`, keeps hand-typed text unless ticked) and "AI: description" (POST `{ save: true }` on `.../describe`, only fills an empty description, guarded against a staff edit meanwhile). Media library: tick boxes, "select photos without alt", "AI: alt text".
+  Checked: tsc, eslint (no new warnings), build. Not checked: any of it in a browser (admin needs sign-in) or against the live AI / courier.
 - **Website orders: alerts, reject, order page 2026-12-12** (owner): (1) bell in both admin top bars (`components/admin/orders/OrderBell.tsx`): count, chime, toast, and the computer's pop-up once allowed; it asks Supabase from the browser
   every 30 s (2 min in a hidden tab), so the Worker is not used. Only while an admin tab is open; no phone push (needs web push or Telegram, not built). Custom jersey requests too.
   (2) Reject asks why (fake / test / customer / duplicate / other, note, optional blacklist; `OrderActions.tsx`), the list shows "Active" by default and keeps rejected / cancelled apart (`?scope=` on GET `api/admin/orders`, which now also honours `order_id`).

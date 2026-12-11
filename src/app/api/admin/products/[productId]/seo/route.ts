@@ -15,6 +15,8 @@ import { pingIndexNow } from "@/lib/seo/indexnow";
  *
  * GET                                  -> { seo, preview, aiEnabled }
  * POST { action: "suggest" }           -> { suggestion }  AI text, not saved (the SEO tab's "Write with AI")
+ * POST { action: "write", overwrite? } -> { ok, skipped? }  AI text written and saved now
+ *   (bulk action on the products list). Hand-typed text is kept unless `overwrite`.
  * POST { action: "saved", seo?, reset? }
  *   Called by the product form after every save. `seo` = text staff typed
  *   (stored as manual, the AI leaves it alone); `reset` = back to automatic.
@@ -72,7 +74,7 @@ export async function POST(request: Request, { params }: Params) {
   try {
     const { user } = await requirePermission("products.manage");
     const { productId } = await params;
-    const body = (await request.json().catch(() => ({}))) as { action?: string; seo?: unknown; reset?: boolean };
+    const body = (await request.json().catch(() => ({}))) as { action?: string; seo?: unknown; reset?: boolean; overwrite?: boolean };
     const db = getServiceSupabase(user);
     const input = await loadInput(db, productId);
     if (!input) return NextResponse.json({ error: "Product not found" }, { status: 404 });
@@ -94,6 +96,33 @@ export async function POST(request: Request, { params }: Params) {
       }
       if (!suggestion) return NextResponse.json({ error: "The AI writer could not write this one. Try again, or type the text." }, { status: 502 });
       return NextResponse.json({ suggestion });
+    }
+
+    if (body.action === "write") {
+      // Bulk "AI: search text" on the products list: written and saved now.
+      if (product.seo === undefined) return NextResponse.json({ error: MISSING_COLUMN }, { status: 409 });
+      if (!isAiSeoConfigured()) {
+        return NextResponse.json(
+          { error: "The AI writer is off. Set CLOUDFLARE_AI_ACCOUNT_ID + CLOUDFLARE_AI_TOKEN (or ANTHROPIC_API_KEY) to turn it on." },
+          { status: 503 },
+        );
+      }
+      if ((product.seo as StoredSeo | null)?.source === "manual" && body.overwrite !== true) {
+        return NextResponse.json({ ok: true, skipped: "manual" });
+      }
+      let written;
+      try {
+        written = await writeProductSeo(product, ctx);
+      } catch (err) {
+        if (err instanceof AiLimitError) return NextResponse.json({ error: err.message }, { status: 429 });
+        throw err;
+      }
+      if (!written) return NextResponse.json({ error: "The AI writer could not write this one. Try again, or type the text." }, { status: 502 });
+      await store(db, productId, { ...written, source: "ai", input_hash: seoInputHash(product, ctx), generated_at: new Date().toISOString() });
+      if (product.status === "published" && !product.deleted_at && product.slug) {
+        after(() => pingIndexNow([`/products/${encodeURIComponent(product.slug)}`]));
+      }
+      return NextResponse.json({ ok: true });
     }
 
     if (body.action !== "saved") return NextResponse.json({ error: "Unknown action" }, { status: 400 });

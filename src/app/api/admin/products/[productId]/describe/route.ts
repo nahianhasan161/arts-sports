@@ -5,6 +5,7 @@ import { getServiceSupabase } from "@/lib/supabase/service";
 import { loadSeoInput } from "@/lib/seo/product-input";
 import { isAiSeoConfigured, writeProductCopy } from "@/lib/seo/ai-writer";
 import { AiLimitError } from "@/lib/ai/cloudflare";
+import { sanitizeProductHtml } from "@/lib/admin/rich-text";
 
 /**
  * POST { what?: "description" | "specs" | "both", note?, specs? } -> { html?, specs? }
@@ -12,6 +13,10 @@ import { AiLimitError } from "@/lib/ai/cloudflare";
  * main photo, its facts and what staff typed in the AI box (`note`). `specs`
  * = the rows in the form now (maybe unsaved). Nothing is saved: the form puts
  * the answer in the editor and staff save as usual. No body = description only.
+ *
+ * POST { save: true } -> { ok, skipped? }  Bulk "AI: description" on the
+ * products list: description only, written and saved, and only when the
+ * product has none (an existing one is never replaced from the list).
  */
 type Params = { params: Promise<{ productId: string }> };
 
@@ -19,6 +24,12 @@ interface Body {
   what?: unknown;
   note?: unknown;
   specs?: unknown;
+  save?: unknown;
+}
+
+/** True when a stored description has no words in it (empty editor = "<p></p>"). */
+function isEmptyHtml(html: string | null | undefined): boolean {
+  return !(html ?? "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").trim();
 }
 
 export async function POST(request: Request, { params }: Params) {
@@ -32,7 +43,8 @@ export async function POST(request: Request, { params }: Params) {
       );
     }
     const body = ((await request.json().catch(() => ({}))) ?? {}) as Body;
-    const what = body.what === "specs" || body.what === "both" ? body.what : "description";
+    const save = body.save === true;
+    const what = save ? "description" : body.what === "specs" || body.what === "both" ? body.what : "description";
     const note = typeof body.note === "string" ? body.note.trim().slice(0, 2000) : "";
     const currentSpecs = Array.isArray(body.specs)
       ? body.specs
@@ -43,12 +55,14 @@ export async function POST(request: Request, { params }: Params) {
           .map((s) => ({ key: s.key.slice(0, 80), value: s.value.slice(0, 200) }))
       : undefined;
 
-    const input = await loadSeoInput(getServiceSupabase(user), productId);
+    const db = getServiceSupabase(user);
+    const input = await loadSeoInput(db, productId);
     if (!input) return NextResponse.json({ error: "Product not found" }, { status: 404 });
+    if (save && !isEmptyHtml(input.product.description)) return NextResponse.json({ ok: true, skipped: "has_description" });
     const hasPhoto = Boolean(input.product.images?.some((u) => typeof u === "string" && u));
     if (!hasPhoto && !note) {
       return NextResponse.json(
-        { error: "Add a photo and save, or write a few words about the product in the AI box." },
+        { error: save ? "No photo yet: add one, or open the product and write a few words in the AI box." : "Add a photo and save, or write a few words about the product in the AI box." },
         { status: 400 },
       );
     }
@@ -65,6 +79,16 @@ export async function POST(request: Request, { params }: Params) {
       throw err;
     }
     if (!out) return NextResponse.json({ error: "The AI could not write this one. Try again, or type the text." }, { status: 502 });
+    if (save) {
+      if (!out.html) return NextResponse.json({ error: "The AI could not write this one. Try again, or type the text." }, { status: 502 });
+      // Only while still empty: staff may have typed one while the AI was writing.
+      const before = input.product.description ?? null;
+      const update = db.from("products").update({ description: sanitizeProductHtml(out.html) }).eq("id", productId);
+      const { data: done, error } = await (before === null ? update.is("description", null) : update.eq("description", before)).select("id");
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      if (!done?.length) return NextResponse.json({ ok: true, skipped: "has_description" });
+      return NextResponse.json({ ok: true });
+    }
     return NextResponse.json(out);
   } catch (error) {
     return handleAdminError(error);

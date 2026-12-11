@@ -4,13 +4,15 @@ import React, { useEffect, useState } from "react";
 import { OrderOpsPanel, CONFIRMATION_LABEL, RISK_STYLE, type OrderOps } from "@/components/admin/OrderOpsPanel";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { Search, Package, ChevronDown, ChevronRight, Plus, Truck, Ban, RotateCcw, ExternalLink } from "lucide-react";
+import { Search, Package, ChevronDown, ChevronRight, Plus, Truck, Ban, RotateCcw, ExternalLink, CheckCircle2, Download } from "lucide-react";
 import { useT } from "@/i18n/client";
 import { useOrderActions } from "@/components/admin/orders/OrderActions";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PaymentTransactionsTable } from "@/components/admin/payments/PaymentTransactionsTable";
 import { ManualOrderForm } from "@/components/admin/orders/ManualOrderForm";
 import { PeriodSelect, inPeriod, type Period } from "@/components/admin/filters/period";
+import { useConfirm } from "@/components/ui/confirm";
+import { AllCheck, BulkBar, RowCheck, bulkBtn, bulkBtnDanger, downloadCsv, send, useBulkRunner, useIds, useSelection } from "@/components/admin/bulk/Bulk";
 
 interface OrderItem {
   id: string;
@@ -190,7 +192,84 @@ export default function AdminOrders() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchQuery, statusFilter, period, methodFilter, scope]);
 
-  const { reject, reopen, dialog } = useOrderActions(() => void fetchOrders());
+  const ids = useIds(orders);
+  const sel = useSelection(ids);
+  const runner = useBulkRunner();
+  const ask = useConfirm();
+  const { reject, rejectMany, reopen, dialog } = useOrderActions(
+    () => void fetchOrders(),
+    (r) => {
+      // Shown in the same bar as the other bulk actions.
+      // Rejected / cancelled ones were left out of the dialog: they count as skipped.
+      runner.report(t("admin.bulk.orders.labelReject"), sel.count, r.ok, Math.max(0, sel.count - r.total), r.failed.map((f) => ({ name: f.id, error: f.error })));
+      sel.clear();
+    },
+  );
+  const picked = () => orders.filter((o) => sel.has(o.id));
+  const isClosed = (o: AdminOrderRow) => o.status === "cancelled" || o.confirmation_status === "rejected";
+
+  const bulkConfirm = async () => {
+    const list = picked();
+    if (!(await ask({ title: t("admin.bulk.orders.confirmAsk", { n: list.length }), description: t("admin.bulk.orders.confirmText"), confirmText: t("admin.bulk.orders.confirm") }))) return;
+    await runner.run(t("admin.bulk.orders.labelConfirm"), list, (o) => o.id, async (o) => {
+      if (isClosed(o) || o.confirmation_status === "confirmed") return "skipped";
+      const r = await send("/api/admin/order-confirmation", { order_id: o.id, decision: "confirmed", via: "call" });
+      return r.ok ? "ok" : { error: r.error };
+    });
+    sel.clear();
+    void fetchOrders();
+  };
+
+  const bulkStatus = async (status: string) => {
+    const list = picked();
+    const name = statusOptions.find((x) => x.value === status)?.label ?? status;
+    if (!(await ask({ title: t("admin.bulk.orders.statusAsk", { n: list.length, status: name }), description: t("admin.bulk.orders.statusText"), confirmText: name }))) return;
+    await runner.run(t("admin.bulk.orders.labelStatus", { status: name }), list, (o) => o.id, async (o) => {
+      if (isClosed(o) || o.status === status) return "skipped";
+      const r = await send("/api/admin/orders", { id: o.id, status }, "PUT");
+      return r.ok ? "ok" : { error: r.error };
+    });
+    sel.clear();
+    void fetchOrders();
+  };
+
+  const bulkBook = async () => {
+    const list = picked();
+    if (!(await ask({ title: t("admin.bulk.orders.bookAsk", { n: list.length }), description: t("admin.bulk.orders.bookText"), confirmText: t("admin.bulk.orders.book") }))) return;
+    await runner.run(t("admin.bulk.orders.labelBook"), list, (o) => o.id, async (o) => {
+      if (isClosed(o) || o.courier_consignment_id) return "skipped";
+      const r = await send("/api/admin/courier", { order_id: o.id });
+      return r.ok ? "ok" : { error: r.error };
+    });
+    sel.clear();
+    void fetchOrders();
+  };
+
+  const bulkCsv = () => {
+    const list = picked();
+    const head = ["Order", "Date", "Customer", "Phone", "Address", "Thana", "District", "City", "Items", "Pieces", "Subtotal", "Delivery", "Total", "Payment", "Status", "Confirmation", "Courier", "Consignment"];
+    const rows = list.map((o) => [
+      o.id,
+      new Date(o.created_at).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" }),
+      o.customer_name,
+      o.customer_phone,
+      o.delivery_address,
+      o.thana ?? "",
+      o.district ?? "",
+      o.city,
+      (o.order_items ?? []).map((i) => `${i.title}${i.size ? ` (${i.size}${i.color ? `, ${i.color}` : ""})` : ""} x${i.quantity}`).join("; "),
+      (o.order_items ?? []).reduce((n, i) => n + i.quantity, 0),
+      o.subtotal,
+      o.shipping_fee,
+      o.total_amount,
+      o.payment_method,
+      o.status,
+      o.confirmation_status ?? "",
+      o.courier ?? "",
+      o.courier_consignment_id ?? "",
+    ]);
+    downloadCsv(`orders-${new Date().toISOString().slice(0, 10)}.csv`, [head, ...rows]);
+  };
 
   const updateOrderStatus = async (id: string, status: string) => {
     setUpdatingId(id);
@@ -310,6 +389,9 @@ export default function AdminOrders() {
           <table className="w-full">
             <thead className="bg-surface-subtle">
               <tr>
+                <th className="w-10 pl-4 py-3">
+                  <AllCheck sel={sel} />
+                </th>
                 <th className="text-left text-xs font-semibold text-text-muted uppercase tracking-wider px-4 py-3">
                   Order ID
                 </th>
@@ -337,6 +419,9 @@ export default function AdminOrders() {
               {loading ? (
                 Array.from({ length: 6 }).map((_, i) => (
                   <tr key={i} className="border-b border-border-light last:border-b-0">
+                    <td className="pl-4 py-3">
+                      <Skeleton className="h-4 w-4" />
+                    </td>
                     <td className="px-4 py-3">
                       <Skeleton className="h-4 w-28" />
                     </td>
@@ -363,7 +448,7 @@ export default function AdminOrders() {
               ) : orders.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={8}
                     className="text-center py-12 text-text-muted text-sm"
                   >
                     No orders found.
@@ -375,7 +460,10 @@ export default function AdminOrders() {
                   // its items AND its transactions, and an arrow returning two
                   // elements without one is a syntax error.
                   <React.Fragment key={order.id}>
-                    <tr className="border-b border-border-light last:border-b-0">
+                    <tr className={`border-b border-border-light last:border-b-0 ${sel.has(order.id) ? "bg-primary/5" : ""}`}>
+                      <td className="pl-4 py-3 align-top">
+                        <RowCheck checked={sel.has(order.id)} onChange={() => sel.toggle(order.id)} label={t("admin.bulk.select", { name: order.id })} className="mt-0.5" />
+                      </td>
                       <td className="px-4 py-3 text-sm font-medium text-on-surface">
                         <Link href={`/admin/online/orders/${encodeURIComponent(order.id)}`} className="inline-flex items-center gap-1 text-primary hover:underline" title={t("admin.orders.page.open")}>
                           {order.id}
@@ -504,7 +592,7 @@ export default function AdminOrders() {
                     {/* Expanded Order Items */}
                     {expandedOrders.has(order.id) && order.order_items && (
                       <tr className="bg-surface-subtle/30">
-                        <td colSpan={7} className="px-4 py-3">
+                        <td colSpan={8} className="px-4 py-3">
                           <div className="mb-4">
                             <OrderOpsPanel order={order} onChanged={fetchOrders} onReject={() => reject(order)} />
                           </div>
@@ -568,6 +656,36 @@ export default function AdminOrders() {
         </div>
       </div>
       {dialog}
+      {/* Room so the floating bar never covers the last row. */}
+      {sel.count > 0 && <div className="h-24" aria-hidden />}
+      <BulkBar sel={sel} runner={runner}>
+        <button type="button" onClick={() => void bulkConfirm()} disabled={runner.busy} className={bulkBtn}>
+          <CheckCircle2 className="w-3.5 h-3.5" /> {t("admin.bulk.orders.confirm")}
+        </button>
+        <select
+          value=""
+          disabled={runner.busy}
+          onChange={(e) => e.target.value && void bulkStatus(e.target.value)}
+          aria-label={t("admin.bulk.orders.status")}
+          className={`${bulkBtn} bg-surface-card pr-2`}
+        >
+          <option value="">{t("admin.bulk.orders.status")}</option>
+          {statusOptions.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+        <button type="button" onClick={() => void bulkBook()} disabled={runner.busy} className={bulkBtn}>
+          <Truck className="w-3.5 h-3.5" /> {t("admin.bulk.orders.book")}
+        </button>
+        <button type="button" onClick={bulkCsv} disabled={runner.busy} className={bulkBtn}>
+          <Download className="w-3.5 h-3.5" /> {t("admin.bulk.orders.csv")}
+        </button>
+        <button type="button" onClick={() => rejectMany(picked().filter((o) => !isClosed(o)))} disabled={runner.busy || picked().every(isClosed)} className={bulkBtnDanger}>
+          <Ban className="w-3.5 h-3.5" /> {t("admin.bulk.orders.reject")}
+        </button>
+      </BulkBar>
     </div>
   );
 }

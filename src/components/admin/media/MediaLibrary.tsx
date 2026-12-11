@@ -12,6 +12,7 @@ import {
   List,
   Loader2,
   Search,
+  Sparkles,
   Star,
   X,
 } from "lucide-react";
@@ -27,6 +28,9 @@ import StorageAnalytics from "./StorageAnalytics";
 import MediaDetailPanel from "./MediaDetailPanel";
 import UploadDropzone from "./UploadDropzone";
 import { appendImageFiles, optimizeImageFiles } from "@/lib/media/client-optimize";
+import { useConfirm } from "@/components/ui/confirm";
+import { useT } from "@/i18n/client";
+import { AllCheck, BulkBar, RowCheck, bulkBtn, isLimit, send, useBulkRunner, useIds, useSelection } from "@/components/admin/bulk/Bulk";
 
 /**
  * Cross-product media library.
@@ -314,6 +318,35 @@ export default function MediaLibrary() {
 
   const allItems: MediaItem[] = [...page.items, ...staged];
 
+  // Bulk AI alt text for ticked photos, one photo per request.
+  const { t } = useT();
+  const ask = useConfirm();
+  const ids = useIds(allItems);
+  const sel = useSelection(ids);
+  const runner = useBulkRunner();
+
+  const selectNoAlt = () => {
+    const list = allItems.filter((i) => !i.alt_text?.trim()).map((i) => i.id);
+    if (list.length === 0) setNotice(t("admin.bulk.ai.noAlt"));
+    sel.set(list);
+  };
+
+  const bulkAlt = async () => {
+    const list = allItems.filter((i) => sel.has(i.id));
+    if (!(await ask({ title: t("admin.bulk.ai.altAsk", { n: list.length }), description: t("admin.bulk.ai.altText"), confirmText: t("admin.bulk.ai.alt") }))) return;
+    await runner.run(t("admin.bulk.ai.altLabel"), list, (i) => i.file_name, async (item) => {
+      const r = await send(`/api/admin/media/${item.id}/describe`, {
+        url: item.url,
+        productName: products.find((p) => p.id === item.product_id)?.title ?? null,
+      });
+      if (!r.ok || typeof r.data.alt !== "string") return { error: r.error, stop: isLimit(r.status) };
+      if (item.unattached) await patchStaged(item.id, { alt_text: r.data.alt });
+      else await patchItem(item.id, { alt_text: r.data.alt });
+      return "ok";
+    });
+    sel.clear();
+  };
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
@@ -419,6 +452,21 @@ export default function MediaLibrary() {
           Missing alt
         </button>
 
+        <button
+          type="button"
+          onClick={selectNoAlt}
+          disabled={allItems.length === 0}
+          className="inline-flex items-center gap-1 px-2 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-lg border border-border-light text-text-muted hover:text-on-surface disabled:opacity-40"
+        >
+          <Sparkles className="w-3 h-3" /> {t("admin.bulk.ai.selectNoAlt")}
+        </button>
+
+        {allItems.length > 0 && (
+          <label className="inline-flex items-center gap-1.5 px-2 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-muted cursor-pointer">
+            <AllCheck sel={sel} /> {t("admin.bulk.selectAll")}
+          </label>
+        )}
+
         <div className="flex border border-border-light rounded-lg overflow-hidden">
           <button
             type="button"
@@ -517,34 +565,31 @@ export default function MediaLibrary() {
             <>
               {view === "grid" ? (
                 <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
-                  {page.items.map((item) => (
-                    <li key={item.id}>
+                  {allItems.map((item) => (
+                    <li key={item.id} className="relative">
                       <MediaCard
                         item={item}
-                        selected={selected?.id === item.id}
+                        selected={selected?.id === item.id || sel.has(item.id)}
                         onSelect={() => setSelected(item)}
                       />
-                    </li>
-                  ))}
-                  {staged.map((item) => (
-                    <li key={item.id}>
-                      <MediaCard
-                        item={item}
-                        selected={selected?.id === item.id}
-                        onSelect={() => setSelected(item)}
-                      />
+                      <span className="absolute left-1 top-1 flex rounded bg-surface-card/90 p-1">
+                        <RowCheck checked={sel.has(item.id)} onChange={() => sel.toggle(item.id)} label={t("admin.bulk.select", { name: item.file_name })} className="block" />
+                      </span>
                     </li>
                   ))}
                 </ul>
               ) : (
                 <ul className="flex flex-col divide-y divide-border-light border border-border-light rounded-lg overflow-hidden">
                   {allItems.map((item) => (
-                    <li key={item.id}>
+                    <li key={item.id} className="flex items-center">
+                      <span className="pl-3">
+                        <RowCheck checked={sel.has(item.id)} onChange={() => sel.toggle(item.id)} label={t("admin.bulk.select", { name: item.file_name })} className="block" />
+                      </span>
                       <button
                         type="button"
                         onClick={() => setSelected(item)}
                         className={`w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-surface-subtle ${
-                          selected?.id === item.id ? "bg-surface-subtle" : ""
+                          selected?.id === item.id || sel.has(item.id) ? "bg-surface-subtle" : ""
                         }`}
                       >
                         <div className="relative w-10 h-10 rounded overflow-hidden bg-surface-subtle shrink-0">
@@ -642,6 +687,13 @@ export default function MediaLibrary() {
           />
         )}
       </div>
+
+      {sel.count > 0 && <div className="h-24" aria-hidden />}
+      <BulkBar sel={sel} runner={runner}>
+        <button type="button" onClick={() => void bulkAlt()} disabled={runner.busy} className={bulkBtn}>
+          <Sparkles className="w-3.5 h-3.5" /> {t("admin.bulk.ai.alt")}
+        </button>
+      </BulkBar>
     </div>
   );
 }
@@ -673,7 +725,7 @@ function MediaCard({
           unoptimized
         />
         {item.is_primary && (
-          <span className="absolute top-1 left-1 bg-primary text-primary-foreground text-[9px] font-bold uppercase px-1.5 py-0.5 rounded">
+          <span className="absolute top-1 left-8 bg-primary text-primary-foreground text-[9px] font-bold uppercase px-1.5 py-0.5 rounded">
             Primary
           </span>
         )}

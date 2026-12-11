@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Search,
   Plus,
@@ -16,6 +16,7 @@ import {
   Eye,
   EyeOff,
   Truck,
+  Sparkles,
 } from "lucide-react";
 import { ProductFormModal } from "@/components/admin/products/ProductFormModal";
 import { ProductImport } from "@/components/admin/products/ProductImport";
@@ -23,6 +24,9 @@ import { LIST_VIEWS, Thumb, UpdatedAgo, ViewToggle, type ListView } from "@/comp
 import { useUrlState } from "@/lib/url-state";
 import { flattenCategoryTree } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useConfirm } from "@/components/ui/confirm";
+import { useT } from "@/i18n/client";
+import { AllCheck, BulkBar, RowCheck, bulkBtn, isLimit, send, useBulkRunner, useIds, useSelection } from "@/components/admin/bulk/Bulk";
 import {
   PRODUCT_GENDERS,
   PRODUCT_GENDER_LABELS,
@@ -271,6 +275,52 @@ export default function AdminProducts() {
     fetchPromotions();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Bulk AI writing for ticked products, one product per request.
+  const { t } = useT();
+  const ask = useConfirm();
+  const ids = useIds(products);
+  const sel = useSelection(ids);
+  const runner = useBulkRunner();
+  const overwriteRef = useRef(false);
+  const picked = () => products.filter((p) => sel.has(p.id));
+
+  const bulkSeo = async () => {
+    const list = picked();
+    overwriteRef.current = false;
+    const ok = await ask({
+      title: t("admin.bulk.ai.seoAsk", { n: list.length }),
+      description: (
+        <>
+          {t("admin.bulk.ai.seoText")}
+          <label className="mt-3 flex items-center gap-2 text-sm text-on-surface">
+            <input type="checkbox" onChange={(e) => (overwriteRef.current = e.target.checked)} /> {t("admin.bulk.ai.seoOverwrite")}
+          </label>
+        </>
+      ),
+      confirmText: t("admin.bulk.ai.seo"),
+    });
+    if (!ok) return;
+    const overwrite = overwriteRef.current;
+    await runner.run(t("admin.bulk.ai.seoLabel"), list, (p) => p.title, async (p) => {
+      const r = await send(`/api/admin/products/${encodeURIComponent(p.id)}/seo`, { action: "write", overwrite });
+      if (!r.ok) return { error: r.error, stop: isLimit(r.status) || r.status === 409 };
+      return r.data.skipped ? "skipped" : "ok";
+    });
+    sel.clear();
+  };
+
+  const bulkDescribe = async () => {
+    const list = picked();
+    if (!(await ask({ title: t("admin.bulk.ai.descAsk", { n: list.length }), description: t("admin.bulk.ai.descText"), confirmText: t("admin.bulk.ai.desc") }))) return;
+    await runner.run(t("admin.bulk.ai.descLabel"), list, (p) => p.title, async (p) => {
+      const r = await send(`/api/admin/products/${encodeURIComponent(p.id)}/describe`, { save: true });
+      if (!r.ok) return { error: r.error, stop: isLimit(r.status) };
+      return r.data.skipped ? "skipped" : "ok";
+    });
+    sel.clear();
+    void fetchProducts();
+  };
 
   const parents = useMemo(() => categories.filter((c) => !c.parent_id), [categories]);
   const subCategories = useMemo(
@@ -572,7 +622,12 @@ export default function AdminProducts() {
       {/* Result count, visible whether or not the panel is open */}
       {!filtersOpen && (
         <div className="flex items-center justify-between">
-          <p className="text-xs text-text-muted">
+          <p className="flex items-center gap-2 text-xs text-text-muted">
+            {view === "cards" && products.length > 0 && !loading && (
+              <label className="inline-flex items-center gap-1.5 pr-2 mr-1 border-r border-border-light cursor-pointer">
+                <AllCheck sel={sel} /> {t("admin.bulk.selectAll")}
+              </label>
+            )}
             {loading ? (
               "Loading…"
             ) : (
@@ -619,11 +674,14 @@ export default function AdminProducts() {
               {products.map((product) => {
                 const stock = product.stock || 0;
                 return (
-                  <li key={product.id} className="group relative flex flex-col rounded-lg border border-border-light bg-surface-card overflow-hidden hover:border-primary/40">
+                  <li key={product.id} className={`group relative flex flex-col rounded-lg border bg-surface-card overflow-hidden hover:border-primary/40 ${sel.has(product.id) ? "border-primary ring-1 ring-primary" : "border-border-light"}`}>
+                    <span className="absolute left-1.5 top-1.5 z-10 flex rounded bg-surface-card/90 p-1">
+                      <RowCheck checked={sel.has(product.id)} onChange={() => sel.toggle(product.id)} label={t("admin.bulk.select", { name: product.title })} className="block" />
+                    </span>
                     <button type="button" onClick={() => openEditModal(product)} className="text-left flex flex-col flex-1" aria-label={`Edit ${product.title}`}>
                       <span className="relative block aspect-square">
                         <Thumb src={product.images?.[0]} className="absolute inset-0 w-full h-full" />
-                        <span className={`absolute top-1.5 left-1.5 inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold ${STATUS_STYLES[product.status ?? "draft"]}`}>{product.status ?? "draft"}</span>
+                        <span className={`absolute top-1.5 left-9 inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold ${STATUS_STYLES[product.status ?? "draft"]}`}>{product.status ?? "draft"}</span>
                         <span className="absolute top-1.5 right-1.5 flex flex-col items-end gap-1">
                           <span title="Our own stock" className={`min-w-7 px-1.5 h-6 text-xs rounded-full flex items-center justify-center font-semibold ${stock > LOW_STOCK ? "bg-green-100 text-green-700" : stock > 0 ? "bg-orange-100 text-orange-700" : "bg-red-100 text-red-700"}`}>{stock}</span>
                           <SupplierStock n={product.supplier_stock} />
@@ -666,6 +724,9 @@ export default function AdminProducts() {
           <table className="w-full">
             <thead className="bg-surface-subtle">
               <tr>
+                <th className="w-10 pl-4 py-3">
+                  <AllCheck sel={sel} />
+                </th>
                 <th className="text-left text-xs font-semibold text-text-muted uppercase tracking-wider px-4 py-3">
                   Product
                 </th>
@@ -696,6 +757,9 @@ export default function AdminProducts() {
               {loading ? (
                 Array.from({ length: 8 }).map((_, i) => (
                   <tr key={i} className="border-b border-border-light last:border-b-0">
+                    <td className="pl-4 py-3">
+                      <Skeleton className="h-4 w-4" />
+                    </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         <Skeleton className="w-10 h-10 rounded-lg" />
@@ -734,7 +798,7 @@ export default function AdminProducts() {
                 ))
               ) : products.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="text-center py-12">
+                  <td colSpan={9} className="text-center py-12">
                     <p className="text-text-muted text-sm">
                       {total === 0 && activeFilterCount > 0
                         ? "No products match these filters."
@@ -754,8 +818,11 @@ export default function AdminProducts() {
                 products.map((product) => (
                   <tr
                     key={product.id}
-                    className="border-b border-border-light last:border-b-0 hover:bg-surface-subtle/40"
+                    className={`border-b border-border-light last:border-b-0 hover:bg-surface-subtle/40 ${sel.has(product.id) ? "bg-primary/5" : ""}`}
                   >
+                    <td className="pl-4 py-3">
+                      <RowCheck checked={sel.has(product.id)} onChange={() => sel.toggle(product.id)} label={t("admin.bulk.select", { name: product.title })} />
+                    </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         {product.images?.[0] ? (
@@ -993,6 +1060,16 @@ export default function AdminProducts() {
           submitting={submitting}
         />
       )}
+
+      {sel.count > 0 && <div className="h-24" aria-hidden />}
+      <BulkBar sel={sel} runner={runner}>
+        <button type="button" onClick={() => void bulkSeo()} disabled={runner.busy} className={bulkBtn}>
+          <Sparkles className="w-3.5 h-3.5" /> {t("admin.bulk.ai.seo")}
+        </button>
+        <button type="button" onClick={() => void bulkDescribe()} disabled={runner.busy} className={bulkBtn}>
+          <Sparkles className="w-3.5 h-3.5" /> {t("admin.bulk.ai.desc")}
+        </button>
+      </BulkBar>
     </div>
   );
 }
