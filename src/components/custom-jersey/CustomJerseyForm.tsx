@@ -1,6 +1,7 @@
 "use client";
 
 import { browseDesigns } from "@/lib/custom-jersey/designs-browse";
+import { DESIGN_STEP_ID, PICK_DESIGN_EVENT } from "@/lib/custom-jersey/designs";
 import { getDeviceId } from "@/lib/tracking/attribution";
 import { identifyShopper, trackEvent, trackStep } from "@/lib/tracking/events";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -327,16 +328,26 @@ export function CustomJerseyForm() {
     }
   }, [started]);
 
-  // /custom-jersey?design=<id> (from the gallery's "Use this design") starts with that design picked.
+  // /custom-jersey?design=<id> (a design card's "Order this design") starts with that design added,
+  // and a card on this same page sends PICK_DESIGN_EVENT. Either way the design step is scrolled into view.
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get("design");
-    if (!id || !/^[0-9a-f-]{36}$/i.test(id)) return;
-    browseDesigns({ ids: [id] })
-      .then((json) => {
-        const d = (json.designs ?? [])[0] as GalleryDesign | undefined;
-        if (d) setFiles((prev) => (prev.some((x) => x.design_id === d.id) ? prev : [...prev, designFile(d)]));
-      })
-      .catch(() => {});
+    const toStep = () => document.getElementById(DESIGN_STEP_ID)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const pick = (id: string | null, scrollNow: boolean) => {
+      if (!id || !/^[0-9a-f-]{36}$/i.test(id)) return;
+      setSource("upload");
+      if (scrollNow) toStep();
+      browseDesigns({ ids: [id] })
+        .then((json) => {
+          const d = (json.designs ?? [])[0] as GalleryDesign | undefined;
+          if (d) setFiles((prev) => (prev.some((x) => x.design_id === d.id) ? prev : [...prev, designFile(d)]));
+          requestAnimationFrame(toStep);
+        })
+        .catch(() => {});
+    };
+    pick(new URLSearchParams(window.location.search).get("design"), false);
+    const onPick = (e: Event) => pick((e as CustomEvent<string>).detail, true);
+    window.addEventListener(PICK_DESIGN_EVENT, onPick);
+    return () => window.removeEventListener(PICK_DESIGN_EVENT, onPick);
   }, []);
 
   const templates = useMemo(() => (config?.templates ?? []).filter((x) => x.sport === sport), [config, sport]);

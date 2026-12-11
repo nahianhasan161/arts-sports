@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { HoverLink as Link } from "@/components/ui/HoverLink";
-import { ArrowRight, ChevronLeft, ChevronRight, EyeOff, Images, Pencil, Plus, Shirt, Sparkles, X } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, EyeOff, Images, Pencil, Plus, Shirt, Sparkles, X, ZoomIn } from "lucide-react";
 import { AllIcon, ChipIcon } from "@/components/ui/ChipIcon";
 import { SportCard } from "@/components/product/SportCard";
 import { frameFor, type SportFrame } from "@/lib/sport-frames";
 import { useT } from "@/i18n/client";
-import { categoryName, designImages, OTHER_CATEGORY, type DesignCategoryRow, type DesignRow } from "@/lib/custom-jersey/designs";
+import { categoryName, designImages, DESIGN_STEP_ID, OTHER_CATEGORY, PICK_DESIGN_EVENT, type DesignCategoryRow, type DesignRow } from "@/lib/custom-jersey/designs";
 
 /**
  * Storefront design catalogue: cards that open a photo viewer with an
@@ -19,7 +19,23 @@ import { categoryName, designImages, OTHER_CATEGORY, type DesignCategoryRow, typ
 // Staff edit mode only: the in-place editor is downloaded when a pencil / + is pressed.
 const DesignInlineEditor = dynamic(() => import("@/components/admin/custom-jersey/InlineEditors").then((m) => m.DesignInlineEditor), { ssr: false });
 
-export const orderHref = (id: string) => `/custom-jersey?design=${encodeURIComponent(id)}#order`;
+export const orderHref = (id: string) => `/custom-jersey?design=${encodeURIComponent(id)}#${DESIGN_STEP_ID}`;
+
+/**
+ * Click handler for "Order this design". Elsewhere the link opens the order
+ * form with the design added; on /custom-jersey, where the form is already
+ * open, it hands the design to the form (which adds it and scrolls to its
+ * design step) instead of a navigation the form would not notice.
+ */
+export function pickDesignClick(id: string) {
+  return (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    if (window.location.pathname !== "/custom-jersey" || !document.getElementById(DESIGN_STEP_ID)) return;
+    e.preventDefault();
+    window.history.replaceState(window.history.state, "", orderHref(id));
+    window.dispatchEvent(new CustomEvent(PICK_DESIGN_EVENT, { detail: id }));
+  };
+}
 
 type Cat = Pick<DesignCategoryRow, "slug" | "name_en" | "name_bn">;
 
@@ -34,10 +50,11 @@ function useCategoryLabel(categories: Cat[]) {
   );
 }
 
-export function DesignCard({ design, categoryLabel, frame, onOpen, priority }: { design: DesignRow; frame: SportFrame; categoryLabel: string | null; onOpen: () => void; priority?: boolean }) {
+export function DesignCard({ design, categoryLabel, frame, onOpen, priority, caption }: { design: DesignRow; frame: SportFrame; categoryLabel: string | null; onOpen: () => void; priority?: boolean; caption?: boolean }) {
   const { t } = useT();
   const count = designImages(design).length;
   const title = design.title || design.caption || t("customJersey.title");
+  const onUse = pickDesignClick(design.id);
   return (
     <SportCard
       frame={frame}
@@ -66,13 +83,19 @@ export function DesignCard({ design, categoryLabel, frame, onOpen, priority }: {
                 </span>
               )}
             </div>
+            <span className="absolute bottom-1.5 right-1.5 sm:bottom-2.5 sm:right-2.5 inline-flex items-center gap-1 h-8 px-2 sm:px-2.5 rounded-full bg-black/60 backdrop-blur text-white text-xs font-semibold shadow-sm group-hover:bg-black/75 transition-colors">
+              <ZoomIn className="w-4 h-4 shrink-0" />
+              <span className="max-sm:sr-only">{t("home.catalogue.zoom")}</span>
+            </span>
           </div>
         </button>
       }
     >
       <p className="min-h-[2.5em] font-display uppercase text-sm sm:text-base font-bold leading-tight line-clamp-2">{title}</p>
+      {caption && design.caption && design.title && <p className="text-xs text-text-muted line-clamp-3">{design.caption}</p>}
       <Link
         href={orderHref(design.id)}
+        onClick={onUse}
         className="sp-btn sp-jersey max-sm:!px-[1.8em] mt-auto flex items-center justify-between gap-2 h-11 text-xs font-bold uppercase sm:tracking-wider"
       >
         <span className="min-w-0 flex-1 text-center leading-tight">{t("home.catalogue.use")}</span>
@@ -104,6 +127,7 @@ export function DesignViewer({ design, categoryLabel, onClose }: { design: Desig
   }, [go, onClose]);
 
   const title = design.title || design.caption || t("customJersey.title");
+  const onUse = pickDesignClick(design.id);
   return (
     <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center sm:p-6" role="dialog" aria-modal="true" aria-label={title}>
       <button type="button" className="absolute inset-0 bg-black/75 backdrop-blur-sm" onClick={onClose} aria-label={t("home.gallery.close")} />
@@ -159,7 +183,10 @@ export function DesignViewer({ design, categoryLabel, onClose }: { design: Desig
           <div className="mt-auto flex flex-col gap-2">
             <Link
               href={orderHref(design.id)}
-              onClick={onClose}
+              onClick={(e) => {
+                onUse(e);
+                onClose();
+              }}
               className="sp-btn sp-jersey h-12 font-display uppercase tracking-wider text-sm font-bold inline-flex items-center justify-center gap-2"
             >
               {t("home.catalogue.use")}
@@ -186,6 +213,7 @@ export function DesignGrid({
   tabs = false,
   limit,
   onEdit,
+  captions,
   className = "grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3 gap-y-7 sm:gap-x-5 sm:gap-y-9 pt-4",
 }: {
   designs: DesignRow[];
@@ -193,6 +221,8 @@ export function DesignGrid({
   tabs?: boolean;
   limit?: number;
   onEdit?: (designs: DesignRow[]) => void;
+  /** Show each design's caption under its title (the full gallery page). */
+  captions?: boolean;
   className?: string;
 }) {
   const { t } = useT();
@@ -275,7 +305,7 @@ export function DesignGrid({
           ) : (
             <li key={d.id} className="relative">
               <div className={d.is_published === false ? "opacity-50" : undefined}>
-                <DesignCard design={d} frame={frames[i]} categoryLabel={label(d.category)} onOpen={() => setOpen(d)} priority={!tabs && i < 4} />
+                <DesignCard design={d} frame={frames[i]} categoryLabel={label(d.category)} onOpen={() => setOpen(d)} priority={!tabs && i < 4} caption={captions} />
               </div>
               {onEdit && (
                 <>

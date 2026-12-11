@@ -2,8 +2,11 @@
 
 import { PeriodSelect, inPeriod, type Period } from "@/components/admin/filters/period";
 import React from "react";
-import { ChevronLeft, ChevronRight, Search } from "lucide-react";
+import Link from "next/link";
+import { ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
+import { useT } from "@/i18n/client";
+import { OrderFixDialog } from "@/components/admin/orders/CancelReturn";
 import type { Cancellation } from "@/types";
 
 interface CancellationsResponse {
@@ -14,6 +17,9 @@ interface CancellationsResponse {
 
 export function AdminCancellationsClient() {
   const { toast } = useToast();
+  const { t } = useT();
+  /** "New cancellation": browse or search the orders, then cancel one. */
+  const [creating, setCreating] = React.useState(false);
   const [cancellations, setCancellations] = React.useState<Cancellation[]>([]);
   const [total, setTotal] = React.useState(0);
   const [page, setPage] = React.useState(0);
@@ -52,19 +58,20 @@ export function AdminCancellationsClient() {
     }
   }
 
-  const handleAction = async (id: string, action: string, notes?: string) => {
+  const handleAction = async (id: string, action: string, extra?: { notes?: string; refund_amount?: number }) => {
     try {
       const res = await fetch("/api/admin/cancellations", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, action, notes }),
+        body: JSON.stringify({ id, action, ...extra }),
       });
       const json = await res.json();
       if (json.error) throw new Error(json.error);
-      setCancellations(cancellations.map((c) => (c.id === id ? json.data : c)));
-      toast("Cancellation " + action + "d", "success");
+      setCancellations((list) => list.map((c) => (c.id === id ? json.data : c)));
+      toast("Cancellation " + (action === "cancel" ? "withdrawn" : action + "d"), "success");
+      if (json.note) toast(json.note, "warning");
     } catch (error) {
-      toast("Error: " + String(error), "error");
+      toast("Error: " + (error instanceof Error ? error.message : String(error)), "error");
     }
   };
 
@@ -79,7 +86,8 @@ export function AdminCancellationsClient() {
       toast("Invalid refund amount", "error");
       return;
     }
-    await handleAction(c.id, "execute", undefined);
+    // The amount typed here is what is refunded (it used to be dropped).
+    await handleAction(c.id, "execute", { refund_amount: refundAmount });
   };
 
   const filteredCancellations = cancellations.filter((c) => {
@@ -152,7 +160,25 @@ export function AdminCancellationsClient() {
           <option value="payment">Payment</option>
           <option value="return">Return</option>
         </select>
+        <button
+          onClick={() => setCreating(true)}
+          className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-bold uppercase tracking-wider text-white bg-primary rounded-lg hover:bg-primary-container transition-colors"
+        >
+          <Plus className="w-4 h-4" />
+          {t("admin.orderFix.newCancel")}
+        </button>
       </div>
+
+      {creating && (
+        <OrderFixDialog
+          mode="cancel"
+          onClose={() => setCreating(false)}
+          onDone={() => {
+            setCreating(false);
+            void fetchCancellations();
+          }}
+        />
+      )}
 
       <div className="overflow-x-auto">
         <table className="w-full">
@@ -185,7 +211,11 @@ export function AdminCancellationsClient() {
               filteredCancellations.map((c) => (
                 <tr key={c.id} className="border-b border-border-light last:border-b-0 hover:bg-surface-subtle/30">
                   <td className="px-4 py-3 text-sm font-mono text-on-surface">{c.id.slice(0, 8)}…</td>
-                  <td className="px-4 py-3 text-sm font-mono text-on-surface">{c.order_id.slice(0, 8)}…</td>
+                  <td className="px-4 py-3 text-sm font-mono text-on-surface">
+                    <Link href={`/admin/online/orders/${encodeURIComponent(c.order_id)}`} className="hover:text-primary hover:underline" title={t("admin.orderFix.openOrder")}>
+                      {c.order_id}
+                    </Link>
+                  </td>
                   <td className="px-4 py-3 text-center">
                     <span className="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-700">
                       {c.type}
@@ -226,20 +256,22 @@ export function AdminCancellationsClient() {
                         </>
                       )}
                       {c.status === "approved" && (
-                        <button
-                          onClick={() => handleExecute(c)}
-                          className="px-2 py-1 text-xs font-medium text-green-700 bg-green-50 rounded hover:bg-green-100"
-                        >
-                          Execute
-                        </button>
-                      )}
-                      {c.status === "executed" && (
-                        <button
-                          onClick={() => handleAction(c.id, "cancel")}
-                          className="px-2 py-1 text-xs font-medium text-gray-700 bg-gray-50 rounded hover:bg-gray-100"
-                        >
-                          Cancel
-                        </button>
+                        <>
+                          <button
+                            onClick={() => handleExecute(c)}
+                            className="px-2 py-1 text-xs font-medium text-green-700 bg-green-50 rounded hover:bg-green-100"
+                          >
+                            Execute
+                          </button>
+                          {/* Withdraw: only before it is applied (the state machine
+                              allows nothing after 'executed'). */}
+                          <button
+                            onClick={() => handleAction(c.id, "cancel")}
+                            className="px-2 py-1 text-xs font-medium text-gray-700 bg-gray-50 rounded hover:bg-gray-100"
+                          >
+                            Withdraw
+                          </button>
+                        </>
                       )}
                     </div>
                   </td>

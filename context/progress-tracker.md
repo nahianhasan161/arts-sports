@@ -28,6 +28,9 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 
 ## In Progress 
 
+- **Design cards: zoom + "order this design" lands on the design step 2026-12-12** (owner; no migration, not committed): `DesignCard` shows a "View large" chip (opens `DesignViewer`); the gallery page `/custom-jersey/gallery` now uses the shared `DesignGrid` (`captions`) instead of its own cards, so it gets the viewer too.
+  "Order this design" = `/custom-jersey?design=<id>#cj-design`; on /custom-jersey itself the card sends `PICK_DESIGN_EVENT` (`lib/custom-jersey/designs.ts`) instead of navigating (the form read `?design=` only once, so the cards under the form added nothing). The form switches to "I have a design", adds the picture and scrolls to step 1.
+  Checked: tsc, eslint. Not checked in a browser.
 - **CPU limit check + fixes 2026-12-12** (owner asked; no migration, deployed with this commit). Cloudflare numbers, 7 days: guard p99.9 8.3 ms (fine); shop API Worker p99 24-36 ms, 0 cut off;
   site Worker 1,000-2,800 req/day (mostly admin), cut off 180x on 12-08, 47x on 12-10. Live probe: unknown addresses (`/products/<deleted>`, `/team/*`, `/search`, `/.well-known/*`, random) and trailing slashes woke the site Worker.
   Fixed: (1) guard: addresses outside `APP_SEGMENTS` get the saved 404, trailing slash redirected in the guard, site-rendered 404s cached 10 min at the edge, non-admin requests to the site Worker logged as "guard: to site";
@@ -39,7 +42,7 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
   (newest first, status chips, pages, search by number / mobile / name = new `q` on GET `api/admin/orders`), then the form. Cancel = create + approve + execute in one go (untick = request only);
   refund defaults to what was paid online (`/api/orders/<id>/financials` `refundable_now`). API `api/admin/cancellations`: POST refuses unknown / sent / already cancelled orders and a second open
   cancellation; execute now refunds first, then cancels, and records 'executed' only after it worked (it used to mark executed first). The list's Execute now sends the typed refund (it was dropped), "Cancel" on executed rows (always refused) became "Withdraw" on approved ones.
-  Migration `20261212130000_order_cancel_apply.sql` (**not applied live**): cancel + void unpaid links + free held stock in one transaction; before it, execute falls back to the old way (stock stays held) and says so.
+  Migration `20261212130000_order_cancel_apply.sql` (applied live 2026-12-12, checked: only the service role may call it, `release_stock(text)` matches): cancel + void unpaid links + free held stock in one transaction; before it, execute falls back to the old way (stock stays held) and says so.
   Checked: tsc, eslint, build, the SQL on PGlite with stub tables (cancel, sent refused, rerun). Not checked: any screen in a browser (admin needs sign-in), a real refund.
 - **Bulk actions in admin: orders + AI 2026-12-12** (owner asked; no migration, not committed yet): shared kit `components/admin/bulk/Bulk.tsx` (`useSelection`, `useBulkRunner` = one row per request from the browser, progress, Stop, "not done" list; AI stops at the daily limit), floating `BulkBar`, text `admin.bulk.*`.
   Website orders (`/admin/online/orders`): tick boxes + Confirm (sends the usual confirmed message), Set status, Book courier (auto rule), Reject (same dialog, one reason for all, optional block; `rejectMany` in `OrderActions.tsx`), CSV of the ticked orders. Rejected / cancelled / already-done rows are skipped.

@@ -48,6 +48,7 @@ export const homeEn = {
     all: "All designs",
     viewAll: "See full catalogue",
     use: "Order this design",
+    zoom: "View large",
     photos: "{count} photos",
     empty: "New designs are being added. Send us your own idea meanwhile.",
   },

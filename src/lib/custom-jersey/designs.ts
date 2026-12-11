@@ -44,3 +44,12 @@ export const designImages = (d: Pick<DesignRow, "image_url" | "images">) =>
 
 /** Most pictures one design can hold. */
 export const MAX_DESIGN_IMAGES = 12;
+
+/**
+ * "Order this design" while the order form is already on the page: the card
+ * sends this window event (detail = design id) instead of navigating, because
+ * the form reads `?design=` only once, when it first appears.
+ */
+export const PICK_DESIGN_EVENT = "cj:pick-design";
+/** The order form's design step (`Step id` in CustomJerseyForm). */
+export const DESIGN_STEP_ID = "cj-design";

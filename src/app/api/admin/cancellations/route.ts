@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { requireAdmin, handleAdminError } from "@/lib/admin/auth";
+import { getServiceSupabase, isServiceSupabaseConfigured } from "@/lib/supabase/service";
 import { validateCancellationTransition, isExecutionEligible } from "@/lib/cancellations/state-machine";
 import type { Cancellation } from "@/types";
 
@@ -29,6 +30,7 @@ export async function GET(request: NextRequest) {
     const url = new URL(request.url);
     const status = url.searchParams.get("status");
     const type = url.searchParams.get("type");
+    const orderId = url.searchParams.get("order_id");
     const offset = Number(url.searchParams.get("offset") || 0);
     const limit = Number(url.searchParams.get("limit") || 25);
 
@@ -60,6 +62,7 @@ export async function GET(request: NextRequest) {
 
     if (status) query = query.eq("status", status);
     if (type) query = query.eq("type", type);
+    if (orderId) query = query.eq("order_id", orderId);
 
     const { data, error, count } = await query;
 
@@ -116,11 +119,46 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // The order must exist, must not be sent yet (that is a return) and must not
+    // already be cancelled or have a cancellation waiting.
+    const { data: order } = await supabase
+      .from("orders")
+      .select("id, status, user_id")
+      .eq("id", order_id)
+      .maybeSingle();
+    if (!order) {
+      return NextResponse.json({ error: "No order found with that number." }, { status: 404 });
+    }
+    if (type === "order") {
+      if (order.status === "cancelled") {
+        return NextResponse.json({ error: "This order is already cancelled." }, { status: 409 });
+      }
+      if (["shipped", "delivered", "returned"].includes(order.status)) {
+        return NextResponse.json(
+          { error: "This order has already been sent. Make a return instead of a cancellation." },
+          { status: 409 }
+        );
+      }
+      const { data: open } = await supabase
+        .from("cancellations")
+        .select("id")
+        .eq("order_id", order_id)
+        .eq("type", "order")
+        .in("status", ["pending", "approved"])
+        .limit(1);
+      if (open && open.length > 0) {
+        return NextResponse.json(
+          { error: "This order already has a cancellation waiting. Open it from the Cancellations list." },
+          { status: 409 }
+        );
+      }
+    }
+
     const { data, error } = await supabase
       .from("cancellations")
       .insert({
         order_id,
-        user_id: user_id || null,
+        user_id: user_id || order.user_id || null,
         type,
         reason,
         reason_category,
@@ -217,6 +255,22 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: String(validationError) }, { status: 400 });
     }
 
+    // Apply first, then record it: a cancellation that could not be applied
+    // (order already sent, refund refused) stays 'approved' with the reason
+    // shown, instead of reading 'executed' while nothing happened.
+    let note: string | undefined;
+    if (action === "execute") {
+      const toApply = {
+        ...(cancellation as Cancellation),
+        refund_amount: refund_amount !== undefined ? Number(refund_amount) : Number(cancellation.refund_amount ?? 0),
+      };
+      try {
+        note = await executeCancellation(supabase, toApply, admin.user.id);
+      } catch (e) {
+        return NextResponse.json({ error: cancelErrorText(e) }, { status: 409 });
+      }
+    }
+
     const now = new Date().toISOString();
     const updates: Record<string, unknown> = {
       status: newStatus,
@@ -249,12 +303,7 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    // If executing, perform downstream actions based on type
-    if (action === "execute") {
-      await executeCancellation(supabase, cancellation, admin.user.id);
-    }
-
-    return NextResponse.json({ data });
+    return NextResponse.json({ data, ...(note ? { note } : {}) });
   } catch (error) {
     return handleAdminError(error);
   }
@@ -279,20 +328,13 @@ async function executeCancellation(
   supabase: SupabaseClient,
   cancellation: Cancellation,
   adminUserId: string
-) {
+): Promise<string | undefined> {
   const { type, order_id, refund_amount, id: cancellationId, refund_payment_id } = cancellation;
+  let note: string | undefined;
 
   if (type === "order") {
-    // Update order status to cancelled
-    await supabase
-      .from("orders")
-      .update({
-        status: "cancelled",
-        cancelled_at: cancellation.updated_at ?? new Date().toISOString(),
-        cancelled_by: adminUserId,
-        cancellation_id: cancellationId,
-      })
-      .eq("id", order_id);
+    const { data: order } = await supabase.from("orders").select("status").eq("id", order_id).maybeSingle();
+    if (order && ["shipped", "delivered", "returned"].includes(order.status)) throw new Error("order_sent");
 
     const { data: charges } = await supabase
       .from("payments")
@@ -300,24 +342,8 @@ async function executeCancellation(
       .eq("order_id", order_id)
       .eq("type", "charge");
 
-    for (const payment of charges || []) {
-      // Void only what never settled. A settled charge leaves through
-      // execute_refund() below, so the customer's money is actually returned
-      // rather than the row being quietly relabelled.
-      if (payment.status === "initiated") {
-        await supabase
-          .from("payments")
-          .update({
-            status: "cancelled",
-            cancelled_at: new Date().toISOString(),
-            cancelled_by: adminUserId,
-            cancellation_id: cancellationId,
-          })
-          .eq("id", payment.id);
-      }
-    }
-
-    // Refund the settled charge, through the one entry point.
+    // Refund the settled charge first, through the one entry point: if the
+    // refund is refused, the order is left as it was.
     const settled = (charges || []).find(
       (p) => p.status === "successful" || p.status === "partially_refunded"
     );
@@ -337,6 +363,48 @@ async function executeCancellation(
         // so the difference is recorded as a deduction rather than disappearing.
         note: "Cancellation refund",
       });
+    }
+
+    // Cancel the order, void unpaid payment links, give the held stock back
+    // (one transaction, SQL 20261212130000).
+    const db = isServiceSupabaseConfigured() ? getServiceSupabase({ id: adminUserId }) : null;
+    const applied = db
+      ? await db.rpc("order_cancel_apply", {
+          p_order_id: order_id,
+          p_cancellation_id: cancellationId,
+          p_reason: `Cancelled: ${cancellation.reason}`.slice(0, 300),
+          p_actor: adminUserId,
+        })
+      : null;
+    // PGRST202 = the function is not in the database yet.
+    if (applied?.error && applied.error.code !== "PGRST202") {
+      throw new Error(applied.error.message);
+    }
+    if (!applied || applied.error) {
+      // Before the migration: the old way (stock stays held).
+      await supabase
+        .from("orders")
+        .update({
+          status: "cancelled",
+          cancelled_at: new Date().toISOString(),
+          cancelled_by: adminUserId,
+          cancellation_id: cancellationId,
+        })
+        .eq("id", order_id);
+      for (const payment of charges || []) {
+        if (payment.status === "initiated") {
+          await supabase
+            .from("payments")
+            .update({
+              status: "cancelled",
+              cancelled_at: new Date().toISOString(),
+              cancelled_by: adminUserId,
+              cancellation_id: cancellationId,
+            })
+            .eq("id", payment.id);
+        }
+      }
+      note = "Order cancelled. Its stock is still held: the database update for this is not applied yet.";
     }
   }
 
@@ -366,6 +434,16 @@ async function executeCancellation(
       .eq("order_id", order_id)
       .in("status", ["requested", "approved", "received"]);
   }
+  return note;
+}
+
+/** Plain words for what the SQL / refund refused. */
+function cancelErrorText(e: unknown): string {
+  const msg = e instanceof Error ? e.message : String(e);
+  if (msg.includes("order_sent")) return "This order has already been sent. Make a return instead.";
+  if (msg.includes("order_not_found")) return "The order was not found.";
+  if (msg.startsWith("refund_failed")) return `The refund was refused, nothing was changed: ${msg.slice("refund_failed: ".length)}`;
+  return msg;
 }
 
 /**

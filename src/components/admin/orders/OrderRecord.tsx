@@ -14,6 +14,7 @@ import {
 import { OrderOpsPanel, CONFIRMATION_LABEL, RISK_STYLE, type OrderOps } from "@/components/admin/OrderOpsPanel";
 import { PaymentTransactionsTable } from "@/components/admin/payments/PaymentTransactionsTable";
 import { useOrderActions } from "./OrderActions";
+import { OrderFixDialog, isSent, type FixMode } from "./CancelReturn";
 
 interface Item {
   id: string;
@@ -106,6 +107,7 @@ export function OrderRecord({ id }: { id: string }) {
   }, [load]);
 
   const { reject, reopen, dialog } = useOrderActions(load);
+  const [fix, setFix] = useState<FixMode | null>(null);
   const listHref = `${ONLINE}/orders`;
 
   if (error)
@@ -243,6 +245,16 @@ export function OrderRecord({ id }: { id: string }) {
               <Ban className="w-4 h-4" /> {t("admin.orders.reject.button")}
             </button>
           )}
+          {!cancelled && !isSent(o) && (
+            <button type="button" onClick={() => setFix("cancel")} className={`${kitSecondary} text-badge-discount`}>
+              <XCircle className="w-4 h-4" /> {t("admin.orderFix.cancelButton")}
+            </button>
+          )}
+          {!cancelled && isSent(o) && (
+            <button type="button" onClick={() => setFix("return")} className={kitSecondary}>
+              <Undo2 className="w-4 h-4" /> {t("admin.orderFix.returnButton")}
+            </button>
+          )}
           {cancelled && rejected && (
             <button type="button" onClick={() => void reopen(o)} className={kitSecondary}>
               <RotateCcw className="w-4 h-4" /> {t("admin.orders.reopen.button")}
@@ -357,6 +369,17 @@ export function OrderRecord({ id }: { id: string }) {
         </section>
       </RecordLayout>
       {dialog}
+      {fix && (
+        <OrderFixDialog
+          mode={fix}
+          order={o}
+          onClose={() => setFix(null)}
+          onDone={() => {
+            setFix(null);
+            void load();
+          }}
+        />
+      )}
     </>
   );
 }

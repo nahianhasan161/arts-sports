@@ -48,7 +48,8 @@ export async function GET(request: NextRequest) {
           id,
           order_item_id,
           quantity,
-          condition_at_return
+          condition_at_return,
+          order_items (title, size, color)
         ),
         orders!inner (customer_name, total_amount)
         `,

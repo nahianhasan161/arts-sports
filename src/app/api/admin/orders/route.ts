@@ -45,18 +45,28 @@ export async function GET(request: NextRequest) {
     // active (default): what staff still work on. closed: rejected or cancelled
     // (fake / test orders go here). all: both.
     const scope = url.searchParams.get("scope") ?? "active";
+    // Free text: order number, mobile or name (the pickers on Cancellations /
+    // Returns). Characters PostgREST reads as syntax are dropped.
+    const q = (url.searchParams.get("q") ?? "").replace(/[,()*%\\:"']/g, " ").trim().slice(0, 60);
 
     let query = supabase
       .from("orders")
       .select("*, order_items(*)", { count: "exact" })
       .order("created_at", { ascending: false });
 
+    const qOr = q ? `id.ilike.%${q}%,customer_phone.ilike.%${q}%,customer_name.ilike.%${q}%` : "";
     if (orderId) {
       query = query.eq("id", orderId);
     } else if (scope === "active") {
       query = query.neq("status", "cancelled").neq("confirmation_status", "rejected");
+      if (qOr) query = query.or(qOr);
     } else if (scope === "closed") {
-      query = query.or("status.eq.cancelled,confirmation_status.eq.rejected");
+      // One or-filter only: (cancelled or rejected) and (text matches).
+      query = qOr
+        ? query.or(`and(status.eq.cancelled,or(${qOr})),and(confirmation_status.eq.rejected,or(${qOr}))`)
+        : query.or("status.eq.cancelled,confirmation_status.eq.rejected");
+    } else if (qOr) {
+      query = query.or(qOr);
     }
 
     if (orderId) {

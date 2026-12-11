@@ -2,17 +2,24 @@
 
 import { PeriodSelect, inPeriod, type Period } from "@/components/admin/filters/period";
 import React, { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
-import { Search, Package, Plus } from "lucide-react";
+import Link from "next/link";
+import { Search, Plus } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
 import { PaymentTransactionsTable } from "@/components/admin/payments/PaymentTransactionsTable";
 import { RefundBuilder } from "@/components/admin/refunds/RefundBuilder";
-import { formatTaka } from "@/lib/pricing";
+import { OrderFixDialog } from "@/components/admin/orders/CancelReturn";
+import { useT } from "@/i18n/client";
 import type { Return, ReturnStatus } from "@/types";
 
 /** What the list route returns: the return plus its joined items. */
 interface ReturnRow extends Return {
-  return_items?: { id: string; order_item_id: string; quantity: number }[];
+  return_items?: {
+    id: string;
+    order_item_id: string;
+    quantity: number;
+    order_items?: { title: string; size: string | null; color: string | null } | null;
+  }[];
+  orders?: { customer_name: string; total_amount: number } | null;
 }
 
 /**
@@ -26,32 +33,16 @@ interface ReturnRow extends Return {
  *      the old form required typing line ids by hand, so a partial return was
  *      only possible if you already knew them;
  *   3. creating a return at all from this screen. It only ever listed them.
+ *      Staff now browse or search the orders to pick one (OrderFixDialog,
+ *      shared with the order page).
  *
  * The quantity rule is still enforced by the shared helper, so a partial return
  * cannot exceed what was ordered and is not already coming back.
  */
 
-interface OrderLine {
-  id: string;
-  title: string;
-  size: string | null;
-  color: string | null;
-  quantity: number;
-  unit_price: number;
-  image: string | null;
-}
-
-interface CreateDraft {
-  order_id: string;
-  scope: "all" | "some";
-  lines: Record<string, string>;
-  reason: string;
-  notes: string;
-}
-
 export function AdminReturnsClient() {
   const { toast } = useToast();
-  const router = useRouter();
+  const { t } = useT();
 
   const [returns, setReturns] = useState<ReturnRow[]>([]);
   const [total, setTotal] = useState(0);
@@ -66,13 +57,8 @@ export function AdminReturnsClient() {
   const [openFor, setOpenFor] = useState<string | null>(null);
   const [refundingFor, setRefundingFor] = useState<string | null>(null);
 
-  /** The new-return form. */
+  /** The new-return dialog (pick an order, then the items). */
   const [creating, setCreating] = useState(false);
-  const [orderIdInput, setOrderIdInput] = useState("");
-  const [draft, setDraft] = useState<CreateDraft | null>(null);
-  const [orderLines, setOrderLines] = useState<OrderLine[]>([]);
-  const [loadingOrder, setLoadingOrder] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
 
   async function fetchReturns() {
     setLoading(true);
@@ -99,86 +85,6 @@ export function AdminReturnsClient() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, statusFilter]);
 
-  /** Load an order's lines so a partial return can be built from them. */
-  const loadOrder = async (orderId: string) => {
-    const id = orderId.trim();
-    if (!id) return;
-    setLoadingOrder(true);
-    try {
-      const res = await fetch(`/api/admin/orders?order_id=${encodeURIComponent(id)}&limit=1`, {
-        cache: "no-store",
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json?.error ?? "Could not load that order");
-      const order = json?.data?.[0];
-      if (!order) throw new Error("No order found with that ID");
-
-      const lines: OrderLine[] = order.order_items ?? [];
-      setOrderLines(lines);
-      setDraft({
-        order_id: order.id,
-        scope: "all",
-        lines: Object.fromEntries(lines.map((l) => [l.id, String(l.quantity)])),
-        reason: "",
-        notes: "",
-      });
-    } catch (error) {
-      toast(String(error), "error");
-      setOrderLines([]);
-      setDraft(null);
-    } finally {
-      setLoadingOrder(false);
-    }
-  };
-
-  const submitReturn = async () => {
-    if (!draft) return;
-
-    const items =
-      draft.scope === "all"
-        ? orderLines.map((l) => ({ order_item_id: l.id, quantity: Number(l.quantity) }))
-        : orderLines
-            .map((l) => ({ order_item_id: l.id, quantity: Number(draft.lines[l.id] ?? 0) }))
-            .filter((i) => i.quantity > 0);
-
-    if (items.length === 0) {
-      toast("Choose at least one product and a quantity to return.", "error");
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const res = await fetch("/api/admin/returns", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          order_id: draft.order_id,
-          reason: draft.reason.trim() || null,
-          notes: draft.notes.trim() || null,
-          items,
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        // The shared quantity rule reports which line and by how much, which is
-        // far more useful than "invalid request".
-        toast(json?.detail ?? json?.error ?? "Could not create the return", "error");
-        return;
-      }
-
-      toast("Return created", "success");
-      setCreating(false);
-      setDraft(null);
-      setOrderLines([]);
-      setOrderIdInput("");
-      await fetchReturns();
-    } catch (error) {
-      toast("Error creating return: " + String(error), "error");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   const statusColors: Record<ReturnStatus, string> = {
     requested: "bg-yellow-100 text-yellow-700",
     approved: "bg-blue-100 text-blue-700",
@@ -191,7 +97,11 @@ export function AdminReturnsClient() {
     if (!inPeriod(r.created_at, period)) return false;
     if (search) {
       const s = search.toLowerCase();
-      return r.id.toLowerCase().includes(s) || r.order_id.toLowerCase().includes(s);
+      return (
+        r.id.toLowerCase().includes(s) ||
+        r.order_id.toLowerCase().includes(s) ||
+        (r.orders?.customer_name ?? "").toLowerCase().includes(s)
+      );
     }
     return true;
   });
@@ -204,7 +114,7 @@ export function AdminReturnsClient() {
           <Search className="absolute left-3 top-2.5 w-4 h-4 text-text-muted" />
           <input
             type="text"
-            placeholder="Search by return or order ID..."
+            placeholder="Search by return ID, order ID or name..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full h-9 pl-10 pr-3 text-sm rounded-lg border border-border-light focus:outline-none focus:ring-1 focus:ring-primary"
@@ -224,147 +134,23 @@ export function AdminReturnsClient() {
           <option value="rejected">Rejected</option>
         </select>
         <button
-          onClick={() => { setCreating((v) => !v); setDraft(null); setOrderLines([]); }}
+          onClick={() => setCreating(true)}
           className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-bold uppercase tracking-wider text-white bg-primary rounded-lg hover:bg-primary-container transition-colors"
         >
           <Plus className="w-4 h-4" />
-          New return
+          {t("admin.orderFix.newReturn")}
         </button>
       </div>
 
-      {/* Create form */}
       {creating && (
-        <div className="bg-surface-card border border-border-light rounded-xl p-4 flex flex-col gap-4">
-          <h3 className="text-sm font-display uppercase tracking-wider font-bold text-primary">
-            Create a return
-          </h3>
-
-          {!draft ? (
-            <div className="flex flex-col sm:flex-row gap-2">
-              <input
-                value={orderIdInput}
-                onChange={(e) => setOrderIdInput(e.target.value)}
-                placeholder="Order ID, e.g. ORD-1A2B3C4D5E"
-                className="flex-1 h-9 px-3 text-sm rounded-lg border border-border-light focus:outline-none focus:ring-1 focus:ring-primary"
-              />
-              <button
-                onClick={() => void loadOrder(orderIdInput)}
-                disabled={loadingOrder || !orderIdInput.trim()}
-                className="h-9 px-4 text-xs font-bold uppercase tracking-wider rounded-lg bg-surface-subtle border border-border-light hover:bg-surface-container disabled:opacity-50"
-              >
-                {loadingOrder ? "Loading..." : "Load order"}
-              </button>
-            </div>
-          ) : (
-            <div className="flex flex-col gap-4">
-              <p className="text-xs text-text-muted">
-                Order <span className="font-mono font-semibold text-primary">{draft.order_id}</span> ·{" "}
-                {orderLines.length} line{orderLines.length === 1 ? "" : "s"}
-              </p>
-
-              {/* All or some. The whole point of the screen: a partial return was
-                  previously only possible if you already knew the line ids. */}
-              <div className="flex gap-2">
-                {(["all", "some"] as const).map((scope) => (
-                  <button
-                    key={scope}
-                    onClick={() => setDraft({ ...draft, scope })}
-                    className={`flex-1 px-3 py-2 rounded-lg border text-xs font-bold uppercase tracking-wider transition-colors ${
-                      draft.scope === scope
-                        ? "border-primary bg-primary/10 text-primary"
-                        : "border-border-light text-on-surface-variant hover:bg-surface-subtle"
-                    }`}
-                  >
-                    {scope === "all" ? "All products" : "Some products"}
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex flex-col gap-2">
-                {orderLines.map((line) => (
-                  <div
-                    key={line.id}
-                    className="flex items-center gap-3 p-2 rounded-lg border border-border-light"
-                  >
-                    {line.image ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={line.image} alt={line.title} className="w-10 h-12 rounded object-cover" />
-                    ) : (
-                      <div className="w-10 h-12 bg-surface-subtle rounded flex items-center justify-center">
-                        <Package className="w-4 h-4 text-text-muted" />
-                      </div>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-semibold text-on-surface line-clamp-1">{line.title}</p>
-                      <p className="text-[11px] text-text-muted">
-                        {[line.size, line.color].filter(Boolean).join(" • ")} ·{" "}
-                        {formatTaka(Number(line.unit_price))} each · ordered {line.quantity}
-                      </p>
-                    </div>
-                    <input
-                      type="number"
-                      min={0}
-                      max={line.quantity}
-                      value={draft.scope === "all" ? String(line.quantity) : (draft.lines[line.id] ?? "0")}
-                      disabled={draft.scope === "all"}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          lines: { ...draft.lines, [line.id]: e.target.value },
-                        })
-                      }
-                      aria-label={`Quantity to return for ${line.title}`}
-                      className="w-16 h-9 px-2 text-center text-xs rounded-lg border border-border-light focus:outline-none focus:ring-1 focus:ring-primary disabled:bg-surface-subtle"
-                    />
-                  </div>
-                ))}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-semibold text-on-surface" htmlFor="ret-reason">
-                    Reason
-                  </label>
-                  <input
-                    id="ret-reason"
-                    value={draft.reason}
-                    onChange={(e) => setDraft({ ...draft, reason: e.target.value })}
-                    placeholder="changed mind"
-                    className="h-9 px-3 text-xs rounded-lg border border-border-light focus:outline-none focus:ring-1 focus:ring-primary"
-                  />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-semibold text-on-surface" htmlFor="ret-notes">
-                    Notes
-                  </label>
-                  <input
-                    id="ret-notes"
-                    value={draft.notes}
-                    onChange={(e) => setDraft({ ...draft, notes: e.target.value })}
-                    placeholder="Internal note"
-                    className="h-9 px-3 text-xs rounded-lg border border-border-light focus:outline-none focus:ring-1 focus:ring-primary"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => void submitReturn()}
-                  disabled={submitting}
-                  className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-lg text-xs font-bold uppercase tracking-wider hover:bg-primary-container disabled:opacity-50"
-                >
-                  {submitting ? "Creating..." : "Create return"}
-                </button>
-                <button
-                  onClick={() => { setDraft(null); setOrderLines([]); }}
-                  className="px-4 py-2 rounded-lg border border-border-light text-xs font-bold uppercase tracking-wider"
-                >
-                  Back
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
+        <OrderFixDialog
+          mode="return"
+          onClose={() => setCreating(false)}
+          onDone={() => {
+            setCreating(false);
+            void fetchReturns();
+          }}
+        />
       )}
 
       {/* List */}
@@ -399,12 +185,10 @@ export function AdminReturnsClient() {
                         </button>
                       </td>
                       <td className="px-4 py-3 text-sm font-mono text-on-surface">
-                        <button
-                          onClick={() => router.push(`/admin/online/orders?order_id=${encodeURIComponent(r.order_id)}`)}
-                          className="hover:text-primary"
-                        >
-                          {r.order_id.slice(0, 8)}…
-                        </button>
+                        <Link href={`/admin/online/orders/${encodeURIComponent(r.order_id)}`} className="hover:text-primary hover:underline" title={t("admin.orderFix.openOrder")}>
+                          {r.order_id}
+                        </Link>
+                        {r.orders?.customer_name && <span className="block font-sans text-xs text-text-muted">{r.orders.customer_name}</span>}
                       </td>
                       <td className="px-4 py-3 text-sm text-on-surface max-w-xs truncate">{r.reason || "—"}</td>
                       <td className="px-4 py-3 text-sm text-on-surface text-right">
@@ -472,17 +256,19 @@ export function AdminReturnsClient() {
                                 {(r.return_items ?? []).length === 0 ? (
                                   <p className="text-xs text-text-muted">No items recorded.</p>
                                 ) : (
-                                  (r.return_items as { id: string; quantity: number; order_item_id: string }[]).map(
+                                  (r.return_items ?? []).map(
                                     (item) => (
                                       <div
                                         key={item.id}
                                         className="flex items-center gap-3 bg-surface-card rounded-lg p-2 text-xs"
                                       >
                                         <span className="text-on-surface">
-                                          {orderLines.length
-                                            ? orderLines.find((l) => l.id === item.order_item_id)?.title ??
-                                              item.order_item_id.slice(0, 8) + "…"
-                                            : item.order_item_id.slice(0, 8) + "…"}
+                                          {item.order_items?.title ?? item.order_item_id.slice(0, 8) + "…"}
+                                          {item.order_items && (item.order_items.size || item.order_items.color) && (
+                                            <span className="text-text-muted">
+                                              {" "}· {[item.order_items.size, item.order_items.color].filter(Boolean).join(" · ")}
+                                            </span>
+                                          )}
                                         </span>
                                         <span className="ml-auto text-text-muted">
                                           Qty {item.quantity}
