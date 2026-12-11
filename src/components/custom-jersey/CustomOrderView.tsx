@@ -13,6 +13,7 @@ import { JerseyPreview } from "./JerseyPreview";
 import { SizeSummary } from "./RosterEditor";
 import { LanguageToggle } from "./LanguageToggle";
 import { openPaymentPopup } from "@/lib/payments/popup";
+import { OrderPixel } from "@/components/seo/OrderPixel";
 
 interface Due {
   total: number;
@@ -211,6 +212,10 @@ export function CustomOrderView({ token: givenToken }: { token: string }) {
 
   return (
     <div className="flex flex-col gap-4">
+      {/* The first online payment makes it a sale; the server sends the same event (lib/custom-jersey/server.ts). */}
+      {payment === "successful" && due.total > 0 && o.payments.filter((p) => p.status === "successful").length === 1 && (
+        <OrderPixel event="Purchase" orderId={o.order_number} value={due.total} contentName="Custom jersey" />
+      )}
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl uppercase font-bold text-primary">{t("customJersey.order.title", { id: o.order_number })}</h1>

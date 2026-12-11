@@ -95,7 +95,8 @@ export const metadata: Metadata = {
   // Each tag is added only when its env value is set.
   verification: {
     google: process.env.GOOGLE_VERIFICATION_TOKEN,
-    yandex: process.env.YANDEX_VERIFICATION_TOKEN,
+    // Public. It used to sit in the Tag Manager container, which no longer loads.
+    yandex: process.env.YANDEX_VERIFICATION_TOKEN || "56dbffdddd063336",
     other: Object.fromEntries(
       [
         ["msvalidate.01", process.env.BING_VERIFICATION_TOKEN],

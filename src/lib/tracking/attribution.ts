@@ -16,6 +16,9 @@ export interface Attribution {
   /** TikTok, Google and Pinterest ad click ids. */
   ttclid?: string;
   gclid?: string;
+  /** Google's click ids on iPhone, where gclid is missing. */
+  gbraid?: string;
+  wbraid?: string;
   epik?: string;
   landing_page?: string;
   referrer?: string;
@@ -25,7 +28,7 @@ export interface Attribution {
 const KEY = "as_attribution";
 const DEVICE_KEY = "as_device";
 const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
-const FIELDS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "fbclid", "ttclid", "gclid", "epik"] as const;
+const FIELDS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "fbclid", "ttclid", "gclid", "gbraid", "wbraid", "epik"] as const;
 
 function safeGet(key: string): string | null {
   try {
@@ -62,7 +65,8 @@ export function captureAttribution(): void {
 
   // Meta reads the click id from the _fbc cookie for matching.
   const fbclid = params.get("fbclid");
-  if (fbclid) {
+  // Same click again (a reload): keep the first time, Meta wants when the click happened.
+  if (fbclid && !readCookie("_fbc")?.endsWith(`.${fbclid}`)) {
     document.cookie = `_fbc=fb.1.${Date.now()}.${encodeURIComponent(fbclid)}; path=/; max-age=${90 * 86400}; SameSite=Lax`;
   }
   // TikTok and Pinterest click ids, for the server-side events (their own
@@ -95,6 +99,16 @@ export function getDeviceId(): string {
     safeSet(DEVICE_KEY, id);
   }
   return id;
+}
+
+/**
+ * Meta's browser id. The pixel makes it, but only once it has loaded; the first
+ * event's server half goes out before that, and an ad blocker stops it for
+ * good. Same format as the pixel's own, which then uses this one.
+ */
+export function ensureFbp(): void {
+  if (typeof document === "undefined" || readCookie("_fbp")) return;
+  document.cookie = `_fbp=fb.1.${Date.now()}.${Math.floor(Math.random() * 1e18)}; path=/; max-age=${90 * 86400}; SameSite=Lax`;
 }
 
 export function readCookie(name: string): string | undefined {

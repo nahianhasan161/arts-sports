@@ -1,7 +1,7 @@
 "use client";
 import { badgeClass, discountBadgePercent } from "@/lib/badges";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { thumbUrl } from "@/lib/media/thumb";
 import { HoverLink as Link } from "@/components/ui/HoverLink";
@@ -171,7 +171,12 @@ export function ProductDetailClient({ product, discountPercent, category, subCat
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [product]);
 
+  // Once per product: LiveProduct hands over a fresh `product` a moment after
+  // the page opens, which used to count as a second view.
+  const viewed = useRef<string | null>(null);
   useEffect(() => {
+    if (viewed.current === product.id) return;
+    viewed.current = product.id;
     trackEvent("ViewContent", {
       value: product.price,
       items: [{ id: product.id, name: product.title, price: product.price, quantity: 1, category: product.category }],

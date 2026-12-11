@@ -1,10 +1,14 @@
 import "server-only";
 import { normalizeBdPhone } from "@/lib/phone";
-import { clientIp, cookieValue, sendCapiEvent } from "./capi";
+import { clientIp, cookieValue, isCapiConfigured, sendCapiEvent } from "./capi";
+import { CONTENT_TYPE, TIKTOK_NAME, type ShopEvent } from "./config";
 
 /**
- * Server-side conversion events: an order reaches the ad platforms from our
- * server, so ad blockers, iOS and closed tabs don't lose it. Each platform is
+ * Server-side conversion events: what a shopper does reaches the ad platforms
+ * from our server too, so ad blockers, iOS and closed tabs don't lose it.
+ * Orders and payments call sendServerEvent() themselves; product views, carts
+ * and the like come from the browser through POST /api/e (those go to Meta and
+ * TikTok only). Each platform is
  * on only when its keys are set (see .env.example); the browser tags send the
  * same event with the same id and each platform keeps one.
  *
@@ -28,14 +32,22 @@ export interface BrowserIds {
   ga_client_id?: string | null;
   ga_session_id?: string | null;
   source_url?: string | null;
+  /** This browser's random id; the Meta and TikTok tags send it as external_id. */
+  device_id?: string | null;
+  /** Google Ads click, kept with the order (for a later upload of delivered COD orders). */
+  gclid?: string | null;
+  gbraid?: string | null;
+  wbraid?: string | null;
 }
 
 export interface ServerEvent {
-  name: "Purchase" | "Lead";
+  name: ShopEvent;
   eventId: string;
   value: number;
   items: { id: string; quantity: number; price?: number; name?: string }[];
   orderId?: string;
+  /** What it was about when there are no items, e.g. "Custom jersey". */
+  contentName?: string;
   user: {
     phone?: string | null;
     email?: string | null;
@@ -45,8 +57,7 @@ export interface ServerEvent {
   ids: BrowserIds;
 }
 
-const TIKTOK_EVENT = { Purchase: "CompletePayment", Lead: "PlaceAnOrder" } as const;
-const PINTEREST_EVENT = { Purchase: "checkout", Lead: "lead" } as const;
+const PINTEREST_EVENT: Partial<Record<ShopEvent, string>> = { Purchase: "checkout", Lead: "lead" };
 
 async function sha256(value: string): Promise<string> {
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value.trim().toLowerCase()));
@@ -95,7 +106,7 @@ export function browserIds(headers: Headers): BrowserIds {
 export function cleanIds(raw: unknown): BrowserIds {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const out: BrowserIds = {};
-  for (const k of ["ip", "user_agent", "fbp", "fbc", "ttp", "ttclid", "epik", "ga_client_id", "ga_session_id", "source_url"] as const) {
+  for (const k of ["ip", "user_agent", "fbp", "fbc", "ttp", "ttclid", "epik", "ga_client_id", "ga_session_id", "source_url", "device_id", "gclid", "gbraid", "wbraid"] as const) {
     const v = o[k];
     if (typeof v === "string" && v) out[k] = v.slice(0, 500);
   }
@@ -116,8 +127,8 @@ async function toMeta(e: ServerEvent) {
     name: e.name,
     eventId: e.eventId,
     value: e.value,
-    contentIds: e.items.map((i) => i.id),
-    numItems: e.items.reduce((s, i) => s + i.quantity, 0),
+    contents: e.items,
+    contentName: e.contentName,
     orderId: e.orderId,
     sourceUrl: e.ids.source_url ?? undefined,
     user: {
@@ -126,7 +137,7 @@ async function toMeta(e: ServerEvent) {
       userAgent: e.ids.user_agent,
       fbc: e.ids.fbc,
       fbp: e.ids.fbp,
-      externalId: e.user.phone,
+      externalIds: [e.user.phone, e.ids.device_id],
     },
   });
 }
@@ -136,6 +147,8 @@ async function toTikTok(e: ServerEvent) {
   const token = process.env.TIKTOK_EVENTS_ACCESS_TOKEN?.trim();
   if (!pixel || !token) return;
   const phone = phoneDigits(e.user.phone);
+  // The same external_id as the browser tag, so both halves name one person.
+  const externalId = e.ids.device_id || phone;
   const test = process.env.TIKTOK_TEST_EVENT_CODE?.trim();
   await post("TikTok Events API", "https://business-api.tiktok.com/open_api/v1.3/event/track/", {
     headers: { "Content-Type": "application/json", "Access-Token": token },
@@ -145,11 +158,12 @@ async function toTikTok(e: ServerEvent) {
       ...(test ? { test_event_code: test } : {}),
       data: [
         {
-          event: TIKTOK_EVENT[e.name],
+          event: TIKTOK_NAME[e.name],
           event_time: Math.floor(Date.now() / 1000),
           event_id: e.eventId,
           user: {
-            ...(phone ? { phone: await sha256(`+${phone}`), external_id: await sha256(phone) } : {}),
+            ...(phone ? { phone: await sha256(`+${phone}`) } : {}),
+            ...(externalId ? { external_id: await sha256(externalId) } : {}),
             ...(e.user.email ? { email: await sha256(e.user.email) } : {}),
             ...(e.ids.ttclid ? { ttclid: e.ids.ttclid } : {}),
             ...(e.ids.ttp ? { ttp: e.ids.ttp } : {}),
@@ -158,10 +172,14 @@ async function toTikTok(e: ServerEvent) {
           },
           ...(e.ids.source_url ? { page: { url: e.ids.source_url } } : {}),
           properties: {
-            currency: "BDT",
-            value: e.value,
-            content_type: "product",
-            contents: e.items.map((i) => ({ content_id: i.id, quantity: i.quantity, ...(i.price != null ? { price: i.price } : {}) })),
+            ...(e.value > 0 ? { currency: "BDT", value: e.value } : {}),
+            ...(e.items.length
+              ? {
+                  content_type: CONTENT_TYPE,
+                  contents: e.items.map((i) => ({ content_id: i.id, quantity: i.quantity, ...(i.price != null ? { price: i.price } : {}) })),
+                }
+              : {}),
+            ...(e.contentName ? { description: e.contentName } : {}),
             ...(e.orderId ? { order_id: e.orderId } : {}),
           },
         },
@@ -173,7 +191,8 @@ async function toTikTok(e: ServerEvent) {
 async function toPinterest(e: ServerEvent) {
   const account = process.env.PINTEREST_AD_ACCOUNT_ID?.trim();
   const token = process.env.PINTEREST_CAPI_TOKEN?.trim();
-  if (!account || !token) return;
+  const name = PINTEREST_EVENT[e.name];
+  if (!account || !token || !name) return;
   const phone = phoneDigits(e.user.phone);
   const test = process.env.PINTEREST_CAPI_TEST === "true" ? "?test=true" : "";
   await post("Pinterest Conversions API", `https://api.pinterest.com/v5/ad_accounts/${encodeURIComponent(account)}/events${test}`, {
@@ -181,7 +200,7 @@ async function toPinterest(e: ServerEvent) {
     body: JSON.stringify({
       data: [
         {
-          event_name: PINTEREST_EVENT[e.name],
+          event_name: name,
           action_source: "web",
           event_time: Math.floor(Date.now() / 1000),
           event_id: e.eventId,
@@ -236,4 +255,17 @@ async function toGa4(e: ServerEvent) {
 /** Sends one order event to every platform that is set up. Never throws. */
 export async function sendServerEvent(e: ServerEvent): Promise<void> {
   await Promise.allSettled([toMeta(e), toTikTok(e), toPinterest(e), toGa4(e)]);
+}
+
+/** Which platforms have their keys in this build. Names only, nothing secret (GET /api/e shows it after a deploy). */
+export function serverTrackingStatus() {
+  const on = (...v: (string | undefined)[]) => v.every((x) => Boolean(x?.trim()));
+  return {
+    meta: isCapiConfigured(),
+    meta_test_mode: on(process.env.META_CAPI_TEST_EVENT_CODE),
+    tiktok: on(process.env.NEXT_PUBLIC_TIKTOK_PIXEL_ID, process.env.TIKTOK_EVENTS_ACCESS_TOKEN),
+    tiktok_test_mode: on(process.env.TIKTOK_TEST_EVENT_CODE),
+    ga4: on(process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID, process.env.GA4_API_SECRET),
+    pinterest: on(process.env.PINTEREST_AD_ACCOUNT_ID, process.env.PINTEREST_CAPI_TOKEN),
+  };
 }

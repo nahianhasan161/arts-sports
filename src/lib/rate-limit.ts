@@ -53,6 +53,8 @@ export const RATE_LIMITS: Record<string, RateLimitRule> = {
   lead: { limit: 30, windowMs: 60_000 },
   // Order lookup by order number + phone: slow enough to stop guessing.
   track: { limit: 10, windowMs: 60_000 },
+  // Shop events for the ad platforms. High: phones on one mobile network share an address.
+  event: { limit: 300, windowMs: 60_000 },
   // Review photos and review/question text from signed-in shoppers.
   reviewUpload: { limit: 12, windowMs: 60_000 },
   reviewSubmit: { limit: 6, windowMs: 60_000 },

@@ -63,7 +63,9 @@ export default function PrivacyPolicyPage() {
           <li>
             <strong>Usage data</strong> — which pages were viewed and which
             items were added to a bag, collected by Google Analytics and the
-            Meta (Facebook) Pixel so we can improve the store and our ads.
+            Meta (Facebook) and TikTok pixels so we can improve the store and
+            our ads. Microsoft Clarity records how pages are used (taps,
+            scrolling); what you type and your order details are hidden in it.
           </li>
         </ul>
       </LegalSection>
@@ -111,9 +113,9 @@ export default function PrivacyPolicyPage() {
             page-level usage data and no contact details.
           </li>
           <li>
-            <strong>Meta (Facebook)</strong> — when you order, Meta receives
-            the order value and a scrambled (hashed) form of your phone number,
-            email and name, so it can tell us which ads led to sales. Meta
+            <strong>Meta (Facebook) and TikTok</strong> — when you order, they
+            receive the order value and a scrambled (hashed) form of your phone number,
+            email and name, so they can tell us which ads led to sales. They
             cannot read the original details from the hashed form.
           </li>
         </ul>

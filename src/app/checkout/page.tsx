@@ -19,7 +19,7 @@ import { formatMoney, type MessageKey } from "@/i18n";
 import { useT } from "@/i18n/client";
 import { deliveryWindow, isInsideDhaka, parseDhakaOverride } from "@/lib/bd-geo";
 import { getAttribution, getDeviceId } from "@/lib/tracking/attribution";
-import { trackEvent } from "@/lib/tracking/events";
+import { identifyShopper, trackEvent } from "@/lib/tracking/events";
 import { openPaymentPopup } from "@/lib/payments/popup";
 import type { CartItem, PaymentPlan } from "@/types";
 import { maxRedeemable, pointsValue, type LoyaltyRules } from "@/lib/loyalty";
@@ -246,6 +246,9 @@ function CheckoutInner() {
 
   // Lead capture: once the phone is valid, save what we have (debounced).
   const phoneOk = BD_MOBILE.test(normalisePhone(phone));
+  useEffect(() => {
+    if (mounted && phoneOk) identifyShopper({ phone: normalisePhone(phone) });
+  }, [mounted, phoneOk, phone]);
   useEffect(() => {
     if (!mounted || !phoneOk || items.length === 0 || !sessionId.current) return;
     const timer = setTimeout(() => {
@@ -483,7 +486,7 @@ function CheckoutInner() {
   ];
 
   return (
-    <div className="w-full bg-surface pb-28 lg:pb-space-3xl">
+    <div className="w-full bg-surface pb-28 lg:pb-space-3xl" data-clarity-mask="true">
       <GoogleOneTap enabled={mounted && authConfigured && !user} />
       <div className="max-w-container-max mx-auto px-space-base py-space-lg">
         <div className="mb-space-base flex items-center justify-between gap-2">

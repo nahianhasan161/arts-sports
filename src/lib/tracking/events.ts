@@ -1,24 +1,23 @@
 "use client";
 
+import { CONTENT_TYPE, GOOGLE_ADS_ID, GOOGLE_ADS_LABELS, GTM_ID, RELAYED_EVENTS, TIKTOK_NAME, type ShopEvent } from "./config";
+import { ensureFbp, getDeviceId } from "./attribution";
+import { normalizeBdPhone } from "@/lib/phone";
+
+export type { ShopEvent };
+
 /**
  * One call per shop event, sent to every tag that is set up:
- *   Meta Pixel (fbq), GA4 (gtag), Google Tag Manager (dataLayer, GA4
- *   ecommerce format), TikTok Pixel (ttq), Pinterest Tag (pintrk).
+ *   Meta Pixel (fbq), GA4 + Google Ads (gtag), TikTok Pixel (ttq), Pinterest
+ *   Tag (pintrk), Microsoft Clarity, and Google Tag Manager when it is loaded
+ *   (dataLayer, GA4 ecommerce format).
  *
- * The same event id goes to every tag, and the server sends Lead / Purchase
- * with that id too (lib/tracking/server.ts), so Meta, TikTok and Pinterest
- * count each one once even when both halves arrive. GA4 dedupes purchases by
- * transaction_id. A tag that is not loaded is skipped; a broken one never
- * breaks the shop.
+ * The same event id goes to every tag and to our server: Lead / Purchase from
+ * the order and payment code, the rest through POST /api/e (lib/tracking/
+ * server.ts). Meta, TikTok and Pinterest count each one once even when both
+ * halves arrive. GA4 dedupes purchases by transaction_id. A tag that is not
+ * loaded is skipped; a broken one never breaks the shop.
  */
-
-export type ShopEvent =
-  | "ViewContent"
-  | "AddToCart"
-  | "InitiateCheckout"
-  | "AddPaymentInfo"
-  | "Purchase"
-  | "Lead";
 
 export interface EventItem {
   id: string;
@@ -32,7 +31,12 @@ export interface EventItem {
 export interface EventData {
   value: number;
   currency?: string;
+  /** Empty for what is not in the catalogue: a custom jersey, a call. */
   items: EventItem[];
+  /** What it was about when there are no items, e.g. "Custom jersey". */
+  contentName?: string;
+  /** Contact only: how (phone, whatsapp, messenger). */
+  method?: string;
   orderId?: string;
   paymentType?: string;
 }
@@ -42,37 +46,32 @@ type TagWindow = Window & {
   fbq?: Fn;
   gtag?: Fn;
   dataLayer?: unknown[];
-  ttq?: { track: Fn; page: Fn };
+  ttq?: { track: Fn; page: Fn; identify: Fn };
   pintrk?: Fn;
+  clarity?: Fn;
 };
 
 const GA4_NAME: Record<ShopEvent, string> = {
   ViewContent: "view_item",
+  CustomizeProduct: "customize_product",
   AddToCart: "add_to_cart",
   InitiateCheckout: "begin_checkout",
   AddPaymentInfo: "add_payment_info",
   Purchase: "purchase",
   Lead: "generate_lead",
-};
-
-/** TikTok's standard events. A COD order (Lead here) is "PlaceAnOrder", a paid one "CompletePayment". */
-export const TIKTOK_NAME: Record<ShopEvent, string> = {
-  ViewContent: "ViewContent",
-  AddToCart: "AddToCart",
-  InitiateCheckout: "InitiateCheckout",
-  AddPaymentInfo: "AddPaymentInfo",
-  Purchase: "CompletePayment",
-  Lead: "PlaceAnOrder",
+  Contact: "contact",
 };
 
 /** Pinterest's standard events; it has none for checkout steps. */
 export const PINTEREST_NAME: Record<ShopEvent, string | null> = {
   ViewContent: "pagevisit",
+  CustomizeProduct: null,
   AddToCart: "addtocart",
   InitiateCheckout: null,
   AddPaymentInfo: null,
   Purchase: "checkout",
   Lead: "lead",
+  Contact: null,
 };
 
 export function newEventId(): string {
@@ -89,12 +88,55 @@ function attempt(fn: () => void) {
   }
 }
 
+/** The shopper's own phone / email once typed at checkout, in memory only: better matching for the events after it. */
+let known: { phone?: string; email?: string } = {};
+
+/**
+ * Tells the tags who is buying (they hash it before sending). Call when a
+ * valid phone has been typed.
+ */
+export function identifyShopper(input: { phone?: string; email?: string }) {
+  const who = { phone: normalizeBdPhone(input.phone) ?? undefined, email: input.email?.trim() || undefined };
+  if (typeof window === "undefined" || (who.phone === known.phone && who.email === known.email)) return;
+  known = who;
+  const w = window as TagWindow;
+  const phone = who.phone ? `+88${who.phone}` : undefined;
+  attempt(() => w.ttq?.identify({ ...(phone ? { phone_number: phone } : {}), ...(who.email ? { email: who.email } : {}) }));
+  // Google Ads "enhanced conversions".
+  if (GOOGLE_ADS_ID) attempt(() => w.gtag?.("set", "user_data", { ...(phone ? { phone_number: phone } : {}), ...(who.email ? { email: who.email } : {}) }));
+}
+
+/** The server half for events no order or payment stands behind. */
+function relay(event: ShopEvent, data: EventData, eventId: string) {
+  if (!(RELAYED_EVENTS as readonly string[]).includes(event)) return;
+  const w = window as TagWindow;
+  if (!w.fbq && !w.ttq) return;
+  ensureFbp();
+  void fetch("/api/e", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    keepalive: true,
+    body: JSON.stringify({
+      event,
+      id: eventId,
+      value: data.value,
+      items: data.items.map((i) => ({ id: i.id, quantity: i.quantity, price: i.price })),
+      name: data.contentName,
+      url: window.location.href.slice(0, 500),
+      device: getDeviceId(),
+      ...known,
+    }),
+  }).catch(() => {});
+}
+
 export function trackEvent(event: ShopEvent, data: EventData, eventId = newEventId()): string {
   if (typeof window === "undefined") return eventId;
   // Staff previewing a product are not customers.
   if (window.location.pathname.startsWith("/preview/")) return eventId;
   const w = window as TagWindow;
   const currency = data.currency ?? "BDT";
+  const hasItems = data.items.length > 0;
+  const worth = data.value > 0 ? { value: data.value, currency } : {};
   const numItems = data.items.reduce((s, i) => s + i.quantity, 0);
   const gaItems = data.items.map((i) => ({
     item_id: i.id,
@@ -110,12 +152,16 @@ export function trackEvent(event: ShopEvent, data: EventData, eventId = newEvent
       "track",
       event,
       {
-        value: data.value,
-        currency,
-        content_type: "product",
-        content_ids: data.items.map((i) => i.id),
-        contents: data.items.map((i) => ({ id: i.id, quantity: i.quantity, item_price: i.price })),
-        num_items: numItems,
+        ...worth,
+        ...(hasItems
+          ? {
+              content_type: CONTENT_TYPE,
+              content_ids: data.items.map((i) => i.id),
+              contents: data.items.map((i) => ({ id: i.id, quantity: i.quantity, item_price: i.price })),
+              num_items: numItems,
+            }
+          : {}),
+        ...(data.contentName ? { content_name: data.contentName } : {}),
         ...(data.orderId ? { order_id: data.orderId } : {}),
       },
       { eventID: eventId }
@@ -124,17 +170,33 @@ export function trackEvent(event: ShopEvent, data: EventData, eventId = newEvent
 
   attempt(() =>
     w.gtag?.("event", GA4_NAME[event], {
-      currency,
-      value: data.value,
+      ...worth,
       ...(data.orderId ? { transaction_id: data.orderId } : {}),
       ...(data.paymentType ? { payment_type: data.paymentType } : {}),
-      items: gaItems,
+      ...(data.contentName ? { content_name: data.contentName } : {}),
+      ...(data.method ? { method: data.method } : {}),
+      ...(hasItems ? { items: gaItems } : {}),
     })
   );
 
+  const label = event === "Purchase" || event === "Lead" ? GOOGLE_ADS_LABELS[event] : "";
+  if (GOOGLE_ADS_ID && label) {
+    attempt(() =>
+      w.gtag?.("event", "conversion", {
+        send_to: `${GOOGLE_ADS_ID}/${label}`,
+        ...worth,
+        ...(data.orderId ? { transaction_id: data.orderId } : {}),
+      })
+    );
+  }
+
+  // Recordings and heatmaps can then be filtered by what the shopper did.
+  attempt(() => w.clarity?.("event", event));
+
   // Tag Manager: GA4 ecommerce shape, plus the shared id for tags that dedupe.
   attempt(() => {
-    if (!w.dataLayer) return;
+    // gtag shares this array; without Tag Manager nobody reads these.
+    if (!GTM_ID || !w.dataLayer) return;
     w.dataLayer.push({ ecommerce: null });
     w.dataLayer.push({
       event: GA4_NAME[event],
@@ -154,10 +216,14 @@ export function trackEvent(event: ShopEvent, data: EventData, eventId = newEvent
     w.ttq?.track(
       TIKTOK_NAME[event],
       {
-        value: data.value,
-        currency,
-        content_type: "product",
-        contents: data.items.map((i) => ({ content_id: i.id, content_name: i.name, quantity: i.quantity, price: i.price })),
+        ...worth,
+        ...(hasItems
+          ? {
+              content_type: CONTENT_TYPE,
+              contents: data.items.map((i) => ({ content_id: i.id, content_name: i.name, quantity: i.quantity, price: i.price })),
+            }
+          : {}),
+        ...(data.contentName ? { description: data.contentName } : {}),
         ...(data.orderId ? { order_id: data.orderId } : {}),
       },
       { event_id: eventId }
@@ -184,6 +250,7 @@ export function trackEvent(event: ShopEvent, data: EventData, eventId = newEvent
     );
   }
 
+  relay(event, data, eventId);
   return eventId;
 }
 
@@ -199,5 +266,5 @@ export function trackPageView(path: string) {
   attempt(() => w.fbq?.("track", "PageView"));
   attempt(() => w.ttq?.page());
   if (!path.startsWith("/products/")) attempt(() => w.pintrk?.("track", "pagevisit"));
-  attempt(() => w.dataLayer?.push({ event: "virtual_page_view", page_path: path, page_location: window.location.href, page_title: document.title }));
+  if (GTM_ID) attempt(() => w.dataLayer?.push({ event: "virtual_page_view", page_path: path, page_location: window.location.href, page_title: document.title }));
 }

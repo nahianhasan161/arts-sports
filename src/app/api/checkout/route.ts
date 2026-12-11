@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { cookies } from "next/headers";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -366,6 +366,8 @@ export async function POST(request: Request) {
     const trackingIds = browserIds(headers);
     if (!trackingIds.ttclid && attributionIds.ttclid) trackingIds.ttclid = str(attributionIds.ttclid, 300) || null;
     if (!trackingIds.epik && attributionIds.epik) trackingIds.epik = str(attributionIds.epik, 300) || null;
+    trackingIds.device_id = deviceId;
+    for (const k of ["gclid", "gbraid", "wbraid"] as const) if (attributionIds[k]) trackingIds[k] = str(attributionIds[k], 300) || null;
 
     // Extras the RPC does not know about; written with the service key.
     if (isServiceSupabaseConfigured()) {
@@ -419,9 +421,10 @@ export async function POST(request: Request) {
 
     // A COD order with nothing paid is a Lead (TikTok PlaceAnOrder, Pinterest
     // lead); paid ones send Purchase when the payment completes. Same event_id
-    // as the browser tags, so each platform counts it once.
+    // as the browser tags, so each platform counts it once. after(): the
+    // Worker stops whatever is still running once the answer is sent.
     if (effectivePlan === "cod") {
-      sendServerEvent({
+      const lead = sendServerEvent({
         name: "Lead",
         eventId: `lead-${result.order_id}`,
         value: total,
@@ -429,11 +432,13 @@ export async function POST(request: Request) {
         orderId: result.order_id,
         user: { phone, email: payload.customer_email, name, district },
         ids: trackingIds,
-      }).catch(() => {});
+      });
+      after(() => lead);
       if (isServiceSupabaseConfigured()) {
-        notifyOrderEvent(result.order_id, confirmation === "confirmed" ? "order_confirmed" : "order_placed").catch(
+        const notice = notifyOrderEvent(result.order_id, confirmation === "confirmed" ? "order_confirmed" : "order_placed").catch(
           (err) => console.error("Order notification failed:", err)
         );
+        after(() => notice);
       }
     }
 

@@ -14,7 +14,7 @@ export default async function CustomOrderPage({ params }: { params: Promise<{ to
   const { token } = await params;
   if (!/^[0-9a-f]{64}$/.test(token)) notFound();
   return (
-    <div className="max-w-3xl mx-auto px-space-base py-space-xl">
+    <div className="max-w-3xl mx-auto px-space-base py-space-xl" data-clarity-mask="true">
       <Suspense fallback={null}>
         <CustomOrderView token={token} />
       </Suspense>

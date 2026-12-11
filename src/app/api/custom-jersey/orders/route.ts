@@ -1,7 +1,8 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { cookies } from "next/headers";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { clientIp } from "@/lib/tracking/capi";
+import { browserIds, sendServerEvent } from "@/lib/tracking/server";
 import { verifyTurnstile } from "@/lib/turnstile";
 import { normalizeBdPhone } from "@/lib/phone";
 import { resolveLocale, LOCALE_COOKIE } from "@/i18n";
@@ -235,7 +236,29 @@ export async function POST(request: NextRequest) {
   if (!order) return bad("Could not load the saved request", 500);
   await notifyCustomOrder(order, "custom_submitted");
 
-  return NextResponse.json({ order_number: order.order_number, token: order.access_token, estimated_price: result.total });
+  // The request is a Lead for the ad platforms; the form sends the browser half
+  // with the same id. Not for orders staff take at the counter.
+  let leadEventId: string | undefined;
+  if (channel === "online") {
+    leadEventId = `lead-${order.order_number}`;
+    const ids = { ...browserIds(request.headers), device_id: text(b.device_id, 64).replace(/[^a-zA-Z0-9-]/g, "") || null };
+    // For the Purchase event of a later online payment. Before migration 20261211150000 there is no such column.
+    const { error: idsError } = await db.from("custom_orders").update({ tracking: ids }).eq("id", order.id);
+    if (idsError && !/tracking/.test(idsError.message)) console.error("Custom order tracking ids not saved:", idsError.message);
+    const lead = {
+      name: "Lead" as const,
+      eventId: leadEventId,
+      value: result.total,
+      items: [],
+      orderId: order.order_number,
+      contentName: "Custom jersey",
+      user: { phone, email: order.customer_email, name },
+      ids,
+    };
+    after(() => sendServerEvent(lead));
+  }
+
+  return NextResponse.json({ order_number: order.order_number, token: order.access_token, estimated_price: result.total, lead_event_id: leadEventId });
 }
 
 export async function GET() {

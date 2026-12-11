@@ -1,6 +1,8 @@
 "use client";
 
 import { browseDesigns } from "@/lib/custom-jersey/designs-browse";
+import { getDeviceId } from "@/lib/tracking/attribution";
+import { identifyShopper, trackEvent } from "@/lib/tracking/events";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
@@ -305,6 +307,23 @@ export function CustomJerseyForm() {
       .catch((err) => setLoadError(err instanceof Error && err.message ? err.message : "unavailable"));
   }, []);
 
+  // For the ads: the page was opened, then a design was added or picked. Not
+  // when staff fill the form in at the counter (?shop=1).
+  const told = useRef({ viewed: false, started: false });
+  const started = files.length > 0 || templateId !== null;
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("shop") === "1") return;
+    const about = { value: 0, items: [], contentName: "Custom jersey" };
+    if (!told.current.viewed) {
+      told.current.viewed = true;
+      trackEvent("ViewContent", about);
+    }
+    if (started && !told.current.started) {
+      told.current.started = true;
+      trackEvent("CustomizeProduct", about);
+    }
+  }, [started]);
+
   // /custom-jersey?design=<id> (from the gallery's "Use this design") starts with that design picked.
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("design");
@@ -486,6 +505,7 @@ export function CustomJerseyForm() {
           delivery_zone: zone,
           delivery_address: address,
           locale,
+          device_id: getDeviceId(),
           turnstile_token: turnstileToken ?? undefined,
         }),
       });
@@ -494,6 +514,10 @@ export function CustomJerseyForm() {
         fail("cj-submit", json.error ?? t("customJersey.errors.generic"));
         setTurnstileReset((n) => n + 1);
         return;
+      }
+      if (json.lead_event_id) {
+        identifyShopper({ phone, email });
+        trackEvent("Lead", { value: Number(json.estimated_price) || 0, items: [], orderId: json.order_number, contentName: "Custom jersey" }, json.lead_event_id);
       }
       router.push(`/custom-jersey/order/${json.token}?new=1`);
     } catch {

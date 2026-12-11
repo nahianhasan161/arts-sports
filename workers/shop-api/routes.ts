@@ -33,6 +33,7 @@ import * as r23 from "@/app/api/custom-jersey/file/route";
 import * as r24 from "@/app/api/orders/[id]/financials/route";
 import * as r25 from "@/app/api/orders/[id]/confirmation/route";
 import * as r26 from "@/app/api/auth/callback/route";
+import * as r27 from "@/app/api/e/route";
 
 export type Handler = (request: Request, ctx: { params: Promise<Record<string, string>> }) => Promise<Response> | Response;
 export type RouteModule = Partial<Record<"GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS", Handler>>;
@@ -65,4 +66,5 @@ export const ROUTES: { path: string; pattern: RegExp; mod: RouteModule }[] = [
   { path: "/api/orders/[id]/financials", pattern: /^\/api\/orders\/(?<id>[^\/]+)\/financials$/, mod: r24 as RouteModule },
   { path: "/api/orders/[id]/confirmation", pattern: /^\/api\/orders\/(?<id>[^\/]+)\/confirmation$/, mod: r25 as RouteModule },
   { path: "/api/auth/callback", pattern: /^\/api\/auth\/callback$/, mod: r26 as RouteModule },
+  { path: "/api/e", pattern: /^\/api\/e$/, mod: r27 as RouteModule },
 ];

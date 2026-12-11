@@ -50,7 +50,7 @@ const SHOP_API_ROUTES = [
   "/api/account/orders", "/api/account/points", "/api/cancellations", "/api/cancellations/[id]", "/api/profile", "/api/returns",
   "/api/reviews", "/api/reviews/photo", "/api/questions", "/api/custom-jersey/config", "/api/custom-jersey/orders",
   "/api/custom-jersey/orders/[token]", "/api/custom-jersey/payments/[id]", "/api/custom-jersey/upload", "/api/custom-jersey/file",
-  "/api/orders/[id]/financials", "/api/orders/[id]/confirmation", "/api/auth/callback",
+  "/api/orders/[id]/financials", "/api/orders/[id]/confirmation", "/api/auth/callback", "/api/e",
 ];
 // Addresses only bots probe (WordPress, PHP, leaked files): answered with the
 // saved 404 page instead of waking the site Worker to render one.

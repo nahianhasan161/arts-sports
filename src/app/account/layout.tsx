@@ -21,5 +21,10 @@ export const metadata: Metadata = {
 };
 
 export default function AccountLayout({ children }: { children: React.ReactNode }) {
-  return <AccountGate>{children}</AccountGate>;
+  return (
+    // Names, addresses and orders stay out of Clarity recordings.
+    <div data-clarity-mask="true">
+      <AccountGate>{children}</AccountGate>
+    </div>
+  );
 }

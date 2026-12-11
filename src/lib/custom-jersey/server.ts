@@ -7,6 +7,7 @@ import { notify, type Template } from "@/lib/notifications";
 import { formatMoney, resolveLocale, translate, type Vars } from "@/i18n";
 import { DEFAULT_GATEWAY, getGateway } from "@/lib/payments/gateway";
 import { publicUrlFor } from "@/lib/media/storage";
+import { cleanIds, sendServerEvent } from "@/lib/tracking/server";
 import { normalizeFabricTiers, normalizePricing } from "./pricing";
 import {
   orderTotal,
@@ -350,6 +351,7 @@ async function settle(paymentId: string, status: string, gatewayStatus: string |
   if (error) throw new Error(explainDbError(error.message));
   const result = data as SettleResult;
   await notifySettled(result);
+  await sendCustomPurchase(result).catch((err) => console.error("Custom jersey Purchase event failed:", err));
   return result;
 }
 
@@ -360,6 +362,27 @@ async function notifySettled(result: SettleResult): Promise<void> {
   if (!order) return;
   await notifyCustomOrder(order, result.entered_production ? "custom_advance_received" : "custom_payment_received", {
     amount: formatMoney(Number(result.amount), resolveLocale(order.locale)),
+  });
+}
+
+/**
+ * The order's first online payment is its Purchase for the ad platforms, worth
+ * the whole order. The order page sends the browser half with the same id.
+ */
+async function sendCustomPurchase(result: SettleResult): Promise<void> {
+  if (!result.became_successful || Number(result.paid_total) > Number(result.amount)) return;
+  const order = await findOrder({ id: result.custom_order_id });
+  if (!order || order.channel !== "online") return;
+  const { data: saved } = await getServiceSupabase().from("custom_orders").select("tracking").eq("id", order.id).maybeSingle();
+  await sendServerEvent({
+    name: "Purchase",
+    eventId: `purchase-${order.order_number}`,
+    value: orderTotal(order),
+    items: [],
+    orderId: order.order_number,
+    contentName: "Custom jersey",
+    user: { phone: order.customer_phone, email: order.customer_email, name: order.customer_name },
+    ids: cleanIds((saved as { tracking?: unknown } | null)?.tracking),
   });
 }
 

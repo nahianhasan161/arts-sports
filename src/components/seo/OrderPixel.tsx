@@ -3,6 +3,8 @@
 import { useEffect } from "react";
 import { trackEvent, type EventItem } from "@/lib/tracking/events";
 
+const NO_ITEMS: EventItem[] = [];
+
 /**
  * Browser half of the order event. The id is derived from the order, the
  * same one the server sends to the Conversions API, so Meta counts it once
@@ -12,12 +14,15 @@ export function OrderPixel({
   event,
   orderId,
   value,
-  items,
+  items = NO_ITEMS,
+  contentName,
 }: {
   event: "Purchase" | "Lead";
   orderId: string;
   value: number;
-  items: EventItem[];
+  /** Empty for a custom jersey: it is not in the catalogue. */
+  items?: EventItem[];
+  contentName?: string;
 }) {
   useEffect(() => {
     const key = `as_px_${event}_${orderId}`;
@@ -27,7 +32,7 @@ export function OrderPixel({
     } catch {
       // Storage blocked: Meta still dedupes by event id.
     }
-    trackEvent(event, { value, items, orderId }, `${event === "Purchase" ? "purchase" : "lead"}-${orderId}`);
-  }, [event, orderId, value, items]);
+    trackEvent(event, { value, items, orderId, contentName }, `${event === "Purchase" ? "purchase" : "lead"}-${orderId}`);
+  }, [event, orderId, value, items, contentName]);
   return null;
 }

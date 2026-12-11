@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function TrackPage() {
   return (
-    <div className="max-w-xl mx-auto px-space-base py-space-2xl">
+    <div className="max-w-xl mx-auto px-space-base py-space-2xl" data-clarity-mask="true">
       <Suspense fallback={null}>
         <TrackOrder />
       </Suspense>

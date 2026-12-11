@@ -51,7 +51,7 @@ export async function GET(request: Request) {
         `<link>${esc(i.link)}</link>`,
         tag("image_link", i.image),
         ...i.additionalImages.map((u) => tag("additional_image_link", u)),
-        tag("availability", i.availability.replace(" ", "_")),
+        tag("availability", i.availability.replace(/ /g, "_")),
         tag("price", money(i.price)),
         i.salePrice != null ? tag("sale_price", money(i.salePrice)) : "",
         tag("condition", "new"),

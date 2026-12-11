@@ -47,7 +47,7 @@ export function OrderConfirmedView({ data }: { data: ConfirmationData }) {
     : null;
 
   return (
-    <div className="w-full bg-surface">
+    <div className="w-full bg-surface" data-clarity-mask="true">
       <div className="max-w-3xl mx-auto px-space-base py-space-2xl">
         {/* Header: placed, waiting for payment, or cancelled unpaid */}
         <div className="text-center mb-space-xl">
