@@ -56,6 +56,9 @@ jobs:
           # set, TikTok counts no server event of a real customer.
           if [ "$GITHUB_REF_NAME" = main ]; then
             sed -i -E '/^[[:space:]]*(export[[:space:]]+)?(META_CAPI_TEST_EVENT_CODE|TIKTOK_TEST_EVENT_CODE|PINTEREST_CAPI_TEST)[[:space:]]*=/d' .env.production.local
+            # Microsoft Clarity project of the live site (public id). A value in APP_ENV wins.
+            grep -qE '^[[:space:]]*(export[[:space:]]+)?NEXT_PUBLIC_CLARITY_ID[[:space:]]*=[[:space:]]*["'"'"']?[A-Za-z0-9]' .env.production.local ||
+              printf '\nNEXT_PUBLIC_CLARITY_ID=zril3xaw9s\n' >> .env.production.local
           fi
 
       # Reads the file the way Next.js does (@next/env) and names every key a

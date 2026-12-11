@@ -39,7 +39,7 @@ GA4-এ server থেকে শুধু Purchase যায়।
 
 | Key | কোথায় পাবেন |
 |---|---|
-| `NEXT_PUBLIC_CLARITY_ID` | clarity.microsoft.com → New project → Settings → Overview → Project ID |
+| `NEXT_PUBLIC_CLARITY_ID` | কিছু করতে হবে না: live site-এর ID (`zril3xaw9s`) deploy নিজেই বসায়। অন্য project চাইলে এখানে দিন |
 | `TIKTOK_EVENTS_ACCESS_TOKEN` | TikTok Events Manager → pixel → Settings → Events API → Generate access token |
 | `META_CAPI_TEST_EVENT_CODE`, `TIKTOK_TEST_EVENT_CODE` | কিছু করতে হবে না: live site-এর deploy এগুলো নিজেই বাদ দেয়। শুধু `dev` site-এ কাজ করে |
 | `GA4_API_SECRET` | GA4 → Admin → Data streams → Measurement Protocol API secrets |
