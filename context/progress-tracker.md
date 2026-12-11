@@ -26,8 +26,15 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 - Admin split into `/admin/online` and `/admin/offline`; lazy-loaded POS, thumbnails, skeletons
 - Migrations live: every file in `supabase/migrations` up to `20261130100000` (2026-11-30). Never record/run `20261007230000_test_delete_fixed.sql` (one-off test, creates a fake admin). October files `20261011*`–`20261013*` are live but missing from the ledger, so a plain `apply-sql.mjs` run stops at them: use `--only <ts>` for new files.
 
-## In Progress (uncommitted)
+## In Progress 
 
+- **Customers saw "something went wrong", and "Try again" did nothing 2026-12-11** (no migration, pushed to main 2026-12-11): reproduced on the live site. Every deploy renames all JS files (`NEXT_HASH_SALT`) and removed the old ones; the cart drawer is
+  downloaded on first use inside the root layout, so in a tab from before a deploy, or on one dropped request, "Add to cart" turned the whole site into `global-error.tsx`, whose button called `reset()` (draws the same failure again). Not the free limits.
+  Fix: (1) `scripts/keep-old-files.mjs` (CI step before the guard deploy) keeps earlier builds' files for 7 days, list in `/__static/files.json`; (2) `Drawers.tsx` downloads with retries and shows a small box (try again / go to checkout) instead of throwing;
+  (3) both error pages load the page again once by themselves and their button is a real reload (`lib/load-chunk.ts`, `lib/use-error-recovery.ts`), `error.tsx` is now in Bangla/English; (4) guard: a failed read of `manifest.json` was remembered for the isolate's
+  life (every page then went to the site Worker and its CPU limit), now read again; a missing `/_next/static` file gets a quick 404; a fault in the guard shows our busy page, not Cloudflare's 1101.
+  Cloudflare numbers, 7 days: shop API Worker (orders) 0 failures; site Worker cut off 180 times on 2026-12-08 16:00 Dhaka and 43 on 2026-12-10 13:00 (paths unknown, the token cannot read logs); guard threw 13 times on 2026-12-10 (cause unknown).
+  Checked: tsc, eslint, build, nine cases in Chrome (390 px) on a local production build, guard in Node with stubs, the keep-old-files script against the live site. Also seen, not fixed: React hydration warning #418 on product, /custom-jersey and /track pages (the page still works).
 - 2026-12-11 `/custom-jersey` order (owner): hero → order form → popular designs → steps banner → size chart. Uploaded designs show in the summary at once, while still uploading: whole picture, small ones to switch, tap to enlarge (`components/custom-jersey/DesignPreview.tsx`). Deployed with this commit. Checked in Chrome (1300 + 375 px) with a mocked upload.
 - 2026-12-11 POS custom jersey, selling above the price (no migration, deployed with this commit): new pad key "বেশি/পিস" (Extra/pc, per design; `unitExtras` in `CustomRegister.tsx`). The slip, the saved screen, the order list and the online order drawer show how much was taken above (or, in POS, below) the price:
   always `final_price` − `estimated_price` (`over` in GET `api/admin/pos/custom`), nothing extra is stored. Not on the receipt (the customer gets a copy). Typed price / extra no longer count in the total under "Mockup first" (it was never saved there).

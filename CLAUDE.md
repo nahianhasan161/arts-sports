@@ -95,6 +95,8 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
 - Shop contact (phone, WhatsApp, email, address, map link): Admin → Settings → app_settings `store_*`; `lib/store-contact.ts` (defaults),
   server `getStoreContact()` (`store-contact-server.ts`), client `useStoreContact()` / `<ContactPhone|Email|Address>` (`components/contact/StoreContact.tsx`, provider in root layout).
 - Storefront menu, social links: `lib/nav.ts`. No root/shop `loading.tsx` (it hides server HTML and breaks redirects).
+  Parts loaded on demand in the root layout must not throw when the download fails: use `loadChunk()` (`lib/load-chunk.ts`), as `Drawers.tsx` does. Error pages reload (`lib/use-error-recovery.ts`), never `reset()`.
+  Old builds' JS stays live 7 days (`scripts/keep-old-files.mjs`, CI).
   Click feedback instead: `components/layout/NavProgress.tsx` (top bar, all pages) + product-card preview (`lib/store/nav-preview.ts`, `ProductPreview.tsx`, drawn by `SiteChrome`). Gold text on the storefront = `text-gold-ink` (readable), not `text-accent-gold`.
 - Labels: one shared `components/admin/inventory/LabelSheet.tsx` (QR/barcode, price, buying-price mark, sheet presets, print via portal).
   Product sport = `products.sport_id` → `sports` (API `api/admin/sports`); gender may be `unisex`. Both written by the products API after

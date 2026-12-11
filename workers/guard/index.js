@@ -62,114 +62,146 @@ const SHOP_KEYS = ["sport", "category", "sub", "q", "search", "sort", "stock", "
 
 export default {
   async fetch(request, env, ctx) {
-    const url = new URL(request.url);
-    const method = request.method;
-    const safe = method === "GET" || method === "HEAD";
-    const isRsc = request.headers.has("rsc") || url.searchParams.has("_rsc");
-    const isPrivate = PRIVATE_PREFIXES.some((p) => url.pathname === p || url.pathname.startsWith(p + "/"));
-    const cacheable = method === "GET" && !isRsc && !isPrivate && !hasAuthCookie(request);
-    const cache = caches.default;
-    // Keys carry the deploy (BUILD = git SHA, set by deploy.yml): cached HTML
-    // names that build's JS files, which are gone after the next deploy.
-    const build = env.BUILD || "0";
-    const freshKey = new Request(`${url.origin}/__guard/${build}/fresh${url.pathname}${url.search}`, { method: "GET" });
-    const staleKey = new Request(`${url.origin}/__guard/${build}/stale${url.pathname}${url.search}`, { method: "GET" });
-
-    // /api/media/<folder>/<picture>?raw=1: the bytes from this origin, for the
-    // admin's Rotate button. A browser may not read pixels through the redirect
-    // below (the R2 domain sends no CORS header). Straight from the bucket, so
-    // the site Worker is not woken.
-    const raw = env.MEDIA && method === "GET" && url.searchParams.has("raw") && /^\/api\/media\/([\w-]+\/[\w-]+\.(?:webp|jpe?g|png|avif))$/i.exec(url.pathname);
-    if (raw) {
-      const object = await env.MEDIA.get(raw[1]);
-      if (!object) return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
-      return new Response(object.body, {
-        headers: { "content-type": object.httpMetadata?.contentType || "application/octet-stream", "cache-control": "private, max-age=3600", "x-content-type-options": "nosniff", "x-guard": "raw" },
-      });
+    try {
+      return await handle(request, env, ctx);
+    } catch (err) {
+      // A fault in the guard itself: the visitor gets our page, not Cloudflare's "Error 1101".
+      console.error("guard: own failure", request.method, new URL(request.url).pathname, String(err));
+      return busy(request);
     }
-
-    // Old picture links (/api/media/<folder>/<file>) → the public R2 domain that
-    // holds the same object (MEDIA_ORIGIN, e.g. https://media.artssportsbd.com).
-    // A redirect costs nothing; proxying through the site Worker cost ~255 ms CPU.
-    if (env.MEDIA_ORIGIN && safe && /^\/api\/media\/[^/]+\/[^/]+$/.test(url.pathname)) {
-      return new Response(null, {
-        status: 301,
-        headers: { location: env.MEDIA_ORIGIN.replace(/\/$/, "") + url.pathname.slice("/api/media".length), "cache-control": "public, max-age=31536000", "x-guard": "media" },
-      });
-    }
-
-    // Product pictures/videos (/api/media/<folder>/<uuid>.<ext>) never change
-    // under a name, so one edge copy serves everyone for a month.
-    const isMedia = method === "GET" && url.pathname.startsWith("/api/media/") && !request.headers.has("range");
-    const mediaKey = new Request(`${url.origin}/__guard/media${url.pathname}`, { method: "GET" });
-    if (isMedia) {
-      const hit = await cache.match(mediaKey);
-      if (hit) return withHeader(hit, "x-guard", "hit");
-    }
-
-    // ½. Saved public pages (see the header comment).
-    if (safe && !STATIC_SKIP.some((p) => url.pathname === p.replace(/\/$/, "") || url.pathname.startsWith(p.endsWith("/") ? p : p + "/"))) {
-      const saved = await serveSaved(request, url, env, isRsc);
-      if (saved) return saved;
-    }
-
-    // 1. Edge cache hit: answer without waking the site Worker.
-    if (cacheable) {
-      const hit = await cache.match(freshKey);
-      if (hit) return withHeader(hit, "x-guard", "hit");
-    }
-
-    // 2. Ask the site Worker (retrying GET/HEAD on a crash / CPU limit).
-    let lastError = null;
-    const tries = safe ? RETRY_DELAYS.length : 0;
-    const shared = SHARED_DYNAMIC.includes(url.pathname);
-    const target = env.SHOP_API && SHOP_API_PATTERNS.some((re) => re.test(url.pathname)) ? env.SHOP_API : env.APP;
-    for (let attempt = 0; attempt <= tries; attempt++) {
-      try {
-        const res = await target.fetch(attempt === 0 ? request : new Request(request));
-        if (isMedia && res.status === 200 && res.body && /immutable/.test(res.headers.get("cache-control") || "")) {
-          const [a, b] = res.body.tee();
-          const keep = new Response(b, res);
-          keep.headers.set("cache-control", "public, max-age=31536000, immutable, s-maxage=2592000");
-          keep.headers.delete("set-cookie");
-          ctx.waitUntil(cache.put(mediaKey, keep));
-          return new Response(a, res);
-        }
-        if (cacheable && res.status === 200 && isPublicHtml(res, shared)) {
-          const [a, b] = res.body.tee();
-          const out = new Response(a, res);
-          ctx.waitUntil(store(cache, freshKey, staleKey, new Response(b, res)));
-          return attempt ? withHeader(out, "x-guard", `retry-${attempt}`) : out;
-        }
-        return attempt ? withHeader(res, "x-guard", `retry-${attempt}`) : res;
-      } catch (err) {
-        lastError = err;
-        if (attempt < tries) await sleep(RETRY_DELAYS[attempt]);
-      }
-    }
-    console.error("guard: site worker failed", method, url.pathname, String(lastError));
-
-    // 3. Fallbacks.
-    if (cacheable) {
-      const stale = await cache.match(staleKey);
-      if (stale) return withHeader(stale, "x-guard", "stale");
-    }
-    if (!safe || isRsc || url.pathname.startsWith("/api/") || wantsJson(request)) {
-      return new Response(
-        JSON.stringify({
-          error: "সার্ভার এই মুহূর্তে ব্যস্ত, একটু পরে আবার চেষ্টা করুন। (Server busy, please try again.)",
-          code: "server_busy",
-          retry: true,
-        }),
-        { status: 503, headers: { "content-type": "application/json; charset=utf-8", "retry-after": "3", "cache-control": "no-store", "x-guard": "busy" } },
-      );
-    }
-    return new Response(method === "HEAD" ? null : BUSY_PAGE, {
-      status: 503,
-      headers: { "content-type": "text/html; charset=utf-8", "retry-after": "3", "cache-control": "no-store", "x-guard": "busy" },
-    });
   },
 };
+
+async function handle(request, env, ctx) {
+  const url = new URL(request.url);
+  const method = request.method;
+  const safe = method === "GET" || method === "HEAD";
+  const isRsc = request.headers.has("rsc") || url.searchParams.has("_rsc");
+  const isPrivate = PRIVATE_PREFIXES.some((p) => url.pathname === p || url.pathname.startsWith(p + "/"));
+  const cacheable = method === "GET" && !isRsc && !isPrivate && !hasAuthCookie(request);
+  const cache = caches.default;
+  // Keys carry the deploy (BUILD = git SHA, set by deploy.yml): cached HTML
+  // names that build's JS files, which are gone after the next deploy.
+  const build = env.BUILD || "0";
+  const freshKey = new Request(`${url.origin}/__guard/${build}/fresh${url.pathname}${url.search}`, { method: "GET" });
+  const staleKey = new Request(`${url.origin}/__guard/${build}/stale${url.pathname}${url.search}`, { method: "GET" });
+
+  // /api/media/<folder>/<picture>?raw=1: the bytes from this origin, for the
+  // admin's Rotate button. A browser may not read pixels through the redirect
+  // below (the R2 domain sends no CORS header). Straight from the bucket, so
+  // the site Worker is not woken.
+  const raw = env.MEDIA && method === "GET" && url.searchParams.has("raw") && /^\/api\/media\/([\w-]+\/[\w-]+\.(?:webp|jpe?g|png|avif))$/i.exec(url.pathname);
+  if (raw) {
+    const object = await env.MEDIA.get(raw[1]);
+    if (!object) return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
+    return new Response(object.body, {
+      headers: { "content-type": object.httpMetadata?.contentType || "application/octet-stream", "cache-control": "private, max-age=3600", "x-content-type-options": "nosniff", "x-guard": "raw" },
+    });
+  }
+
+  // Old picture links (/api/media/<folder>/<file>) → the public R2 domain that
+  // holds the same object (MEDIA_ORIGIN, e.g. https://media.artssportsbd.com).
+  // A redirect costs nothing; proxying through the site Worker cost ~255 ms CPU.
+  if (env.MEDIA_ORIGIN && safe && /^\/api\/media\/[^/]+\/[^/]+$/.test(url.pathname)) {
+    return new Response(null, {
+      status: 301,
+      headers: { location: env.MEDIA_ORIGIN.replace(/\/$/, "") + url.pathname.slice("/api/media".length), "cache-control": "public, max-age=31536000", "x-guard": "media" },
+    });
+  }
+
+  // Product pictures/videos (/api/media/<folder>/<uuid>.<ext>) never change
+  // under a name, so one edge copy serves everyone for a month.
+  const isMedia = method === "GET" && url.pathname.startsWith("/api/media/") && !request.headers.has("range");
+  const mediaKey = new Request(`${url.origin}/__guard/media${url.pathname}`, { method: "GET" });
+  if (isMedia) {
+    const hit = await cache.match(mediaKey);
+    if (hit) return withHeader(hit, "x-guard", "hit");
+  }
+
+  // JS/CSS that is not among this deploy's files (those never reach this code)
+  // nor the kept older ones (scripts/keep-old-files.mjs). One look in the site
+  // Worker, which is deployed a few seconds earlier, then a plain 404: no
+  // retries, so the browser can load the page again at once.
+  if (url.pathname.startsWith("/_next/static/")) {
+    const other = safe ? await env.APP.fetch(request).catch(() => null) : null;
+    if (other && other.ok) return other;
+    return new Response("Not found", { status: 404, headers: { "content-type": "text/plain", "cache-control": "no-store", "x-guard": "gone" } });
+  }
+
+  // ½. Saved public pages (see the header comment).
+  if (safe && !STATIC_SKIP.some((p) => url.pathname === p.replace(/\/$/, "") || url.pathname.startsWith(p.endsWith("/") ? p : p + "/"))) {
+    const saved = await serveSaved(request, url, env, isRsc).catch((err) => {
+      console.error("guard: saved page failed", url.pathname, String(err));
+      return null; // the site Worker answers instead
+    });
+    if (saved) return saved;
+  }
+
+  // 1. Edge cache hit: answer without waking the site Worker.
+  if (cacheable) {
+    const hit = await cache.match(freshKey);
+    if (hit) return withHeader(hit, "x-guard", "hit");
+  }
+
+  // 2. Ask the site Worker (retrying GET/HEAD on a crash / CPU limit).
+  let lastError = null;
+  const tries = safe ? RETRY_DELAYS.length : 0;
+  const shared = SHARED_DYNAMIC.includes(url.pathname);
+  const target = env.SHOP_API && SHOP_API_PATTERNS.some((re) => re.test(url.pathname)) ? env.SHOP_API : env.APP;
+  for (let attempt = 0; attempt <= tries; attempt++) {
+    try {
+      const res = await target.fetch(attempt === 0 ? request : new Request(request));
+      if (isMedia && res.status === 200 && res.body && /immutable/.test(res.headers.get("cache-control") || "")) {
+        const [a, b] = res.body.tee();
+        const keep = new Response(b, res);
+        keep.headers.set("cache-control", "public, max-age=31536000, immutable, s-maxage=2592000");
+        keep.headers.delete("set-cookie");
+        ctx.waitUntil(cache.put(mediaKey, keep));
+        return new Response(a, res);
+      }
+      if (cacheable && res.status === 200 && isPublicHtml(res, shared)) {
+        const [a, b] = res.body.tee();
+        const out = new Response(a, res);
+        ctx.waitUntil(store(cache, freshKey, staleKey, new Response(b, res)));
+        return attempt ? withHeader(out, "x-guard", `retry-${attempt}`) : out;
+      }
+      return attempt ? withHeader(res, "x-guard", `retry-${attempt}`) : res;
+    } catch (err) {
+      lastError = err;
+      if (attempt < tries) await sleep(RETRY_DELAYS[attempt]);
+    }
+  }
+  console.error("guard: site worker failed", method, url.pathname, String(lastError));
+
+  // 3. Fallbacks.
+  if (cacheable) {
+    const stale = await cache.match(staleKey);
+    if (stale) return withHeader(stale, "x-guard", "stale");
+  }
+  return busy(request);
+}
+
+/** The "busy, try again" answer: JSON for saves and API calls, our page for a visitor. */
+function busy(request) {
+  const { method } = request;
+  const url = new URL(request.url);
+  const safe = method === "GET" || method === "HEAD";
+  const isRsc = request.headers.has("rsc") || url.searchParams.has("_rsc");
+  if (!safe || isRsc || url.pathname.startsWith("/api/") || wantsJson(request)) {
+    return new Response(
+      JSON.stringify({
+        error: "সার্ভার এই মুহূর্তে ব্যস্ত, একটু পরে আবার চেষ্টা করুন। (Server busy, please try again.)",
+        code: "server_busy",
+        retry: true,
+      }),
+      { status: 503, headers: { "content-type": "application/json; charset=utf-8", "retry-after": "3", "cache-control": "no-store", "x-guard": "busy" } },
+    );
+  }
+  return new Response(method === "HEAD" ? null : BUSY_PAGE, {
+    status: 503,
+    headers: { "content-type": "text/html; charset=utf-8", "retry-after": "3", "cache-control": "no-store", "x-guard": "busy" },
+  });
+}
 
 // ---- Saved pages -----------------------------------------------------------
 
@@ -179,12 +211,19 @@ function loadManifest(env, origin) {
   if (!env.ASSETS) return null;
   const build = env.BUILD || "0";
   if (!manifestFor || manifestFor.build !== build) {
-    manifestFor = {
-      build,
-      promise: env.ASSETS.fetch(new Request(`${origin}/__static/manifest.json`))
-        .then((r) => (r.ok ? r.json() : null))
-        .catch(() => null),
-    };
+    const mine = { build, promise: null };
+    const read = () => env.ASSETS.fetch(new Request(`${origin}/__static/manifest.json`)).then((r) => (r.ok ? r.json() : null));
+    // A read that failed is tried once more and never remembered: it used to
+    // stay "no saved pages" for the isolate's whole life, so every page it
+    // answered went to the site Worker and its CPU limit.
+    mine.promise = read()
+      .catch(() => read())
+      .catch(() => null)
+      .then((m) => {
+        if (!m && manifestFor === mine) manifestFor = null;
+        return m;
+      });
+    manifestFor = mine;
   }
   return manifestFor.promise;
 }

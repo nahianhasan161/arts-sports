@@ -2,9 +2,10 @@
 
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
+import { loadChunk } from "@/lib/load-chunk";
 
 // On every page but rarely opened, so it is downloaded with the first question.
-const ConfirmDialog = dynamic(() => import("./confirm-dialog"), { ssr: false });
+const ConfirmDialog = dynamic(() => loadChunk(() => import("./confirm-dialog")), { ssr: false });
 
 export interface ConfirmOptions {
   title: string;

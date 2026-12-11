@@ -164,6 +164,13 @@ jobs:
             npx wrangler deploy -c workers/shop-api/wrangler.jsonc --env=""
           fi
 
+      # Tabs opened before this deploy still ask for the last builds' JS files
+      # ("Add to cart" became an error page without them). Adds those files,
+      # up to a week old, to the guard's own. Never fails the deploy.
+      - name: Keep JS files of earlier deploys
+        if: github.ref_name == 'main'
+        run: node scripts/keep-old-files.mjs --site https://artssportsbd.com --out .open-next/assets
+
       # Guard Worker (workers/guard/): owns artssportsbd.com, calls the site Worker
       # through a service binding, retries when it runs out of CPU (free plan,
       # Error 1102) and shows a "try again" page instead of Cloudflare's error.

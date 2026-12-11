@@ -3,6 +3,20 @@
  * site.bn.ts is typed against this file and must have the same keys.
  */
 export const siteEn = {
+  /** A page or a part of it did not load (weak connection, or an old tab after an update). */
+  crash: {
+    waiting: "One moment, loading…",
+    title: "This page did not load",
+    text: "Your internet may have dropped for a moment. Your bag is safe. Tap the button to load the page again.",
+    retry: "Try again",
+    home: "Home",
+    call: "Want to order by phone? Call {phone}",
+    partTitle: "This did not open",
+    partText: "Your internet may have dropped for a moment. Try again.",
+    cartText: "Your item is in the bag. The internet may have dropped for a moment. Try again, or go straight to checkout.",
+    checkout: "Go to checkout",
+    close: "Close",
+  },
   header: {
     callNow: "CALL NOW",
     allProducts: "All Products",
