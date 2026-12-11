@@ -28,6 +28,12 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 
 ## In Progress 
 
+- **CPU limit check + fixes 2026-12-12** (owner asked; no migration, deployed with this commit). Cloudflare numbers, 7 days: guard p99.9 8.3 ms (fine); shop API Worker p99 24-36 ms, 0 cut off;
+  site Worker 1,000-2,800 req/day (mostly admin), cut off 180x on 12-08, 47x on 12-10. Live probe: unknown addresses (`/products/<deleted>`, `/team/*`, `/search`, `/.well-known/*`, random) and trailing slashes woke the site Worker.
+  Fixed: (1) guard: addresses outside `APP_SEGMENTS` get the saved 404, trailing slash redirected in the guard, site-rendered 404s cached 10 min at the edge, non-admin requests to the site Worker logged as "guard: to site";
+  build check in `scripts/build-shop-api.mjs` that `APP_SEGMENTS` covers `src/app`. (2) shop API Worker: R2 binding `MEDIA` (bucket `arts`, used only when it equals `R2_BUCKET`) so design uploads / review photos / design file reads skip the AWS SDK (`lib/media/r2-binding.ts`).
+  (3) `/indexnow.txt` saved by the snapshot. Checked: tsc, eslint, shop-api build, guard in Node with stubs (20 cases). Not checked: on the live site, a real upload through the binding.
+  Owner: `arts-sports-3d` Worker (old manual deploy 2026-11-10, not in this repo) is not needed. Owner's 24 h status counts had no 5xx.
 - **Cancel / return a website order from anywhere 2026-12-12** (owner): one dialog `components/admin/orders/CancelReturn.tsx` (`OrderFixDialog`, text `admin.orderFix.*`).
   Order page (`OrderRecord`): "Cancel order" while not sent, "Return items" once sent. Cancellations and Returns lists: "New cancellation" / "New return" open an order picker
   (newest first, status chips, pages, search by number / mobile / name = new `q` on GET `api/admin/orders`), then the form. Cancel = create + approve + execute in one go (untick = request only);

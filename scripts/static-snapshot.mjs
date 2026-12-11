@@ -84,7 +84,7 @@ const SEEDS = [
 // Saved as-is (bots and a few public JSON answers). Not crawled for links.
 const FILES = [
   "/robots.txt", "/sitemap.xml", "/sitemap_index.xml", "/sitemap-index.xml", "/llms.txt", "/llms-full.txt",
-  "/feeds/google.xml", "/feeds/meta.xml", "/api/feeds/meta", "/api/custom-jersey/config",
+  "/feeds/google.xml", "/feeds/meta.xml", "/api/feeds/meta", "/api/custom-jersey/config", "/indexnow.txt",
 ];
 
 /** The key a URL is saved under; null = not saved. Same rule as keyFor() in the guard. */

@@ -16,7 +16,7 @@
  *
  * Usage: node scripts/build-shop-api.mjs
  */
-import { mkdirSync, readFileSync, writeFileSync, statSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { builtinModules } from "node:module";
 import esbuild from "esbuild";
@@ -39,6 +39,32 @@ if (missing.length || extra.length) {
   if (missing.length) console.error("  not in guard:", missing.join(", "));
   if (extra.length) console.error("  not in routes.ts:", extra.join(", "));
   process.exit(1);
+}
+
+// 1b. The guard's APP_SEGMENTS (addresses the site has; others get the saved
+// 404) must list every top-level page/route folder and metadata file in src/app.
+{
+  const appDir = path.join(root, "src/app");
+  const hasRoute = (dir) =>
+    readdirSync(dir, { withFileTypes: true }).some((e) =>
+      e.isDirectory() ? hasRoute(path.join(dir, e.name)) : /^(page|route)\.(t|j)sx?$/.test(e.name),
+    );
+  const META = { "robots.ts": "robots.txt", "sitemap.ts": "sitemap.xml", "favicon.ico": "favicon.ico", "manifest.ts": "manifest.webmanifest" };
+  const want = [];
+  for (const e of readdirSync(appDir, { withFileTypes: true })) {
+    if (e.isDirectory()) {
+      if (["admin", "api"].includes(e.name) || /^[_(@]/.test(e.name)) continue;
+      if (hasRoute(path.join(appDir, e.name))) want.push(e.name);
+    } else if (META[e.name]) want.push(META[e.name]);
+  }
+  const seg = guardSrc.match(/const APP_SEGMENTS = (\[[\s\S]*?\]);/);
+  const have = seg ? [...seg[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]) : [];
+  const absent = want.filter((s) => !have.includes(s));
+  if (!seg || absent.length) {
+    console.error("build-shop-api: APP_SEGMENTS in workers/guard/index.js is missing", absent.join(", ") || "(list not found)");
+    console.error("  The guard would answer these addresses with the saved 404 page. Add them to the list.");
+    process.exit(1);
+  }
 }
 
 // 2. Env from the env files only.

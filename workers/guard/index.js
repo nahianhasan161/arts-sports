@@ -15,6 +15,11 @@
  *      the RSC payload of a client-side navigation, redirects, bot files. The
  *      site Worker is not woken at all. Shoppers stay off it entirely; it is
  *      left for admin, sign-in, checkout and anything not in the manifest.
+ *      Addresses outside the site's page folders (APP_SEGMENTS) get the saved
+ *      404 page, a trailing slash is redirected here, and a 404 the site
+ *      Worker rendered is kept at the edge for 10 minutes. Every other
+ *      non-admin request that still reaches the site Worker is logged
+ *      ("guard: to site"), to find what is left to move off it.
  *   1. Serve public pages and product images from the edge cache (no site
  *      Worker run at all).
  *   2. Retry a failed GET/HEAD after a pause (0.4 s, 1.2 s, 2.5 s).
@@ -55,6 +60,20 @@ const SHOP_API_ROUTES = [
 // Addresses only bots probe (WordPress, PHP, leaked files): answered with the
 // saved 404 page instead of waking the site Worker to render one.
 const JUNK = /\.(php\d?|asp|aspx|jsp|cgi|env|git|sql|bak|old|swp|ini|log|ya?ml|tar|gz|zip|rar|7z|DS_Store)$|^\/(wp-|wordpress|\.git|\.env|\.aws|\.ssh|vendor\/|phpmyadmin|cgi-bin|xmlrpc)/i;
+// First parts of the addresses the site has (folders and files in src/app, not
+// api/admin/_next, which never get here). Any other address that has no saved
+// file cannot be a page: it gets the saved 404 instead of waking the site
+// Worker to render one (bots, old links, /search, /.well-known/...).
+// scripts/build-shop-api.mjs checks this list against src/app.
+const APP_SEGMENTS = [
+  "account", "auth", "checkout", "collection", "custom-jersey", "favicon.ico", "feeds", "indexnow.txt", "llms-full.txt", "llms.txt",
+  "order", "preview", "privacy-policy", "products", "refund-policy", "reset-password", "returns", "robots.txt",
+  "shipping-policy", "shop", "sign-in", "sign-up", "sitemap-index.xml", "sitemap.xml", "sitemap_index.xml", "sport",
+  "team", "terms", "track",
+];
+// A 404 the site Worker rendered (deleted product, unknown team...) is kept at
+// the edge this long, so a bot asking again does not wake it again.
+const NOT_FOUND_TTL = 600;
 const SHOP_API_PATTERNS = SHOP_API_ROUTES.map((r) => new RegExp("^" + r.replace(/\[[^\]]+\]/g, "[^/]+") + "$"));
 // Query keys that change what /shop shows. Same list as SHOP_QUERY_KEYS in
 // src/lib/services/shop-page.ts and in scripts/static-snapshot.mjs.
@@ -118,11 +137,18 @@ async function handle(request, env, ctx) {
     if (hit) return withHeader(hit, "x-guard", "hit");
   }
 
+  // /products/x/ → /products/x, as Next.js would answer, without waking it.
+  if (safe && url.pathname.length > 1 && url.pathname.endsWith("/") && !/^\/(api|_next|admin|cdn-cgi)\//.test(url.pathname)) {
+    const to = url.pathname.replace(/\/+$/, "") || "/";
+    return new Response(null, { status: 308, headers: { location: to + url.search, "cache-control": "public, max-age=3600", "x-guard": "slash" } });
+  }
+
   // JS/CSS that is not among this deploy's files (those never reach this code)
   // nor the kept older ones (scripts/keep-old-files.mjs). One look in the site
   // Worker, which is deployed a few seconds earlier, then a plain 404: no
   // retries, so the browser can load the page again at once.
   if (url.pathname.startsWith("/_next/static/")) {
+    if (safe) console.log("guard: to site", method, url.pathname);
     const other = safe ? await env.APP.fetch(request).catch(() => null) : null;
     if (other && other.ok) return other;
     return new Response("Not found", { status: 404, headers: { "content-type": "text/plain", "cache-control": "no-store", "x-guard": "gone" } });
@@ -148,9 +174,19 @@ async function handle(request, env, ctx) {
   const tries = safe ? RETRY_DELAYS.length : 0;
   const shared = SHARED_DYNAMIC.includes(url.pathname);
   const target = env.SHOP_API && SHOP_API_PATTERNS.some((re) => re.test(url.pathname)) ? env.SHOP_API : env.APP;
+  // Every request outside the admin that still wakes the site Worker, so the
+  // Worker logs show what to move off it. The address only: queries may carry a phone.
+  if (target === env.APP && !/^\/(admin|api\/admin)(\/|$)/.test(url.pathname)) {
+    console.log("guard: to site", method, url.pathname, isRsc ? "rsc" : "", hasAuthCookie(request) ? "signed-in" : "");
+  }
   for (let attempt = 0; attempt <= tries; attempt++) {
     try {
       const res = await target.fetch(attempt === 0 ? request : new Request(request));
+      if (cacheable && target === env.APP && res.status === 404 && (res.headers.get("content-type") || "").includes("text/html")) {
+        const [a, b] = res.body.tee();
+        ctx.waitUntil(storeNotFound(cache, freshKey, new Response(b, res)));
+        return new Response(a, res);
+      }
       if (isMedia && res.status === 200 && res.body && /immutable/.test(res.headers.get("cache-control") || "")) {
         const [a, b] = res.body.tee();
         const keep = new Response(b, res);
@@ -246,6 +282,12 @@ function keyFor(url) {
   return p;
 }
 
+/** An address outside every page/route folder of the site (API routes are never judged here). */
+function notAPage(pathname) {
+  if (pathname === "/" || pathname === "/api" || pathname.startsWith("/api/")) return false;
+  return !APP_SEGMENTS.includes(pathname.split("/")[1]);
+}
+
 async function serveSaved(request, url, env, isRsc) {
   const m = await loadManifest(env, url.origin);
   if (!m || !m.pages) return null;
@@ -253,7 +295,7 @@ async function serveSaved(request, url, env, isRsc) {
   // A /shop filter set without its own file gets the plain /shop page; the
   // page sees the address differs and loads the list in the browser (ShopLive).
   if (!entry && url.pathname === "/shop") entry = m.pages["/shop"];
-  if (!entry && JUNK.test(url.pathname) && m.pages["__404__"]) {
+  if (!entry && m.pages["__404__"] && (JUNK.test(url.pathname) || notAPage(url.pathname))) {
     const file = await env.ASSETS.fetch(new Request(`${url.origin}/__static/${m.pages["__404__"].f}`));
     if (file.ok) {
       const h = new Headers(m.headers || {});
@@ -331,6 +373,13 @@ async function store(cache, freshKey, staleKey, res) {
     cache.put(freshKey, new Response(body, { status: 200, headers: fresh })),
     cache.put(staleKey, new Response(body, { status: 200, headers: stale })),
   ]);
+}
+
+async function storeNotFound(cache, key, res) {
+  const h = new Headers(res.headers);
+  h.delete("set-cookie");
+  h.set("cache-control", `public, max-age=0, s-maxage=${NOT_FOUND_TTL}`);
+  await cache.put(key, new Response(await res.arrayBuffer(), { status: 404, headers: h }));
 }
 
 function wantsJson(request) {

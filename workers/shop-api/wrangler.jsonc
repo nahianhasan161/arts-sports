@@ -14,10 +14,17 @@
   // Suppliers' stock sheets (scheduled() in index.ts), 12 and 6 o'clock Dhaka time. The dev env inherits it.
   "triggers": { "crons": ["0 */6 * * *"] },
   "observability": { "enabled": true },
+  // Customer uploads (design files, review photos) go to R2 through this binding instead of
+  // the S3 API, which hashes every byte in JavaScript (src/lib/media/r2-binding.ts). Used only
+  // when MEDIA_BUCKET equals the env's R2_BUCKET. Bindings and vars are not inherited by env.dev.
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "arts" }],
+  "vars": { "MEDIA_BUCKET": "arts" },
   "env": {
     "dev": {
       "name": "arts-sports-shop-api-dev",
-      "workers_dev": false
+      "workers_dev": false,
+      "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "arts" }],
+      "vars": { "MEDIA_BUCKET": "arts" }
     }
   }
 }

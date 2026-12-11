@@ -53,8 +53,14 @@ import {
   PutObjectCommand,
 } from "@aws-sdk/client-s3";
 import type { Readable } from "stream";
+import { r2Binding } from "./r2-binding";
 
 type Provider = "r2" | "tigris";
+
+/** The Worker's own R2 binding for this bucket, when it has one (see r2-binding.ts). */
+function binding() {
+  return storageProvider() === "r2" ? r2Binding(bucketName()) : null;
+}
 
 const R2_KEYS = ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"] as const;
 const TIGRIS_KEYS = [
@@ -246,6 +252,11 @@ export async function putObject(
   contentType: string,
 ): Promise<PutResult> {
   try {
+    const bucket = binding();
+    if (bucket && body instanceof Uint8Array) {
+      await bucket.put(path, body, { httpMetadata: { contentType, cacheControl: "public, max-age=31536000, immutable" } });
+      return { ok: true };
+    }
     await storageClient().send(
       new PutObjectCommand({
         Bucket: bucketName(),
@@ -355,6 +366,19 @@ export interface FetchedObject {
  * and the read route has to render that as a broken image, not a server fault.
  */
 export async function getObjectStream(path: string, range?: string | null): Promise<FetchedObject | null> {
+  const bucket = range ? null : binding();
+  if (bucket) {
+    const object = await bucket.get(path);
+    if (!object) return null;
+    return {
+      // A web stream, as the S3 client also gives on Workers; callers pass it to a Response.
+      body: object.body as unknown as Readable,
+      contentType: object.httpMetadata?.contentType ?? null,
+      contentLength: object.size,
+      etag: object.httpEtag,
+      contentRange: null,
+    };
+  }
   try {
     const result = await storageClient().send(
       new GetObjectCommand({ Bucket: bucketName(), Key: path, ...(range ? { Range: range } : {}) }),

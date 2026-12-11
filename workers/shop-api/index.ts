@@ -17,16 +17,24 @@ import { requestContext, parseCookies } from "./shims/context";
 import { NextRequest } from "./shims/next-server";
 import { ROUTES } from "./routes";
 import { syncSupplierSheets } from "@/lib/pos/supplier-sheet-sync";
+import { setR2Binding, type R2BucketLike } from "@/lib/media/r2-binding";
 
 interface Ctx {
   waitUntil(p: Promise<unknown>): void;
+}
+
+interface Env {
+  /** R2 bucket (wrangler.jsonc); uploads skip the S3 API through it. */
+  MEDIA?: R2BucketLike;
+  MEDIA_BUCKET?: string;
 }
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 
 export default {
-  async fetch(request: Request, _env: unknown, ctx: Ctx): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: Ctx): Promise<Response> {
+    setR2Binding(env?.MEDIA, env?.MEDIA_BUCKET);
     const url = new URL(request.url);
     for (const route of ROUTES) {
       const m = route.pattern.exec(url.pathname);

@@ -72,5 +72,8 @@
    read the id from the address and load data from an API.
    A new public page: crawlable from a link or the sitemap, renders the same HTML without cookies (if it reads the `lang`
    cookie, add it to `COOKIE_LANG_PAGES`), and does not depend on query params unless handled like `/shop` (`ShopLive`).
+   A new top-level page/route folder in `src/app` must be added to the guard's `APP_SEGMENTS` (else the guard answers it
+   with the saved 404; `scripts/build-shop-api.mjs` fails the build until it is listed).
+   Customer uploads in the shop API Worker go to R2 through its `MEDIA` binding (`lib/media/r2-binding.ts`), not the S3 SDK.
 8. **Loyalty points move only through `loyalty_move()`** (every change is a `loyalty_moves` row; `customers.points_balance` refuses direct writes).
    Points spent are a discount (they lower the bill/order total), never a payment method.

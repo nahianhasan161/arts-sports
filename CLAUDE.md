@@ -177,7 +177,8 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
   Shopper APIs (checkout, payments + webhooks, track, account, returns, reviews, custom-jersey orders, `/api/auth/callback`...) run in the
   **shop API Worker** `workers/shop-api/` (`arts-sports-shop-api`, no public URL, guard binding `SHOP_API`): same route handlers, plain router,
   shims for next/server|headers|cache (`workers/shop-api/shims/`), env baked by `scripts/build-shop-api.mjs`. New shopper route = add to
-  `workers/shop-api/routes.ts` + guard `SHOP_API_ROUTES` (build fails if they differ). Order pages are shells: `/order/[id]/confirmed`
+  `workers/shop-api/routes.ts` + guard `SHOP_API_ROUTES` (build fails if they differ). New top-level folder in `src/app` = add to guard `APP_SEGMENTS`
+  (unknown addresses get the saved 404 there; build fails if one is missing). Guard logs "guard: to site <path>" for non-admin requests that reach Next.js. Order pages are shells: `/order/[id]/confirmed`
   (`OrderConfirmedLoader` + `api/orders/[id]/confirmation`, data `lib/orders/confirmation.ts`), `/custom-jersey/order/[token]`;
   `/account` is guarded in the browser (`components/account/AccountGate.tsx`), middleware guards only `/admin`.
 - WebMCP (browser AI assistant tools): `lib/webmcp/` (`tools.ts` read-only, `cart-tools.ts` cart + `fill_checkout` → `checkout-prefill.ts` → checkout page; never places the order),
