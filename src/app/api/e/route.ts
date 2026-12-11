@@ -5,8 +5,8 @@ import { RELAYED_EVENTS, type RelayedEvent } from "@/lib/tracking/config";
 import { browserIds, sendServerEvent, serverTrackingStatus } from "@/lib/tracking/server";
 
 /**
- * POST /api/e   the server half of a shop event (product view, cart, checkout
- *               started, contact). The browser tags send the same event with
+ * POST /api/e   the server half of a shop event (product view, search, cart,
+ *               checkout started, contact, sign-up). The browser tags send the same event with
  *               the same id, and Meta / TikTok keep one (lib/tracking/events.ts).
  *               Never Lead or Purchase: only the order and payment code may
  *               report those. Nothing is stored.
@@ -51,6 +51,7 @@ export async function POST(request: NextRequest) {
     value: num(b.value, 10_000_000),
     items,
     contentName: s(b.name, 100) || undefined,
+    searchTerm: name === "Search" ? s(b.search, 100) || undefined : undefined,
     user: { phone: normalizeBdPhone(s(b.phone, 30)), email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null },
     ids: {
       ...browserIds(request.headers),

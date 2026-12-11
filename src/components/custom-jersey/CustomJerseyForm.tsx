@@ -2,7 +2,7 @@
 
 import { browseDesigns } from "@/lib/custom-jersey/designs-browse";
 import { getDeviceId } from "@/lib/tracking/attribution";
-import { identifyShopper, trackEvent } from "@/lib/tracking/events";
+import { identifyShopper, trackEvent, trackStep } from "@/lib/tracking/events";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
@@ -215,6 +215,9 @@ function logoDataUrl(file: File): Promise<string> {
   });
 }
 
+/** Staff taking an order at the counter (the POS opens the form with ?shop=1). */
+const atCounter = () => new URLSearchParams(window.location.search).get("shop") === "1";
+
 export function CustomJerseyForm() {
   const contact = useStoreContact();
   const { t, locale } = useT();
@@ -309,10 +312,10 @@ export function CustomJerseyForm() {
 
   // For the ads: the page was opened, then a design was added or picked. Not
   // when staff fill the form in at the counter (?shop=1).
-  const told = useRef({ viewed: false, started: false });
+  const told = useRef({ viewed: false, started: false, contact: false });
   const started = files.length > 0 || templateId !== null;
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("shop") === "1") return;
+    if (atCounter()) return;
     const about = { value: 0, items: [], contentName: "Custom jersey" };
     if (!told.current.viewed) {
       told.current.viewed = true;
@@ -383,10 +386,16 @@ export function CustomJerseyForm() {
   const designDone = source === "upload" ? files.length > 0 || notes.trim().length > 0 : Boolean(template);
   const contactDone = name.trim().length >= 2 && Boolean(normalizeBdPhone(phone)) && (pickup || address.trim().length >= 5);
   const required = [designDone, Boolean(fabric), contactDone];
+  useEffect(() => {
+    if (!contactDone || told.current.contact || atCounter()) return;
+    told.current.contact = true;
+    trackStep("custom_jersey_contact");
+  }, [contactDone]);
   const doneCount = required.filter(Boolean).length;
 
   const fail = (at: SectionId, text: string) => {
     setError({ text, at });
+    if (!atCounter()) trackStep("custom_jersey_error", { at: at.replace("cj-", "") });
     document.getElementById(at)?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   const errorAt = (at: SectionId) => (error?.at === at ? error.text : null);
@@ -479,7 +488,7 @@ export function CustomJerseyForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           // The POS opens this form with ?shop=1 for an order taken at the counter.
-          channel: new URLSearchParams(window.location.search).get("shop") === "1" ? "shop" : undefined,
+          channel: atCounter() ? "shop" : undefined,
           source,
           sport,
           // A template order sends only the extra pictures the customer added.

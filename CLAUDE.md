@@ -43,6 +43,7 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
 - Courier: `lib/courier/` (Steadfast, Pathao). Tracking: `lib/tracking/` (`events.ts` browser fan-out to Meta/GA4/GTM dataLayer/TikTok/Pinterest,
   `server.ts` server events to Meta CAPI/TikTok/Pinterest/GA4 MP, ids + event names in `config.ts`; tags in `components/seo/Pixels.tsx`, off under /admin and on localhost).
   One source (2026-12-11): the site code, not GTM (GTM is skipped while the GA4/Meta id is set). Browser events also go through POST `/api/e` (shop API Worker) to Meta + TikTok with the same id; Lead/Purchase only from order/payment code.
+  Small steps (view_cart, checkout_error...) = `trackStep()`, GA4 + Clarity only; bag / wishlist / sign-up are read from the stores in `components/seo/FlowTracker.tsx`. Every "add to bag" button calls `trackEvent("AddToCart")` itself. The `main` deploy drops the platforms' test codes from `APP_ENV`.
   Owner: a COD order = Lead, paid online = Purchase. Product ids are sent as `product_group` (= feed `item_group_id`). Clarity masks: `data-clarity-mask` on checkout, order, track, account pages. Owner's guide: `docs/ads-tracking.md`
 - AI writer (2026-12-09): `lib/ai/json.ts` picks Cloudflare Workers AI (`lib/ai/cloudflare.ts`, REST, env `CLOUDFLARE_AI_*`) else Claude; every
   Workers AI call is counted in Neurons in app_settings `ai_usage` (`lib/ai/usage.ts`) and stops at the 10,000 free/day. Admin page

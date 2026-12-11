@@ -3,6 +3,7 @@ import { AttributionCapture } from "./AttributionCapture";
 import { RouteTracker } from "./RouteTracker";
 
 import { ContactTracker } from "./ContactTracker";
+import { FlowTracker } from "./FlowTracker";
 import { CLARITY_ID, GA_ID, GOOGLE_ADS_ID, GTM_ID, META_PIXEL_ID, PINTEREST_TAG_ID, TIKTOK_PIXEL_ID } from "@/lib/tracking/config";
 
 /**
@@ -47,6 +48,7 @@ export function Pixels() {
       <AttributionCapture />
       <RouteTracker />
       <ContactTracker />
+      <FlowTracker />
       {gtmId && (
         <>
           <Script id="gtm" strategy="afterInteractive">

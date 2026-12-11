@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { HoverLink as Link } from "@/components/ui/HoverLink";
 import { useT } from "@/i18n/client";
 import { formatMoney, localized } from "@/i18n";
+import { trackEvent } from "@/lib/tracking/events";
 
 type Item = {
   slug: string;
@@ -60,7 +61,11 @@ export function SearchSuggest({ query, open, onPick }: { query: string; open: bo
               <li key={item.slug}>
                 <Link
                   href={`/products/${item.slug}`}
-                  onClick={onPick}
+                  onClick={() => {
+                    // "See all" is counted by the results page instead.
+                    trackEvent("Search", { value: 0, items: [], searchTerm: q.slice(0, 100), results: state.total });
+                    onPick();
+                  }}
                   className="flex items-center gap-3 px-3 py-2 hover:bg-surface-container focus:bg-surface-container focus:outline-none"
                 >
                   <span className="h-12 w-12 flex-shrink-0 overflow-hidden rounded-lg bg-surface-container">

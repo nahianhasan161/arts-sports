@@ -19,7 +19,7 @@ import { formatMoney, type MessageKey } from "@/i18n";
 import { useT } from "@/i18n/client";
 import { deliveryWindow, isInsideDhaka, parseDhakaOverride } from "@/lib/bd-geo";
 import { getAttribution, getDeviceId } from "@/lib/tracking/attribution";
-import { identifyShopper, trackEvent } from "@/lib/tracking/events";
+import { identifyShopper, trackEvent, trackStep } from "@/lib/tracking/events";
 import { openPaymentPopup } from "@/lib/payments/popup";
 import type { CartItem, PaymentPlan } from "@/types";
 import { maxRedeemable, pointsValue, type LoyaltyRules } from "@/lib/loyalty";
@@ -271,8 +271,19 @@ function CheckoutInner() {
     return () => clearTimeout(timer);
   }, [mounted, phoneOk, phone, name, email, address, subtotal, items]);
 
+  // Where the parcel goes is filled in: the step between opening checkout and paying.
+  const shippingTold = useRef(false);
+  const addressDone = phoneOk && zoneKnown && address.line.trim().length >= 5;
+  useEffect(() => {
+    if (!mounted || !addressDone || shippingTold.current || items.length === 0) return;
+    shippingTold.current = true;
+    trackStep("add_shipping_info", { value: subtotal, shipping_tier: insideDhaka ? "inside_dhaka" : "outside_dhaka" }, eventItems);
+  }, [mounted, addressDone, items.length, subtotal, insideDhaka, eventItems]);
+
+  const paymentTold = useRef(false);
   const choosePlan = (next: PaymentPlan) => {
     setPlan(next);
+    paymentTold.current = true;
     trackEvent("AddPaymentInfo", { value: grandTotal, items: eventItems, paymentType: next });
   };
 
@@ -328,6 +339,7 @@ function CheckoutInner() {
       e.transactionId = t("buy.checkout.err.txn", { wallet: manualMethod === "bkash" ? t("site.footer.bkash") : t("site.footer.nagad") });
     if (TURNSTILE_ENABLED && !turnstileToken) e.turnstile = t("buy.checkout.err.bot");
     setErrors(e);
+    if (Object.keys(e).length > 0) trackStep("checkout_error", { reason: "form", fields: Object.keys(e).join(",") });
     return Object.keys(e).length === 0;
   };
 
@@ -344,6 +356,11 @@ function CheckoutInner() {
       return;
     }
     const usePlan = planOverride ?? plan;
+    // Most shoppers keep the payment that was already picked; that is a choice too.
+    if (!paymentTold.current) {
+      paymentTold.current = true;
+      trackEvent("AddPaymentInfo", { value: grandTotal, items: eventItems, paymentType: ONLINE_ENABLED ? usePlan : manualMethod });
+    }
     setPlacing(true);
     setOrderError(null);
     setBagError(false);
@@ -402,6 +419,7 @@ function CheckoutInner() {
           document.getElementById("ck-payment")?.scrollIntoView({ behavior: "smooth", block: "center" });
         }
         const reason = typeof json?.reason === "string" ? json.reason : "";
+        trackStep("checkout_error", { reason: reason || `http_${res.status}` });
         const key: MessageKey =
           REASON_TEXT[reason] ?? (reason.startsWith("coupon_") ? "buy.checkout.err.coupon" : reason.startsWith("points_") ? "buy.points.err" : res.status === 429 ? "buy.checkout.err.rate" : "buy.checkout.err.failed");
         // English keeps the server's own sentence, which can name the product.
@@ -425,12 +443,14 @@ function CheckoutInner() {
         // offers "Finish payment" if it is still unpaid.
         setPayingOrder(json.order_id);
         const outcome = await openPaymentPopup(json.checkout_url);
+        trackStep("payment_result", { outcome, payment_type: usePlan });
         if (outcome === "redirected") return;
         router.replace(json.payment_id ? `${orderPage}?payment=${encodeURIComponent(json.payment_id)}` : orderPage);
         return;
       }
       router.replace(orderPage);
     } catch {
+      trackStep("checkout_error", { reason: "network" });
       setOrderError(t("buy.checkout.err.network"));
     } finally {
       setPlacing(false);

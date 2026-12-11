@@ -17,6 +17,7 @@ export interface CapiEvent {
   value: number;
   contents: { id: string; quantity: number; price?: number }[];
   contentName?: string;
+  searchTerm?: string;
   orderId?: string;
   sourceUrl?: string;
   user: {
@@ -85,6 +86,7 @@ export async function sendCapiEvent(event: CapiEvent): Promise<void> {
               }
             : {}),
           content_name: event.contentName,
+          search_string: event.searchTerm,
           order_id: event.orderId,
         },
       },

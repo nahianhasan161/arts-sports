@@ -8,6 +8,7 @@ import { useCartStore } from "@/lib/store/cart-store";
 import { useT } from "@/i18n/client";
 import { formatMoney } from "@/i18n";
 import { thumbUrl } from "@/lib/media/thumb";
+import { trackEvent } from "@/lib/tracking/events";
 import type { Product } from "@/types";
 
 /** Cheap extras worth adding (socks, grip, a ball) under the cart lines. */
@@ -67,7 +68,10 @@ export function CartAddOns() {
               {simple ? (
                 <button
                   type="button"
-                  onClick={() => addItem(p, "", p.colors?.[0]?.name || "Default", 1)}
+                  onClick={() => {
+                    addItem(p, "", p.colors?.[0]?.name || "Default", 1);
+                    trackEvent("AddToCart", { value: p.price, items: [{ id: p.id, name: p.title, price: p.price, quantity: 1, category: p.category }] });
+                  }}
                   className="inline-flex h-8 items-center gap-1 rounded-full border border-primary px-3 text-xs font-bold text-primary hover:bg-primary hover:text-primary-foreground"
                   aria-label={t("buy.cart.addOne", { name })}
                 >

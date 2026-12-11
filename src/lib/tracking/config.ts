@@ -31,19 +31,22 @@ export const GTM_ID = gtm && (!(GA_ID || META_PIXEL_ID) || process.env.NEXT_PUBL
 export type ShopEvent =
   | "ViewContent"
   | "CustomizeProduct"
+  | "Search"
+  | "AddToWishlist"
   | "AddToCart"
   | "InitiateCheckout"
   | "AddPaymentInfo"
   | "Purchase"
   | "Lead"
-  | "Contact";
+  | "Contact"
+  | "CompleteRegistration";
 
 /**
  * Events the browser also hands to our own server (POST /api/e), which sends
  * the second half to Meta and TikTok. Lead and Purchase are not here: the
  * order and payment code send those.
  */
-export const RELAYED_EVENTS = ["ViewContent", "CustomizeProduct", "AddToCart", "InitiateCheckout", "AddPaymentInfo", "Contact"] as const;
+export const RELAYED_EVENTS = ["ViewContent", "CustomizeProduct", "Search", "AddToWishlist", "AddToCart", "InitiateCheckout", "AddPaymentInfo", "Contact", "CompleteRegistration"] as const;
 export type RelayedEvent = (typeof RELAYED_EVENTS)[number];
 
 /**
@@ -57,10 +60,13 @@ export const CONTENT_TYPE = "product_group";
 export const TIKTOK_NAME: Record<ShopEvent, string> = {
   ViewContent: "ViewContent",
   CustomizeProduct: "CustomizeProduct",
+  Search: "Search",
+  AddToWishlist: "AddToWishlist",
   AddToCart: "AddToCart",
   InitiateCheckout: "InitiateCheckout",
   AddPaymentInfo: "AddPaymentInfo",
   Purchase: "Purchase",
   Lead: "Lead",
   Contact: "Contact",
+  CompleteRegistration: "CompleteRegistration",
 };

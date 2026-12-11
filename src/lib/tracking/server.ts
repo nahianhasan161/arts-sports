@@ -48,6 +48,8 @@ export interface ServerEvent {
   orderId?: string;
   /** What it was about when there are no items, e.g. "Custom jersey". */
   contentName?: string;
+  /** Search only. */
+  searchTerm?: string;
   user: {
     phone?: string | null;
     email?: string | null;
@@ -129,6 +131,7 @@ async function toMeta(e: ServerEvent) {
     value: e.value,
     contents: e.items,
     contentName: e.contentName,
+    searchTerm: e.searchTerm,
     orderId: e.orderId,
     sourceUrl: e.ids.source_url ?? undefined,
     user: {
@@ -180,6 +183,7 @@ async function toTikTok(e: ServerEvent) {
                 }
               : {}),
             ...(e.contentName ? { description: e.contentName } : {}),
+            ...(e.searchTerm ? { search_string: e.searchTerm } : {}),
             ...(e.orderId ? { order_id: e.orderId } : {}),
           },
         },

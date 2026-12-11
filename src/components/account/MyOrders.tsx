@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Loader2, RotateCcw, XCircle } from "lucide-react";
+import { trackEvent } from "@/lib/tracking/events";
 import { useCartStore } from "@/lib/store/cart-store";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { formatTaka } from "@/lib/pricing";
@@ -129,6 +130,10 @@ export function MyOrders() {
         return;
       }
       addLines(lines);
+      trackEvent("AddToCart", {
+        value: lines.reduce((n, l) => n + l.price * l.quantity, 0),
+        items: lines.map((l) => ({ id: l.productId, name: l.title, price: l.price, quantity: l.quantity, variant: [l.size, l.color].filter(Boolean).join(" / ") })),
+      });
       if (lines.length < order.order_items.length) setMessage("Some items are no longer available and were skipped.");
       router.push("/checkout");
     } finally {

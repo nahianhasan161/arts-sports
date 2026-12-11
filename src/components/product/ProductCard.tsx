@@ -17,6 +17,7 @@ import { formatMoney } from "@/i18n";
 import { parseSport } from "@/lib/sports";
 import { SportCard } from "./SportCard";
 import { useNavPreview } from "@/lib/store/nav-preview";
+import { listName, trackEvent, trackStep } from "@/lib/tracking/events";
 
 interface ProductCardProps {
   product: Product;
@@ -71,6 +72,10 @@ export function ProductCard({ product, aspectRatio = "portrait", eager = false }
     e.stopPropagation();
     const defaultColor = product.colors[0]?.name || "Default";
     addItem(product, size, defaultColor, 1);
+    trackEvent("AddToCart", {
+      value: product.price,
+      items: [{ id: product.id, name: product.title, price: product.price, quantity: 1, variant: `${size} / ${defaultColor}`, category: product.category }],
+    });
   };
 
   const handleWishlistClick = (e: React.MouseEvent) => {
@@ -118,6 +123,9 @@ export function ProductCard({ product, aspectRatio = "portrait", eager = false }
   const showPreview = useNavPreview((s) => s.show);
   // Draw the product page from what this card knows while the real one loads.
   const openPreview = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!e.defaultPrevented) {
+      trackStep("select_item", { item_list_name: listName() }, [{ id: product.id, name: product.title, price: displayPrice, quantity: 1, category: product.category }]);
+    }
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     showPreview({
       href,

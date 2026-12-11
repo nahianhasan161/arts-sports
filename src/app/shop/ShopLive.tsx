@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 import { ShopContent } from "./ShopContent";
 import { parseShopFilters } from "@/lib/services/shop-query";
 import { buildShop, shopQueryKey, shopViewProps, type ShopViewProps } from "@/lib/services/shop-page";
+import { trackEvent, trackStep } from "@/lib/tracking/events";
 
 /**
  * The catalogue as rendered on the server, or rebuilt in the browser when the
@@ -28,7 +29,24 @@ export function ShopLive({ renderedFor, initial }: { renderedFor: string; initia
   // throws away the server HTML (error #418). Switch only after hydration.
   const hydrated = useSyncExternalStore(subscribeNever, () => true, () => false);
 
+  // Told once per list and once per search words (a filter tap keeps the words).
+  const told = useRef({ list: null as string | null, search: "" });
   useEffect(() => {
+    const report = (p: ShopViewProps) => {
+      // A failed read looks like an empty catalogue.
+      if (p.facets.all === 0 && !p.query) return;
+      if (told.current.list !== want) {
+        told.current.list = want;
+        const name = [p.query ? "search" : "shop", p.sport?.slug, p.category !== "all" && p.category, p.subCategory].filter(Boolean).join("/");
+        const items = p.products.slice(0, 10).map((x, index) => ({ id: x.id, name: x.title, price: x.price, quantity: 1, category: x.category, index }));
+        if (items.length) trackStep("view_item_list", { item_list_name: name, results: p.total }, items);
+      }
+      const words = p.query.trim();
+      if (words && words.toLowerCase() !== told.current.search) {
+        told.current.search = words.toLowerCase();
+        trackEvent("Search", { value: 0, items: [], searchTerm: words.slice(0, 100), results: p.total });
+      }
+    };
     const saved = want === renderedFor;
     let cancelled = false;
     const filters = parseShopFilters(new URLSearchParams(want));
@@ -36,6 +54,7 @@ export function ShopLive({ renderedFor, initial }: { renderedFor: string; initia
       .then((built) => {
         if (cancelled) return;
         const props = shopViewProps(built, filters);
+        report(props);
         if (saved) {
           // Nothing new: leave the page alone. A failed read comes back as an
           // empty list, so an empty answer never replaces saved products.

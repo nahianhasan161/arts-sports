@@ -50,7 +50,13 @@ jobs:
       - run: npm ci
 
       - name: Write env file
-        run: printf '%s\n' "$APP_ENV" | tr -d '\r' | sed '1s/^\xEF\xBB\xBF//' > .env.production.local
+        run: |
+          printf '%s\n' "$APP_ENV" | tr -d '\r' | sed '1s/^\xEF\xBB\xBF//' > .env.production.local
+          # The ad platforms' test codes are for the testing site only: with one
+          # set, TikTok counts no server event of a real customer.
+          if [ "$GITHUB_REF_NAME" = main ]; then
+            sed -i -E '/^[[:space:]]*(export[[:space:]]+)?(META_CAPI_TEST_EVENT_CODE|TIKTOK_TEST_EVENT_CODE|PINTEREST_CAPI_TEST)[[:space:]]*=/d' .env.production.local
+          fi
 
       # Reads the file the way Next.js does (@next/env) and names every key a
       # plain KEY=value line declares but Next.js did not get (usually a quote
