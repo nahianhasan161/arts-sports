@@ -21,6 +21,7 @@ import { deliveryWindow, isInsideDhaka, parseDhakaOverride } from "@/lib/bd-geo"
 import { getAttribution, getDeviceId } from "@/lib/tracking/attribution";
 import { identifyShopper, trackEvent, trackStep } from "@/lib/tracking/events";
 import { openPaymentPopup } from "@/lib/payments/popup";
+import { markOrder } from "@/lib/tracking/order-mark";
 import type { CartItem, PaymentPlan } from "@/types";
 import { maxRedeemable, pointsValue, type LoyaltyRules } from "@/lib/loyalty";
 import { normalizeBdPhone } from "@/lib/phone";
@@ -437,6 +438,8 @@ function CheckoutInner() {
         // ignore
       }
       const orderPage = `/order/${encodeURIComponent(json.order_id)}/confirmed`;
+      // The order page sends Lead (cash on delivery) or, once paid, Purchase from this browser.
+      markOrder(json.payment_plan === "cod" ? "Lead" : "Purchase", json.order_id);
       if (typeof json.checkout_url === "string" && json.checkout_url) {
         // bKash / Nagad opens in a popup on this page. Paid, pending or
         // closed, the order page re-checks the payment with the gateway and

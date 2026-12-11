@@ -14,6 +14,7 @@ import { SizeSummary } from "./RosterEditor";
 import { LanguageToggle } from "./LanguageToggle";
 import { openPaymentPopup } from "@/lib/payments/popup";
 import { OrderPixel } from "@/components/seo/OrderPixel";
+import { markOrder } from "@/lib/tracking/order-mark";
 
 interface Due {
   total: number;
@@ -146,6 +147,7 @@ export function CustomOrderView({ token: givenToken }: { token: string }) {
   /** bKash / Nagad opens in a popup on this page; afterwards the payment is re-checked with the gateway. */
   const openPopup = async (checkoutUrl: string, id: string | null) => {
     setBusy("pay");
+    if (data) markOrder("Purchase", data.order.order_number);
     const outcome = await openPaymentPopup(checkoutUrl);
     if (outcome === "redirected") return; // full-page fallback: the browser is leaving
     setBusy(null);

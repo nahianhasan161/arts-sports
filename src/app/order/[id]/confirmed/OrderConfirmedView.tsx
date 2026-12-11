@@ -80,6 +80,7 @@ export function OrderConfirmedView({ data }: { data: ConfirmationData }) {
               {payment?.checkout_url && (
                 <FinishPaymentButton
                   checkoutUrl={payment.checkout_url}
+                  orderId={order.order_id}
                   label={`Pay ${formatTaka(amountDue)} now`}
                   className="sp-btn sp-goal inline-block mt-4 py-3 text-sm font-bold font-display uppercase tracking-wider"
                 />
@@ -197,6 +198,7 @@ export function OrderConfirmedView({ data }: { data: ConfirmationData }) {
             {payment.checkout_url && payment.gateway_status !== "review" && (
               <FinishPaymentButton
                 checkoutUrl={payment.checkout_url}
+                orderId={order.order_id}
                 className="sp-btn sp-goal inline-block mt-2 py-2 text-xs font-bold"
               />
             )}

@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { trackEvent, type EventItem } from "@/lib/tracking/events";
+import { takeOrderMark } from "@/lib/tracking/order-mark";
 
 const NO_ITEMS: EventItem[] = [];
 
@@ -25,13 +26,8 @@ export function OrderPixel({
   contentName?: string;
 }) {
   useEffect(() => {
-    const key = `as_px_${event}_${orderId}`;
-    try {
-      if (window.localStorage.getItem(key)) return;
-      window.localStorage.setItem(key, "1");
-    } catch {
-      // Storage blocked: Meta still dedupes by event id.
-    }
+    // Only the browser that placed or paid the order, and only once (lib/tracking/order-mark.ts).
+    if (!takeOrderMark(event, orderId)) return;
     trackEvent(event, { value, items, orderId, contentName }, `${event === "Purchase" ? "purchase" : "lead"}-${orderId}`);
   }, [event, orderId, value, items, contentName]);
   return null;
