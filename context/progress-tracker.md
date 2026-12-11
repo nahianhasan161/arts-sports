@@ -28,6 +28,12 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 
 ## In Progress 
 
+- **Website orders: alerts, reject, order page 2026-12-12** (owner): (1) bell in both admin top bars (`components/admin/orders/OrderBell.tsx`): count, chime, toast, and the computer's pop-up once allowed; it asks Supabase from the browser
+  every 30 s (2 min in a hidden tab), so the Worker is not used. Only while an admin tab is open; no phone push (needs web push or Telegram, not built). Custom jersey requests too.
+  (2) Reject asks why (fake / test / customer / duplicate / other, note, optional blacklist; `OrderActions.tsx`), the list shows "Active" by default and keeps rejected / cancelled apart (`?scope=` on GET `api/admin/orders`, which now also honours `order_id`).
+  Migration `20261212100000_order_reject_cancels.sql` (**not applied yet**): reject = cancelled + held stock released + unpaid links cancelled, reason in the audit log; refuses paid / booked / sent orders; "Bring back" holds the stock again; closes the 8 orders rejected earlier.
+  Until it is applied, Reject only hides the order (stock stays held) and "Bring back" answers "needs the database update". (3) `/admin/online/orders/[id]` record page (`OrderRecord.tsx`, API `api/admin/orders/[id]`): status bar, customer, items, totals, this number's past orders, ops panel, payments, messages, history from the audit log.
+  Checked: tsc, eslint, build. Not checked: any screen in a browser (admin needs sign-in), the migration on a database. Seen, not fixed: ORD-E5A522A06E (2026-11-10) waits for an online payment that never ended and holds 1 pc; `expire_stock_reservations()` exists but nothing calls it, and as written it would also free confirmed COD orders' stock.
 - **Whole shopper journey tracked 2026-12-11** (no migration, deployed with this commit): new Search, AddToWishlist, CompleteRegistration (Meta + TikTok browser + server, GA4) and GA4/Clarity-only steps (`trackStep()`), list in `docs/ads-tracking.md`.
   Found on the way: the size buttons on product cards, the add-ons in the bag and "reorder" sent no AddToCart; AddPaymentInfo was missing when the shopper kept the payment already picked. Both fixed.
   Checked: tsc, eslint, build, each step in Chrome on a local production build with every outside request stopped. Not checked: sign-up, reorder, bag add-ons and payment_result (need an account / a real payment), a real order. Owner was advised Clarity (heatmap) + Sentry free (errors); Sentry not built.

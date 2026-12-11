@@ -38,16 +38,30 @@ export async function GET(request: NextRequest) {
 
     const url = new URL(request.url);
     const page = Math.max(1, parseInt(url.searchParams.get("page") ?? "1", 10));
-    const limit = Math.min(100, Math.max(1, parseInt(url.searchParams.get("limit") ?? "20", 10)));
+    const limit = Math.min(500, Math.max(1, parseInt(url.searchParams.get("limit") ?? "20", 10)));
     const offset = (page - 1) * limit;
     const statusFilter = url.searchParams.get("status");
+    const orderId = url.searchParams.get("order_id");
+    // active (default): what staff still work on. closed: rejected or cancelled
+    // (fake / test orders go here). all: both.
+    const scope = url.searchParams.get("scope") ?? "active";
 
     let query = supabase
       .from("orders")
       .select("*, order_items(*)", { count: "exact" })
       .order("created_at", { ascending: false });
 
-    if (statusFilter?.startsWith("confirm:")) {
+    if (orderId) {
+      query = query.eq("id", orderId);
+    } else if (scope === "active") {
+      query = query.neq("status", "cancelled").neq("confirmation_status", "rejected");
+    } else if (scope === "closed") {
+      query = query.or("status.eq.cancelled,confirmation_status.eq.rejected");
+    }
+
+    if (orderId) {
+      // One order: no other filter.
+    } else if (statusFilter?.startsWith("confirm:")) {
       // Confirmation queues: confirm:needs_call, confirm:awaiting_payment, ...
       query = query.eq("confirmation_status", statusFilter.slice("confirm:".length));
     } else if (statusFilter === "pending") {
@@ -100,6 +114,13 @@ export async function PUT(request: NextRequest) {
     const validStatuses = ["pending", "processing", "shipped", "delivered"];
     if (!validStatuses.includes(status)) {
       return NextResponse.json({ error: "Invalid status" }, { status: 400 });
+    }
+
+    // A rejected or cancelled order holds no stock any more; moving it back by
+    // hand would sell stock nobody holds. Rejected ones have "Bring back".
+    const { data: current } = await supabase.from("orders").select("status").eq("id", id).maybeSingle();
+    if (current?.status === "cancelled") {
+      return NextResponse.json({ error: "This order is cancelled. Use “Bring back” on the order instead." }, { status: 409 });
     }
 
     const { error } = await supabase.from("orders").update({ status }).eq("id", id);

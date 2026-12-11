@@ -13,6 +13,7 @@ import { ControlPanelProvider, DefaultBar } from "@/components/admin/shell/Contr
 import { Dropdown, MenuList } from "@/components/admin/shell/Menu";
 import { CommandPalette, useCommandPaletteKey } from "@/components/admin/shell/CommandPalette";
 import { api } from "@/components/admin/pos/api";
+import { OrderBell } from "@/components/admin/orders/OrderBell";
 
 /** Same width rule for the control panel and the page, so their edges line up. */
 const CONTAINER = "mx-auto w-full max-w-[1600px] px-4 sm:px-6";
@@ -123,6 +124,7 @@ export default function OfflineLayout({ children }: { children: React.ReactNode 
                   <span className="hidden sm:inline">{t("admin.shell.startSelling")}</span>
                 </Link>
               )}
+              <OrderBell tone="dark" />
               <span className="hidden sm:contents">
                 <LanguageToggle tone="dark" />
                 <ThemeToggle tone="dark" />

@@ -4,7 +4,9 @@ import React, { useEffect, useState } from "react";
 import { OrderOpsPanel, CONFIRMATION_LABEL, RISK_STYLE, type OrderOps } from "@/components/admin/OrderOpsPanel";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { Search, Package, ChevronDown, ChevronRight, Plus, Truck } from "lucide-react";
+import { Search, Package, ChevronDown, ChevronRight, Plus, Truck, Ban, RotateCcw, ExternalLink } from "lucide-react";
+import { useT } from "@/i18n/client";
+import { useOrderActions } from "@/components/admin/orders/OrderActions";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PaymentTransactionsTable } from "@/components/admin/payments/PaymentTransactionsTable";
 import { ManualOrderForm } from "@/components/admin/orders/ManualOrderForm";
@@ -40,7 +42,7 @@ interface AdminOrder {
   points_discount?: number;
   points_earned?: number;
   payment_method: "cod" | "bkash" | "nagad";
-  status: "pending" | "processing" | "shipped" | "delivered";
+  status: "pending" | "processing" | "shipped" | "delivered" | "cancelled" | "returned";
   order_items?: OrderItem[];
   created_at: string;
 }
@@ -116,6 +118,9 @@ export default function AdminOrders() {
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   /** Whether the manual order form is open. */
   const [creating, setCreating] = useState(false);
+  /** Rejected / cancelled orders (fake, test) are kept apart from the working list. */
+  const [scope, setScope] = useState<"active" | "closed" | "all">("active");
+  const { t } = useT();
   const searchParamsFromUrl = useSearchParams();
 
   const fetchOrders = async () => {
@@ -139,7 +144,7 @@ export default function AdminOrders() {
       const response = await fetch(
         orderIdFromUrl
           ? `/api/admin/orders?order_id=${encodeURIComponent(orderIdFromUrl)}&limit=1`
-          : "/api/admin/orders?limit=1000"
+          : `/api/admin/orders?limit=500&scope=${scope}`
       );
       const data: ApiResponse<AdminOrder> = await response.json();
 
@@ -183,7 +188,9 @@ export default function AdminOrders() {
     const timer = setTimeout(fetchOrders, 500);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchQuery, statusFilter, period, methodFilter]);
+  }, [searchQuery, statusFilter, period, methodFilter, scope]);
+
+  const { reject, reopen, dialog } = useOrderActions(() => void fetchOrders());
 
   const updateOrderStatus = async (id: string, status: string) => {
     setUpdatingId(id);
@@ -238,6 +245,11 @@ export default function AdminOrders() {
           />
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          <select value={scope} onChange={(e) => setScope(e.target.value as typeof scope)} aria-label={t("admin.orders.scope.active")} className="h-9 px-3 text-sm border border-border-light rounded-lg bg-surface-card">
+            <option value="active">{t("admin.orders.scope.active")}</option>
+            <option value="closed">{t("admin.orders.scope.closed")}</option>
+            <option value="all">{t("admin.orders.scope.all")}</option>
+          </select>
           <PeriodSelect value={period} onChange={setPeriod} className="h-9 px-3 text-sm border border-border-light rounded-lg bg-surface-card" />
           <select value={methodFilter} onChange={(e) => setMethodFilter(e.target.value)} aria-label="Payment" className="h-9 px-3 text-sm border border-border-light rounded-lg bg-surface-card">
             <option value="all">All payments</option>
@@ -365,7 +377,10 @@ export default function AdminOrders() {
                   <React.Fragment key={order.id}>
                     <tr className="border-b border-border-light last:border-b-0">
                       <td className="px-4 py-3 text-sm font-medium text-on-surface">
-                        {order.id}
+                        <Link href={`/admin/online/orders/${encodeURIComponent(order.id)}`} className="inline-flex items-center gap-1 text-primary hover:underline" title={t("admin.orders.page.open")}>
+                          {order.id}
+                          <ExternalLink className="w-3 h-3 opacity-60" />
+                        </Link>
                       </td>
                       <td className="px-4 py-3">
                         <div>
@@ -412,7 +427,19 @@ export default function AdminOrders() {
                         {order.payment_method}
                       </td>
                       <td className="px-4 py-3">
-                        <div className="relative">
+                        {order.status === "cancelled" ? (
+                          <div className="flex flex-col items-center gap-1">
+                            <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-badge-discount/10 text-badge-discount">
+                              {order.confirmation_status === "rejected" ? t("admin.orders.page.rejected") : t("admin.orders.page.cancelled")}
+                            </span>
+                            {order.confirmation_status === "rejected" && (
+                              <button type="button" onClick={() => void reopen(order)} className="inline-flex items-center gap-1 text-[11px] font-semibold text-text-muted hover:text-primary">
+                                <RotateCcw className="w-3 h-3" /> {t("admin.orders.reopen.button")}
+                              </button>
+                            )}
+                          </div>
+                        ) : (
+                        <div className="relative flex items-center gap-1.5">
                           <select
                             value={order.status}
                             onChange={(e) =>
@@ -430,7 +457,19 @@ export default function AdminOrders() {
                               </option>
                             ))}
                           </select>
+                          {(order.status === "pending" || order.status === "processing") && (
+                            <button
+                              type="button"
+                              onClick={() => reject(order)}
+                              title={t("admin.orders.reject.button")}
+                              aria-label={`${t("admin.orders.reject.button")} ${order.id}`}
+                              className="p-1 rounded text-text-muted hover:text-badge-discount hover:bg-badge-discount/10"
+                            >
+                              <Ban className="w-4 h-4" />
+                            </button>
+                          )}
                         </div>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-sm text-text-muted">
                         {new Date(order.created_at).toLocaleDateString("en-US", {
@@ -467,7 +506,7 @@ export default function AdminOrders() {
                       <tr className="bg-surface-subtle/30">
                         <td colSpan={7} className="px-4 py-3">
                           <div className="mb-4">
-                            <OrderOpsPanel order={order} onChanged={fetchOrders} />
+                            <OrderOpsPanel order={order} onChanged={fetchOrders} onReject={() => reject(order)} />
                           </div>
                           <div className="space-y-2">
                             <h4 className="text-xs font-semibold text-text-muted uppercase tracking-wider mb-2">
@@ -528,6 +567,7 @@ export default function AdminOrders() {
           </table>
         </div>
       </div>
+      {dialog}
     </div>
   );
 }

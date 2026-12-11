@@ -65,8 +65,10 @@ export const GUIDE: Topic[] = [
     summary: { bn: "নতুন অর্ডার এলে ড্যাশবোর্ডে “যে কাজগুলো বাকি” অংশে দেখায়।", en: "A new order shows on the dashboard under “Needs your attention”." },
     steps: [
       { bn: "অর্ডার পেজ খুলুন। নতুন অর্ডারের অবস্থা “pending” থাকে।", en: "Open Orders. A new order has the status “pending”." },
-      { bn: "অর্ডারে চাপ দিয়ে বিস্তারিত দেখুন: গ্রাহকের নাম, মোবাইল, ঠিকানা, পণ্য।", en: "Press the order to see the details: the customer's name, mobile, address and items." },
+      { bn: "অর্ডার নম্বরে চাপ দিলে অর্ডারের নিজের পেজ খোলে: অবস্থা, গ্রাহক, ঠিকানা, পণ্য, টাকা আর কে কখন কী করেছে।", en: "Press the order number to open its own page: its status, the customer, address, items, money and who did what when." },
       { bn: "দরকার হলে গ্রাহককে কল করে নিশ্চিত হোন, তারপর অবস্থা বদলে “processing” করুন।", en: "Call the customer to confirm if needed, then change the status to “processing”." },
+      { bn: "ভুয়া বা টেস্ট অর্ডার হলে ⊘ (রিজেক্ট) চাপুন, কারণ বেছে নিন। অর্ডারটি তালিকা থেকে সরে “বাতিল / রিজেক্ট করা”-তে যায়, স্টক আবার বিক্রির জন্য ফিরে আসে। ভুল হলে সেখান থেকে “ফিরিয়ে আনুন”।", en: "For a fake or test order press ⊘ (Reject) and pick why. It leaves the list for “Rejected / cancelled” and its stock goes back on sale. By mistake? “Bring back” it from there." },
+      { bn: "নতুন অর্ডার এলে ওপরের ঘণ্টায় সংখ্যা ওঠে আর শব্দ হয়। ঘণ্টা খুলে “নোটিফিকেশন চালু করুন” চাপলে অন্য ট্যাবে থাকলেও পপ-আপ আসবে।", en: "A new order puts a number on the bell at the top and plays a sound. Open the bell and press “Show alerts” to get a pop-up even from another tab." },
       { bn: "প্যাক করে কুরিয়ারে দিন। কুরিয়ার ও COD পেজ থেকে পার্সেল ও ক্যাশ অন ডেলিভারির টাকার হিসাব রাখা যায়।", en: "Pack it and hand it to the courier. The Courier & COD page follows parcels and cash-on-delivery money." },
       { bn: "পাঠানো হলে “shipped”, গ্রাহক পেলে “delivered” করুন।", en: "Mark it “shipped” when sent and “delivered” when the customer has it." },
     ],

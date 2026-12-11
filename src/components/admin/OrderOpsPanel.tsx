@@ -5,6 +5,7 @@ import { Loader2, MessageCircle, Phone, ShieldAlert, Truck } from "lucide-react"
 
 export interface OrderOps {
   id: string;
+  status?: string | null;
   customer_phone: string;
   customer_name: string;
   district?: string | null;
@@ -71,7 +72,7 @@ function waLink(phone: string, text: string) {
 }
 
 /** Risk, confirmation, source and courier for one order, with the actions staff need. */
-export function OrderOpsPanel({ order, onChanged }: { order: OrderOps; onChanged: () => void }) {
+export function OrderOpsPanel({ order, onChanged, onReject }: { order: OrderOps; onChanged: () => void; onReject?: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -132,7 +133,7 @@ export function OrderOpsPanel({ order, onChanged }: { order: OrderOps; onChanged
           >
             <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
           </a>
-          {order.confirmation_status !== "confirmed" && (
+          {order.confirmation_status !== "confirmed" && order.status !== "cancelled" && (
             <>
               <button type="button" disabled={!!busy} onClick={() => confirm("confirmed", "call")} className={`${btn} border-emerald-600 text-emerald-700`}>
                 {busy === "confirmed" && <Loader2 className="w-3 h-3 animate-spin" />} Confirm
@@ -142,8 +143,8 @@ export function OrderOpsPanel({ order, onChanged }: { order: OrderOps; onChanged
               </button>
             </>
           )}
-          {order.confirmation_status !== "rejected" && (
-            <button type="button" disabled={!!busy} onClick={() => confirm("rejected")} className={`${btn} border-red-300 text-red-700`}>
+          {order.confirmation_status !== "rejected" && order.status !== "cancelled" && (
+            <button type="button" disabled={!!busy} onClick={() => (onReject ? onReject() : confirm("rejected"))} className={`${btn} border-red-300 text-red-700`}>
               Reject
             </button>
           )}

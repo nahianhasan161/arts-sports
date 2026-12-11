@@ -9,6 +9,7 @@ import PageSkeleton from "@/components/ui/PageSkeleton";
 import { LanguageToggle, ThemeToggle } from "@/components/layout/Preferences";
 import { OFFLINE, ONLINE } from "@/components/admin/nav";
 import { useAdminAccess, useCurrentItem } from "@/components/admin/access";
+import { OrderBell } from "@/components/admin/orders/OrderBell";
 
 /** The online store app: full-height sidebar on the left, top bar, page. */
 export default function OnlineLayout({ children }: { children: React.ReactNode }) {
@@ -143,6 +144,7 @@ export default function OnlineLayout({ children }: { children: React.ReactNode }
             </div>
             {currentItem && <p className="hidden md:block text-xs text-text-muted truncate">{t(`admin.nav.${currentItem.id}.desc`)}</p>}
           </div>
+          <OrderBell />
           <Link href={`${ONLINE}/help`} className="hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-border-light bg-surface-card text-xs font-semibold text-on-surface-variant hover:bg-surface-subtle">
             <LifeBuoy className="w-4 h-4" />
             {t("admin.shell.help")}
