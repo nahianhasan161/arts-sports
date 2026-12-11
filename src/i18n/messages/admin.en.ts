@@ -687,6 +687,16 @@ export const adminEn = {
       labelBook: "Book courier",
       labelReject: "Reject orders",
     },
+    custom: {
+      next: "Next step",
+      nextAsk: "Move {n} orders to their next step?",
+      nextText: "Each order goes one step on (Queue → Cutting → Printing → Sewing → QC → Ready) and the customer gets the usual message. Orders that are not in production are skipped.",
+      nextLabel: "Next step",
+      assign: "Responsible…",
+      nobody: "Nobody",
+      assignAsk: "Make {name} responsible for {n} orders?",
+      assignLabel: "Responsible: {name}",
+    },
     ai: {
       seo: "AI: search text",
       seoAsk: "Write search text (SEO) for {n} products with AI?",

@@ -3,7 +3,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { PeriodSelect, inPeriod, type Period } from "@/components/admin/filters/period";
-import { AlertCircle, ArrowRight, CalendarClock, Search, Settings2, UserRound } from "lucide-react";
+import { AlertCircle, ArrowRight, CalendarClock, Download, Search, Settings2, UserRound } from "lucide-react";
+import { useT } from "@/i18n/client";
+import { useConfirm } from "@/components/ui/confirm";
+import { AllCheck, BulkBar, RowCheck, bulkBtn, downloadCsv, send, useBulkRunner, useIds, useSelection } from "@/components/admin/bulk/Bulk";
 import { OrderDrawer } from "@/components/admin/custom-orders/OrderDrawer";
 import { BOARD_COLUMNS, STATUS_LABEL, taka } from "@/components/admin/custom-orders/labels";
 import { isOverdue, type CustomOrderStatus } from "@/lib/custom-jersey/types";
@@ -66,6 +69,64 @@ export default function CustomOrdersAdminPage() {
   const late = visible.filter((r) => isOverdue(r)).length;
   const boardMode = view === "board" && scope === "open";
 
+  // Bulk: ticked orders, one request each (same API as the card buttons).
+  const { t } = useT();
+  const ask = useConfirm();
+  const ids = useIds(visible);
+  const sel = useSelection(ids);
+  const runner = useBulkRunner();
+  const picked = () => visible.filter((r) => sel.has(r.id));
+  const nextOf = (r: Row) => BOARD_COLUMNS.find((c) => c.statuses.includes(r.status))?.next;
+
+  const bulkNext = async () => {
+    const list = picked();
+    if (!(await ask({ title: t("admin.bulk.custom.nextAsk", { n: list.length }), description: t("admin.bulk.custom.nextText"), confirmText: t("admin.bulk.custom.next") }))) return;
+    await runner.run(t("admin.bulk.custom.nextLabel"), list, (r) => r.order_number, async (r) => {
+      const to = nextOf(r);
+      if (!to) return "skipped";
+      const res = await send(`/api/admin/custom-orders/${r.id}`, { action: "move", to }, "PATCH");
+      return res.ok ? "ok" : { error: res.error };
+    });
+    sel.clear();
+    await load();
+  };
+
+  const bulkAssign = async (staffId: string) => {
+    const list = picked();
+    const name = staffId ? staffName.get(staffId) ?? "Staff" : t("admin.bulk.custom.nobody");
+    if (!(await ask({ title: t("admin.bulk.custom.assignAsk", { n: list.length, name }), confirmText: t("admin.bulk.custom.assign").replace("…", "") }))) return;
+    await runner.run(t("admin.bulk.custom.assignLabel", { name }), list, (r) => r.order_number, async (r) => {
+      if ((r.assigned_to ?? "") === staffId) return "skipped";
+      const res = await send(`/api/admin/custom-orders/${r.id}`, { action: "update", assigned_to: staffId || null }, "PATCH");
+      return res.ok ? "ok" : { error: res.error };
+    });
+    sel.clear();
+    await load();
+  };
+
+  const bulkCsv = () => {
+    const head = ["Order", "Date", "Customer", "Phone", "Source", "Sport", "Pieces", "Fabric", "Status", "Urgent", "Due", "Needed by", "Responsible", "Price", "Delivery", "Paid"];
+    const rowsOut = picked().map((r) => [
+      r.order_number,
+      new Date(r.created_at).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" }),
+      r.customer_name,
+      r.customer_phone,
+      r.source,
+      r.sport,
+      r.quantity,
+      r.fabric_name ?? "",
+      STATUS_LABEL[r.status],
+      r.is_rush ? "yes" : "",
+      r.due_date ?? "",
+      r.needed_by ?? "",
+      r.assigned_to ? staffName.get(r.assigned_to) ?? "" : "",
+      r.final_price ?? r.estimated_price,
+      r.delivery_charge,
+      r.paid_total,
+    ]);
+    downloadCsv(`custom-orders-${new Date().toISOString().slice(0, 10)}.csv`, [head, ...rowsOut]);
+  };
+
   async function advance(row: Row, to: CustomOrderStatus, allowDue = false) {
     const res = await fetch(`/api/admin/custom-orders/${row.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "move", to, allow_due: allowDue }) });
     if (!res.ok) {
@@ -81,8 +142,11 @@ export default function CustomOrdersAdminPage() {
   const Card = ({ r, next }: { r: Row; next?: CustomOrderStatus }) => {
     const overdue = isOverdue(r);
     return (
-      <li className={`bg-surface-card rounded-lg border p-2.5 text-xs flex flex-col gap-1 ${overdue ? "border-badge-discount" : "border-border-light"}`}>
-        <button className="text-left" onClick={() => setOpenId(r.id)}>
+      <li className={`relative bg-surface-card rounded-lg border p-2.5 text-xs flex flex-col gap-1 ${sel.has(r.id) ? "border-primary ring-1 ring-primary" : overdue ? "border-badge-discount" : "border-border-light"}`}>
+        <span className="absolute right-2 top-2.5 flex">
+          <RowCheck checked={sel.has(r.id)} onChange={() => sel.toggle(r.id)} label={t("admin.bulk.select", { name: r.order_number })} className="block" />
+        </span>
+        <button className="text-left pr-6" onClick={() => setOpenId(r.id)}>
           <span className="flex items-center gap-1.5">
             <strong className="text-sm text-primary">{r.order_number}</strong>
             {r.is_rush && <span className="text-[10px] font-bold uppercase bg-amber-100 text-amber-800 rounded px-1">Urgent</span>}
@@ -117,7 +181,12 @@ export default function CustomOrdersAdminPage() {
       <div className="flex flex-wrap items-end gap-3">
         <div className="mr-auto">
           <h1 className="font-display text-xl uppercase font-bold text-primary mb-1">Custom jersey orders</h1>
-          <p className="text-sm text-text-muted">
+          <p className="flex items-center gap-2 text-sm text-text-muted">
+            {boardMode && visible.length > 0 && (
+              <label className="inline-flex items-center gap-1.5 pr-2 border-r border-border-light cursor-pointer text-xs">
+                <AllCheck sel={sel} /> {t("admin.bulk.selectAll")}
+              </label>
+            )}
             {visible.length} order{visible.length === 1 ? "" : "s"}
             {late > 0 && <span className="text-badge-discount font-bold"> · {late} late</span>}
           </p>
@@ -176,12 +245,15 @@ export default function CustomOrdersAdminPage() {
           <table className="w-full text-sm min-w-[720px]">
             <thead>
               <tr className="text-left text-[11px] uppercase tracking-wider text-text-muted border-b border-border-light">
-                <th className="px-3 py-2">Order</th><th>Customer</th><th>Request</th><th>Status</th><th>Date</th><th className="text-right pr-3">Price</th>
+                <th className="w-8 pl-3 py-2"><AllCheck sel={sel} /></th><th className="px-3 py-2">Order</th><th>Customer</th><th>Request</th><th>Status</th><th>Date</th><th className="text-right pr-3">Price</th>
               </tr>
             </thead>
             <tbody>
               {visible.map((r) => (
-                <tr key={r.id} className="border-b border-border-light last:border-0 hover:bg-surface-subtle cursor-pointer" onClick={() => setOpenId(r.id)}>
+                <tr key={r.id} className={`border-b border-border-light last:border-0 hover:bg-surface-subtle cursor-pointer ${sel.has(r.id) ? "bg-primary/5" : ""}`} onClick={() => setOpenId(r.id)}>
+                  <td className="pl-3 py-2" onClick={(e) => e.stopPropagation()}>
+                    <RowCheck checked={sel.has(r.id)} onChange={() => sel.toggle(r.id)} label={t("admin.bulk.select", { name: r.order_number })} className="block" />
+                  </td>
                   <td className="px-3 py-2 font-semibold text-primary">{r.order_number}</td>
                   <td>{r.customer_name}<span className="block text-xs text-text-muted tabular-nums">{r.customer_phone}</span></td>
                   <td className="capitalize">{r.quantity} pcs · {r.sport}<span className="block text-xs text-text-muted">{r.fabric_name}</span></td>
@@ -197,6 +269,25 @@ export default function CustomOrdersAdminPage() {
       {!loading && visible.length === 0 && !error && <p className="text-sm text-text-muted text-center py-8">No custom orders here.</p>}
 
       {openId && <OrderDrawer key={openId} orderId={openId} staff={staff} onClose={() => setOpenId(null)} onChanged={load} />}
+
+      {sel.count > 0 && <div className="h-24" aria-hidden />}
+      <BulkBar sel={sel} runner={runner}>
+        <button type="button" onClick={() => void bulkNext()} disabled={runner.busy} className={bulkBtn}>
+          <ArrowRight className="w-3.5 h-3.5" /> {t("admin.bulk.custom.next")}
+        </button>
+        <select value="-" disabled={runner.busy} onChange={(e) => e.target.value !== "-" && void bulkAssign(e.target.value)} aria-label={t("admin.bulk.custom.assign")} className={`${bulkBtn} bg-surface-card pr-2`}>
+          <option value="-">{t("admin.bulk.custom.assign")}</option>
+          {staff.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+          <option value="">{t("admin.bulk.custom.nobody")}</option>
+        </select>
+        <button type="button" onClick={bulkCsv} disabled={runner.busy} className={bulkBtn}>
+          <Download className="w-3.5 h-3.5" /> {t("admin.bulk.orders.csv")}
+        </button>
+      </BulkBar>
     </div>
   );
 }
