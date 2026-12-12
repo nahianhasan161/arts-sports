@@ -18,7 +18,8 @@
   ],
   "services": [
     { "binding": "APP", "service": "arts-sports" },
-    { "binding": "SHOP_API", "service": "arts-sports-shop-api" }
+    { "binding": "SHOP_API", "service": "arts-sports-shop-api" },
+    { "binding": "ADMIN_API", "service": "arts-sports-admin-api" }
   ],
   "observability": { "enabled": true },
   // Public R2 domain for old /api/media/<folder>/<file> links (same objects, bucket `arts`).
@@ -34,7 +35,8 @@
       "workers_dev": true,
       "services": [
         { "binding": "APP", "service": "arts-sports-dev" },
-        { "binding": "SHOP_API", "service": "arts-sports-shop-api-dev" }
+        { "binding": "SHOP_API", "service": "arts-sports-shop-api-dev" },
+        { "binding": "ADMIN_API", "service": "arts-sports-admin-api-dev" }
       ]
     }
   }

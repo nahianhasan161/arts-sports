@@ -16,21 +16,27 @@
  *      cookie changes the HTML. Redirects are recorded, not followed.
  *   3. Saves bot files (sitemaps, feeds, robots, llms) and a few public JSON
  *      answers (custom-jersey prices).
- *   4. Writes <out>/__static/<hash>.* and <out>/__static/manifest.json.
+ *   4. Saves every admin page (each page.tsx under src/app/admin). They are empty
+ *      shells: the admin gate and all data load in the browser. A page with an
+ *      id in its address gets one shell for every id (manifest "shells":
+ *      key → address pattern), and the page reads the id from the address.
+ *   5. Writes <out>/__static/<hash>.* and <out>/__static/manifest.json.
  * The guard Worker (workers/guard/index.js) reads the manifest and serves these
  * files; anything not in it goes to the Next.js Worker as before.
  *
  * Content changes reach the site with the next deploy ("Publish site" in admin
  * starts one). Price and stock on product pages are refreshed in the browser.
  *
- * Usage: node scripts/static-snapshot.mjs [--out .open-next/assets] [--port 3199]
+ * Usage: node scripts/static-snapshot.mjs [--out .open-next/assets] [--port 3199] [--max 1500] [--running]
+ * --running: crawl a site already started on --port (e.g. `next start -p 3199`)
+ * instead of starting .next/standalone/server.js (local testing).
  * Reads env the way `next start` does (.env.production.local, .env.local, ...).
  * Exits 0 without writing a manifest when the site cannot be crawled, so the
  * deploy still goes ahead (the guard then forwards everything, as before).
  */
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import nextEnv from "@next/env";
 
@@ -44,6 +50,7 @@ const PORT = Number(arg("port", "3199"));
 const BASE = `http://127.0.0.1:${PORT}`;
 const MAX_PAGES = Number(arg("max", "1500"));
 const STATIC_DIR = path.join(OUT, "__static");
+const RUNNING = args.includes("--running");
 
 nextEnv.loadEnvConfig(process.cwd(), false, { info() {}, error: console.error });
 const SITE = (process.env.NEXT_PUBLIC_SITE_URL || "").trim().replace(/\/$/, "");
@@ -111,6 +118,35 @@ function crawlable(u) {
   return keys.length <= SHOP_MAX_KEYS && keys.every((k) => SHOP_CRAWL_KEYS.has(k));
 }
 
+/**
+ * Every admin page address, from the folders under src/app/admin: fixed ones
+ * as they are, ones with a [param] as { key: "/admin/x/*", path (placeholder
+ * id "__shell__"), re (what the guard matches) }.
+ */
+function adminRoutes() {
+  const appDir = path.join(process.cwd(), "src/app");
+  const fixed = [];
+  const shells = [];
+  (function walk(dir) {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (/^page\.(t|j)sx?$/.test(e.name)) {
+        const segs = path.relative(appDir, dir).split(path.sep).filter((x) => !/^\(.*\)$/.test(x));
+        const route = "/" + segs.join("/");
+        if (!segs.some((x) => x.startsWith("["))) fixed.push(route);
+        else
+          shells.push({
+            key: "/" + segs.map((x) => (x.startsWith("[") ? "*" : x)).join("/"),
+            path: "/" + segs.map((x) => (x.startsWith("[") ? "__shell__" : x)).join("/"),
+            re: "^/" + segs.map((x) => (x.startsWith("[") ? "[^/]+" : x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))).join("/") + "/?$",
+          });
+      }
+    }
+  })(path.join(appDir, "admin"));
+  return { fixed: fixed.sort(), shells };
+}
+
 const hash = (s) => createHash("sha1").update(s).digest("hex").slice(0, 20);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -162,15 +198,17 @@ const DROP_HEADERS = new Set([
 
 async function main() {
   const server = path.join(".next", "standalone", "server.js");
-  if (!existsSync(server)) {
+  if (!RUNNING && !existsSync(server)) {
     console.log(`snapshot: ${server} not found; skipped (guard will forward everything)`);
     return;
   }
-  const child = spawn(process.execPath, [server], {
-    env: { ...process.env, PORT: String(PORT), HOSTNAME: "127.0.0.1", NODE_ENV: "production" },
-    stdio: ["ignore", "inherit", "inherit"],
-  });
-  const stop = () => child.kill("SIGTERM");
+  const child = RUNNING
+    ? null
+    : spawn(process.execPath, [server], {
+        env: { ...process.env, PORT: String(PORT), HOSTNAME: "127.0.0.1", NODE_ENV: "production" },
+        stdio: ["ignore", "inherit", "inherit"],
+      });
+  const stop = () => child?.kill("SIGTERM");
   process.on("exit", stop);
 
   let ready = false;
@@ -283,6 +321,55 @@ async function main() {
     }
   }
 
+  // Admin pages: empty shells (see 4. in the header). Not counted as failures
+  // of the public crawl: without them the guard sends admin pages to the site Worker.
+  const shellRes = {};
+  const admin = adminRoutes();
+  let adminSaved = 0;
+  for (const route of admin.fixed) {
+    try {
+      const { res, body } = await get(route, { accept: "text/html" });
+      if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
+        const loc = new URL(res.headers.get("location"), BASE);
+        pages[route] = { s: res.status, l: loc.origin === BASE || (siteHost && loc.host === siteHost) ? loc.pathname + loc.search : loc.href };
+        adminSaved++;
+        continue;
+      }
+      if (res.status !== 200 || !(res.headers.get("content-type") || "").includes("text/html")) {
+        console.log("snapshot: admin page not saved", route, res.status);
+        continue;
+      }
+      const entry = { f: save(`${hash(route)}.html`, body), t: "text/html; charset=utf-8" };
+      const rsc = await get(route, { rsc: "1" }, "follow");
+      if (rsc.res.status === 200 && (rsc.res.headers.get("content-type") || "").startsWith("text/x-component")) {
+        entry.r = save(`${hash(route)}.rsc`, rsc.body);
+        const rh = {};
+        for (const [k, v] of rsc.res.headers) if (k.startsWith("x-nextjs-")) rh[k] = v;
+        if (Object.keys(rh).length) entry.rh = rh;
+      }
+      pages[route] = entry;
+      adminSaved++;
+    } catch (err) {
+      console.log("snapshot: admin page failed", route, err.message);
+    }
+  }
+  for (const shell of admin.shells) {
+    try {
+      const { res, body } = await get(shell.path, { accept: "text/html" });
+      if (res.status !== 200) {
+        console.log("snapshot: admin shell not saved", shell.key, res.status);
+        continue;
+      }
+      // sh: a client-side navigation gets 204, so the browser loads the page in full.
+      pages[shell.key] = { f: save(`${hash(shell.key)}.html`, body), t: "text/html; charset=utf-8", sh: 1 };
+      shellRes[shell.key] = shell.re;
+      adminSaved++;
+    } catch (err) {
+      console.log("snapshot: admin shell failed", shell.key, err.message);
+    }
+  }
+  console.log(`snapshot: admin ${adminSaved}/${admin.fixed.length + admin.shells.length} pages saved`);
+
   for (const shell of SHELLS) {
     try {
       const { res, body } = await get(shell.path, { accept: "text/html" });
@@ -330,7 +417,7 @@ async function main() {
     rmSync(STATIC_DIR, { recursive: true, force: true });
     return;
   }
-  const manifest = { v: 1, build: process.env.GITHUB_SHA || "local", created: new Date().toISOString(), headers, pages };
+  const manifest = { v: 1, build: process.env.GITHUB_SHA || "local", created: new Date().toISOString(), headers, pages, shells: shellRes };
   writeFileSync(path.join(STATIC_DIR, "manifest.json"), JSON.stringify(manifest));
   const shops = Object.keys(pages).filter((k) => k.startsWith("/shop")).length;
   const en = Object.values(pages).filter((p) => p.en).length;

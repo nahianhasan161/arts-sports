@@ -11,8 +11,9 @@
   "compatibility_date": "2026-06-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "workers_dev": false,
-  // Suppliers' stock sheets (scheduled() in index.ts), 12 and 6 o'clock Dhaka time. The dev env inherits it.
-  "triggers": { "crons": ["0 */6 * * *"] },
+  // scheduled() in index.ts. Every 6 h (12 and 6 o'clock Dhaka time): suppliers' stock sheets.
+  // Hourly at :15: unpaid "pay online first" orders → stock back on sale (EXPIRE_CRON). The dev env inherits them.
+  "triggers": { "crons": ["0 */6 * * *", "15 * * * *"] },
   "observability": { "enabled": true },
   // Customer uploads (design files, review photos) go to R2 through this binding instead of
   // the S3 API, which hashes every byte in JavaScript (src/lib/media/r2-binding.ts). Used only

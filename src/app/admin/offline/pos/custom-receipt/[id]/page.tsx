@@ -1,8 +1,9 @@
 "use client";
 
-import { use, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Printer } from "lucide-react";
 import { useT } from "@/i18n/client";
+import { useAddressId } from "@/lib/admin/use-address-id";
 import PageSkeleton from "@/components/ui/PageSkeleton";
 import { taka } from "@/lib/pos/types";
 import { STATUS_LABEL } from "@/components/admin/custom-orders/labels";
@@ -20,8 +21,8 @@ import type { CounterOrder } from "@/components/admin/pos/CustomTab";
  * The QR is the customer's own order page, so they can follow the order on
  * their phone, and the POS finds the order when staff scan it.
  */
-export default function CustomReceiptPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = use(params);
+export default function CustomReceiptPage() {
+  const id = useAddressId();
   const imgRef = useRef<HTMLDivElement>(null);
   const { t } = useT();
   const [order, setOrder] = useState<CounterOrder | null>(null);

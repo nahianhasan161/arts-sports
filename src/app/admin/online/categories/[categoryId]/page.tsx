@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { useRouter, useParams } from "next/navigation";
+import { useRouter } from "next/navigation";
+import { useAddressId } from "@/lib/admin/use-address-id";
 import { Plus, Edit, Trash2, X, ChevronLeft } from "lucide-react";
 import { slugify } from "@/lib/utils";
 import type { Category } from "@/types";
@@ -14,8 +15,7 @@ interface ApiResponse<T> {
 
 export default function AdminSubcategories() {
   const router = useRouter();
-  const params = useParams<{ categoryId: string }>();
-  const parentId = params.categoryId;
+  const parentId = useAddressId();
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);

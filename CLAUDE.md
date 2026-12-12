@@ -180,9 +180,15 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
   `workers/shop-api/routes.ts` + guard `SHOP_API_ROUTES` (build fails if they differ). New top-level folder in `src/app` = add to guard `APP_SEGMENTS`
   (unknown addresses get the saved 404 there; build fails if one is missing). Guard logs "guard: to site <path>" for non-admin requests that reach Next.js. Order pages are shells: `/order/[id]/confirmed`
   (`OrderConfirmedLoader` + `api/orders/[id]/confirmation`, data `lib/orders/confirmation.ts`), `/custom-jersey/order/[token]`;
-  `/account` is guarded in the browser (`components/account/AccountGate.tsx`), middleware guards only `/admin`.
+  `/account` is guarded in the browser (`components/account/AccountGate.tsx`); `/admin` too (`app/admin/layout.tsx`), middleware does no auth.
+  Admin off the Worker (2026-12-13, architecture invariant 10): every admin page is a saved shell (snapshot finds them in `src/app/admin`; `[id]` pages read the id with
+  `useAddressId()`, not `params`), every `/api/admin/*` route runs in the **admin API Worker** `workers/admin-api/` (`arts-sports-admin-api`, guard binding `ADMIN_API`,
+  table built from the folders by `scripts/build-shop-api.mjs`, AI + R2 bindings). A route that must stay on Next.js = guard `ADMIN_API_SKIP`.
 - WebMCP (browser AI assistant tools): `lib/webmcp/` (`tools.ts` read-only, `cart-tools.ts` cart + `fill_checkout` → `checkout-prefill.ts` → checkout page; never places the order),
   mounted by `components/seo/WebMcp.tsx`; API name still moving, only `api.ts` touches it.
+- Held stock (2026-12-13): every online order line holds stock in `stock_reservations` (its `expires_at` means nothing). `expire_stock_reservations(p_grace)` (SQL `20261213100000`) frees it only for unpaid
+  "pay online first" orders older than 24 h (cancelled) and already-cancelled orders; run hourly by the shop API Worker cron (`lib/orders/expire-unpaid.ts`). Stock SQL helpers are service-role only.
+- Root layout `<head>`: only short plain tags. Long inline text (scripts, JSON-LD) goes at the start of `<body>`: in `<head>` it caused random React #418 (React retried `<head>` and lost its place).
 - Stores: `lib/store/` (cart, wishlist)
 - DB schema: `supabase/migrations/*.sql` is the truth. `supabase/schema.sql` is old/legacy.
 - `scripts/` = one-off diag/test scripts; ignore unless relevant.

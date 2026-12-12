@@ -141,14 +141,23 @@ export default async function RootLayout({
     // language and theme before the first paint, which is why the html tag
     // may differ from what the server sent (suppressHydrationWarning).
     <html lang="bn" className={fontSans} suppressHydrationWarning>
+      {/*
+        Only plain tags with short attributes in <head>. Long inline text (the
+        preferences script, the JSON-LD) is sent by Next.js as separate pieces of
+        the page data; when React reached <head> before a piece was read, it
+        retried <head> and lost its place in the saved HTML ("Minified React error
+        #418", the whole page drawn twice; it depended on how fast the JS files
+        arrived). Both scripts are first in <body> instead: still parsed and run
+        before anything is painted.
+      */}
       <head>
-        <script dangerouslySetInnerHTML={{ __html: PREFERENCES_SCRIPT }} />
-        <OrganizationSchema contact={contact} />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <link rel="dns-prefetch" href="https://lh3.googleusercontent.com" />
         <link rel="dns-prefetch" href="https://cdn.supabase.co" />
       </head>
       <body className="bg-surface font-body text-on-surface antialiased min-h-screen flex flex-col">
+        <script dangerouslySetInnerHTML={{ __html: PREFERENCES_SCRIPT }} />
+        <OrganizationSchema contact={contact} />
         {/* Suspense: it reads the search params, which must not hold up the page. */}
         <Suspense fallback={null}>
           <NavProgress />

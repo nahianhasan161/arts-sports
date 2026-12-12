@@ -14,12 +14,18 @@
  *      listed in /__static/manifest.json) are answered from those files: HTML,
  *      the RSC payload of a client-side navigation, redirects, bot files. The
  *      site Worker is not woken at all. Shoppers stay off it entirely; it is
- *      left for admin, sign-in, checkout and anything not in the manifest.
+ *      left for sign-in, checkout and anything not in the manifest.
+ *      Admin pages are saved too, as empty shells (the admin gate and all data
+ *      load in the browser); a page with an id in its address (/orders/<id>)
+ *      gets one shared shell (manifest "shells").
  *      Addresses outside the site's page folders (APP_SEGMENTS) get the saved
  *      404 page, a trailing slash is redirected here, and a 404 the site
  *      Worker rendered is kept at the edge for 10 minutes. Every other
- *      non-admin request that still reaches the site Worker is logged
+ *      request that still reaches the site Worker is logged
  *      ("guard: to site"), to find what is left to move off it.
+ *   ¾. API calls go to the Worker that runs them: shopper routes to the shop
+ *      API Worker (SHOP_API), /api/admin/* to the admin API Worker (ADMIN_API,
+ *      except ADMIN_API_SKIP), the rest to the site Worker.
  *   1. Serve public pages and product images from the edge cache (no site
  *      Worker run at all).
  *   2. Retry a failed GET/HEAD after a pause (0.4 s, 1.2 s, 2.5 s).
@@ -44,8 +50,8 @@ const RETRY_DELAYS = [400, 1200, 2500];
 // read), so the guard caches them per full URL for 60 s.
 const SHARED_DYNAMIC = ["/shop", "/privacy-policy", "/refund-policy", "/returns", "/shipping-policy", "/terms"];
 const SHARED_TTL = 60;
-// Never answered from the saved files (signed-in, per-customer, staff).
-const STATIC_SKIP = ["/admin", "/_next", "/preview", "/cdn-cgi"];
+// Never answered from the saved files. (Admin pages are: they are empty shells.)
+const STATIC_SKIP = ["/_next", "/preview", "/cdn-cgi"];
 // Shopper API routes run by the shop API Worker (workers/shop-api/, binding
 // SHOP_API) instead of the Next.js Worker: same handlers, no Next.js router,
 // a few ms CPU. Must match workers/shop-api/routes.ts (the build checks).
@@ -56,7 +62,17 @@ const SHOP_API_ROUTES = [
   "/api/reviews", "/api/reviews/photo", "/api/questions", "/api/custom-jersey/config", "/api/custom-jersey/orders",
   "/api/custom-jersey/orders/[token]", "/api/custom-jersey/payments/[id]", "/api/custom-jersey/upload", "/api/custom-jersey/file",
   "/api/orders/[id]/financials", "/api/orders/[id]/confirmation", "/api/auth/callback", "/api/e",
+  "/api/shop/products", "/api/shop/suggest", "/api/shop/categories", "/api/sizes", "/api/catalog/badges", "/api/catalog/nav",
+  "/api/pricing/badges", "/api/pricing/quote", "/api/promotions/active", "/api/custom-jersey/designs",
 ];
+// /api/admin/* routes that stay on the Next.js Worker instead of the admin API
+// Worker (workers/admin-api/, binding ADMIN_API). Every other admin route runs
+// there; scripts/build-shop-api.mjs builds its table from src/app/api/admin
+// minus this list, and fails if a name here is not a route.
+const ADMIN_API_SKIP = [];
+// Staff-only routes outside /api/admin that also run in the admin API Worker
+// (the storefront's "Edit page" mode). The build adds them to its table.
+const ADMIN_API_EXTRA = ["/api/landing-content", "/api/upload-image"];
 // Addresses only bots probe (WordPress, PHP, leaked files): answered with the
 // saved 404 page instead of waking the site Worker to render one.
 const JUNK = /\.(php\d?|asp|aspx|jsp|cgi|env|git|sql|bak|old|swp|ini|log|ya?ml|tar|gz|zip|rar|7z|DS_Store)$|^\/(wp-|wordpress|\.git|\.env|\.aws|\.ssh|vendor\/|phpmyadmin|cgi-bin|xmlrpc)/i;
@@ -75,6 +91,7 @@ const APP_SEGMENTS = [
 // the edge this long, so a bot asking again does not wake it again.
 const NOT_FOUND_TTL = 600;
 const SHOP_API_PATTERNS = SHOP_API_ROUTES.map((r) => new RegExp("^" + r.replace(/\[[^\]]+\]/g, "[^/]+") + "$"));
+const ADMIN_API_SKIP_PATTERNS = ADMIN_API_SKIP.map((r) => new RegExp("^" + r.replace(/\[[^\]]+\]/g, "[^/]+") + "$"));
 // Query keys that change what /shop shows. Same list as SHOP_QUERY_KEYS in
 // src/lib/services/shop-page.ts and in scripts/static-snapshot.mjs.
 const SHOP_KEYS = ["sport", "category", "sub", "q", "search", "sort", "stock", "deals", "price_min", "price_max", "sizes", "team", "league", "player", "season", "brand", "edition", "sleeve"];
@@ -173,10 +190,11 @@ async function handle(request, env, ctx) {
   let lastError = null;
   const tries = safe ? RETRY_DELAYS.length : 0;
   const shared = SHARED_DYNAMIC.includes(url.pathname);
-  const target = env.SHOP_API && SHOP_API_PATTERNS.some((re) => re.test(url.pathname)) ? env.SHOP_API : env.APP;
-  // Every request outside the admin that still wakes the site Worker, so the
-  // Worker logs show what to move off it. The address only: queries may carry a phone.
-  if (target === env.APP && !/^\/(admin|api\/admin)(\/|$)/.test(url.pathname)) {
+  const target = pickWorker(url.pathname, env);
+  // Every request that still wakes the site Worker (admin included, now that its
+  // pages are saved and its API has its own Worker), so the Worker logs show
+  // what to move off it. The address only: queries may carry a phone.
+  if (target === env.APP) {
     console.log("guard: to site", method, url.pathname, isRsc ? "rsc" : "", hasAuthCookie(request) ? "signed-in" : "");
   }
   for (let attempt = 0; attempt <= tries; attempt++) {
@@ -239,6 +257,14 @@ function busy(request) {
   });
 }
 
+/** Which Worker answers this address (see ¾ in the header comment). */
+function pickWorker(pathname, env) {
+  if (env.ADMIN_API && pathname.startsWith("/api/admin/") && !ADMIN_API_SKIP_PATTERNS.some((re) => re.test(pathname))) return env.ADMIN_API;
+  if (env.ADMIN_API && ADMIN_API_EXTRA.includes(pathname)) return env.ADMIN_API;
+  if (env.SHOP_API && SHOP_API_PATTERNS.some((re) => re.test(pathname))) return env.SHOP_API;
+  return env.APP;
+}
+
 // ---- Saved pages -----------------------------------------------------------
 
 let manifestFor = null; // { build, promise } — one parse per isolate and deploy
@@ -282,9 +308,11 @@ function keyFor(url) {
   return p;
 }
 
-/** An address outside every page/route folder of the site (API routes are never judged here). */
+const isAdminPage = (pathname) => pathname === "/admin" || pathname.startsWith("/admin/");
+
+/** An address outside every page/route folder of the site (API routes and admin are never judged here). */
 function notAPage(pathname) {
-  if (pathname === "/" || pathname === "/api" || pathname.startsWith("/api/")) return false;
+  if (pathname === "/" || pathname === "/api" || pathname.startsWith("/api/") || isAdminPage(pathname)) return false;
   return !APP_SEGMENTS.includes(pathname.split("/")[1]);
 }
 
@@ -292,6 +320,12 @@ async function serveSaved(request, url, env, isRsc) {
   const m = await loadManifest(env, url.origin);
   if (!m || !m.pages) return null;
   let entry = m.pages[keyFor(url)];
+  // Admin pages with an id in the address share one shell (the page reads the id from the address).
+  if (!entry && m.shells && isAdminPage(url.pathname)) {
+    if (!m._shells) m._shells = Object.entries(m.shells).map(([key, re]) => [new RegExp(re), key]);
+    const hit = m._shells.find(([re]) => re.test(url.pathname));
+    if (hit) entry = m.pages[hit[1]];
+  }
   // A /shop filter set without its own file gets the plain /shop page; the
   // page sees the address differs and loads the list in the browser (ShopLive).
   if (!entry && url.pathname === "/shop") entry = m.pages["/shop"];
@@ -341,6 +375,10 @@ async function serveSaved(request, url, env, isRsc) {
   // files change with every deploy.
   h.set("cache-control", html ? "public, max-age=0, must-revalidate" : "public, max-age=300");
   if (html) h.set("vary", "cookie");
+  if (isAdminPage(url.pathname)) {
+    h.set("cache-control", "private, no-cache");
+    h.set("x-robots-tag", "noindex, nofollow, noarchive");
+  }
   h.set("x-guard", "static");
   return new Response(head ? null : file.body, { status: 200, headers: h });
 }

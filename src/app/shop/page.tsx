@@ -10,8 +10,8 @@ import { ShopLive } from "./ShopLive";
 
 /**
  * The catalogue page. The URL is the filter state. The first screenful of
- * products is rendered on the server; the rest load from /api/shop/products
- * as the shopper scrolls.
+ * products is rendered on the server; the rest load straight from Supabase in
+ * the browser as the shopper scrolls (InfiniteProductGrid → loadShopProducts).
  */
 
 /** Links of the old menu. There are no such categories any more, so they open the whole shop. */

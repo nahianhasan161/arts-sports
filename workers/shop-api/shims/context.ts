@@ -7,6 +7,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
  */
 export interface RequestContext {
   request: Request;
+  /** The Worker's bindings (R2, Workers AI...), for getCloudflareContext(). */
+  env?: Record<string, unknown>;
   /** Cookies the browser sent, updated by cookies().set/delete during the request. */
   jar: Map<string, string>;
   /** Set-Cookie headers to add to the response. */

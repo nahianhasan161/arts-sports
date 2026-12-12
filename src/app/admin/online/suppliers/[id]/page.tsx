@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams, usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useAddressId } from "@/lib/admin/use-address-id";
 import { ArrowLeft, PackagePlus, Pencil, Phone, Trash2 } from "lucide-react";
 import { useT } from "@/i18n/client";
 import { taka } from "@/lib/pos/types";
@@ -31,7 +32,7 @@ export default function SupplierDetailPage() {
   const { t } = useT();
   const router = useRouter();
   const pathname = usePathname();
-  const { id } = useParams<{ id: string }>();
+  const id = useAddressId();
   const base = pathname.replace(/\/suppliers\/.*$/, "");
   const [data, setData] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);

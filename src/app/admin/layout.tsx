@@ -12,8 +12,8 @@ import { AdminAccessProvider, buildAccess, type AdminAccess } from "@/components
 import type { NavItem } from "@/components/admin/nav";
 
 /**
- * The gate in front of both admin apps. It works out who the person is and
- * what they may open; the look of each app is in online/layout.tsx (sidebar)
+ * The gate in front of both admin apps (the only one: see the sign-in check
+ * below). It works out who the person is and what they may open; the look of each app is in online/layout.tsx (sidebar)
  * and offline/layout.tsx (the shop's top menu).
  */
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -47,13 +47,24 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const loading = authLoading || (isStaff && permissions === null);
   const allowed = isAdminRole || (isStaff && (access.hasOnline || access.hasOffline));
 
+  // Not signed in: to the sign-in page, then back here. This gate is the only
+  // check in front of the admin pages: they are saved files served by the guard
+  // Worker (no server render, no middleware), and hold no data; every admin API
+  // checks the session and permissions itself.
+  const signedOut = !authLoading && !user;
   useEffect(() => {
-    if (loading || allowed) return;
+    if (!signedOut) return;
+    const back = window.location.pathname + window.location.search;
+    window.location.replace(`/sign-in?next=${encodeURIComponent(back)}`);
+  }, [signedOut]);
+
+  useEffect(() => {
+    if (loading || allowed || signedOut) return;
     const timer = setTimeout(() => router.push("/admin?denied=1"), 0);
     return () => clearTimeout(timer);
-  }, [loading, allowed, router]);
+  }, [loading, allowed, signedOut, router]);
 
-  if (loading) return <PageSkeleton label={t("admin.shell.loading")} className="h-screen" />;
+  if (loading || signedOut) return <PageSkeleton label={t("admin.shell.loading")} className="h-screen" />;
 
   if (!allowed) {
     return (

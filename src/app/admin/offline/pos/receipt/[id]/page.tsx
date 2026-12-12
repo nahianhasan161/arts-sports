@@ -1,8 +1,9 @@
 "use client";
 
-import { use, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Printer } from "lucide-react";
 import { useT } from "@/i18n/client";
+import { useAddressId } from "@/lib/admin/use-address-id";
 import PageSkeleton from "@/components/ui/PageSkeleton";
 import { taka, type PayMethod, type SaleDetail } from "@/lib/pos/types";
 import { api, btnGhost, btnPrimary, dateTime } from "@/components/admin/pos/api";
@@ -22,8 +23,8 @@ import { CopiesPicker, type Copies } from "@/components/admin/pos/CopiesPicker";
  * return or exchange.
  */
 type Doc = "a4" | "thermal" | "invoice";
-export default function ReceiptPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = use(params);
+export default function ReceiptPage() {
+  const id = useAddressId();
   const imgRef = useRef<HTMLDivElement>(null);
   const { t } = useT();
   const [data, setData] = useState<SaleDetail | null>(null);

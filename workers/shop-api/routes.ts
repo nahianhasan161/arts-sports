@@ -1,5 +1,5 @@
 /**
- * The shopper API routes this Worker runs: the same route handlers as the
+ * The shopper API routes (and leftover public reads) this Worker runs: the same route handlers as the
  * Next.js site (src/app/api/...), without the Next.js router, so each request
  * costs a few ms CPU instead of 10-14 ms warm / 54-218 ms cold (Workers Free
  * allows 10 ms). The guard sends these paths here (SHOP_API_ROUTES in
@@ -34,11 +34,20 @@ import * as r24 from "@/app/api/orders/[id]/financials/route";
 import * as r25 from "@/app/api/orders/[id]/confirmation/route";
 import * as r26 from "@/app/api/auth/callback/route";
 import * as r27 from "@/app/api/e/route";
+import * as r28 from "@/app/api/shop/products/route";
+import * as r29 from "@/app/api/shop/suggest/route";
+import * as r30 from "@/app/api/shop/categories/route";
+import * as r31 from "@/app/api/sizes/route";
+import * as r32 from "@/app/api/catalog/badges/route";
+import * as r33 from "@/app/api/catalog/nav/route";
+import * as r34 from "@/app/api/pricing/badges/route";
+import * as r35 from "@/app/api/pricing/quote/route";
+import * as r36 from "@/app/api/promotions/active/route";
+import * as r37 from "@/app/api/custom-jersey/designs/route";
 
-export type Handler = (request: Request, ctx: { params: Promise<Record<string, string>> }) => Promise<Response> | Response;
-export type RouteModule = Partial<Record<"GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS", Handler>>;
+import type { Route, RouteModule } from "./serve";
 
-export const ROUTES: { path: string; pattern: RegExp; mod: RouteModule }[] = [
+export const ROUTES: Route[] = [
   { path: "/api/checkout", pattern: /^\/api\/checkout$/, mod: r0 as RouteModule },
   { path: "/api/checkout/lead", pattern: /^\/api\/checkout\/lead$/, mod: r1 as RouteModule },
   { path: "/api/coupons/validate", pattern: /^\/api\/coupons\/validate$/, mod: r2 as RouteModule },
@@ -67,4 +76,16 @@ export const ROUTES: { path: string; pattern: RegExp; mod: RouteModule }[] = [
   { path: "/api/orders/[id]/confirmation", pattern: /^\/api\/orders\/(?<id>[^\/]+)\/confirmation$/, mod: r25 as RouteModule },
   { path: "/api/auth/callback", pattern: /^\/api\/auth\/callback$/, mod: r26 as RouteModule },
   { path: "/api/e", pattern: /^\/api\/e$/, mod: r27 as RouteModule },
+  // Public reads the site itself no longer calls (the browser reads Supabase directly), kept
+  // for old links and bots, so they do not wake the Next.js Worker either.
+  { path: "/api/shop/products", pattern: /^\/api\/shop\/products$/, mod: r28 as RouteModule },
+  { path: "/api/shop/suggest", pattern: /^\/api\/shop\/suggest$/, mod: r29 as RouteModule },
+  { path: "/api/shop/categories", pattern: /^\/api\/shop\/categories$/, mod: r30 as RouteModule },
+  { path: "/api/sizes", pattern: /^\/api\/sizes$/, mod: r31 as RouteModule },
+  { path: "/api/catalog/badges", pattern: /^\/api\/catalog\/badges$/, mod: r32 as RouteModule },
+  { path: "/api/catalog/nav", pattern: /^\/api\/catalog\/nav$/, mod: r33 as RouteModule },
+  { path: "/api/pricing/badges", pattern: /^\/api\/pricing\/badges$/, mod: r34 as RouteModule },
+  { path: "/api/pricing/quote", pattern: /^\/api\/pricing\/quote$/, mod: r35 as RouteModule },
+  { path: "/api/promotions/active", pattern: /^\/api\/promotions\/active$/, mod: r36 as RouteModule },
+  { path: "/api/custom-jersey/designs", pattern: /^\/api\/custom-jersey\/designs$/, mod: r37 as RouteModule },
 ];

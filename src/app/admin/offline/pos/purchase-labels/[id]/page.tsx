@@ -1,8 +1,9 @@
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Printer } from "lucide-react";
 import { useT } from "@/i18n/client";
+import { useAddressId } from "@/lib/admin/use-address-id";
 import PageSkeleton from "@/components/ui/PageSkeleton";
 import { api, btnPrimary } from "@/components/admin/pos/api";
 import type { LabelRef } from "@/lib/pos/label-code";
@@ -25,8 +26,8 @@ interface LotLabel {
   units: number[];
 }
 
-export default function PurchaseLabelsPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = use(params);
+export default function PurchaseLabelsPage() {
+  const id = useAddressId();
   const { t } = useT();
   const [data, setData] = useState<{ receipt_no: number | null; lots: LotLabel[]; ready: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);

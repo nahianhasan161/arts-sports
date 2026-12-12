@@ -41,5 +41,6 @@ next-env.d.ts
 .dev.vars*
 !.dev.vars.example
 
-# shop API Worker build (scripts/build-shop-api.mjs; holds baked env values)
+# shop + admin API Worker builds (scripts/build-shop-api.mjs; hold baked env values)
 /.shop-api
+/.admin-api

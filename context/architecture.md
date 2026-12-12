@@ -46,7 +46,9 @@
   `components/admin/access.tsx` supplies them as context, and the menus filter by permission.
 - Server checks: `requireAdmin` / `requireSuperAdmin` / `requireUser` (`lib/admin/auth.ts`),
   `requirePermission("orders.manage")` (`lib/auth/permissions.ts`; codes mirror the `permissions` table).
-- Middleware handles auth only for `/admin` and `/account` pages, plus old `/admin/<page>` redirects (`lib/admin/paths.ts`).
+- Middleware does no auth (2026-12-13): only the workers.dev → domain redirect and old `/admin/<page>` redirects (`lib/admin/paths.ts`).
+  `/admin` and `/account` are gated in the browser (`app/admin/layout.tsx`: signed out → `/sign-in?next=`; `AccountGate.tsx`);
+  their pages are saved shells with no data, and every API checks the session and permissions itself.
 - `getServiceSupabase()` bypasses RLS and is server-only. Writes use `getServiceSupabase(user)` so the audit log records the actor.
 
 ## Invariants
@@ -75,5 +77,12 @@
    A new top-level page/route folder in `src/app` must be added to the guard's `APP_SEGMENTS` (else the guard answers it
    with the saved 404; `scripts/build-shop-api.mjs` fails the build until it is listed).
    Customer uploads in the shop API Worker go to R2 through its `MEDIA` binding (`lib/media/r2-binding.ts`), not the S3 SDK.
+10. **Admin stays off the Next.js Worker too** (2026-12-13, same free-plan reason; staff saw "server busy"). Admin pages are saved
+   by the snapshot as empty shells (all 67, found from `src/app/admin`; pages with an `[id]` share one shell and read the id with
+   `useAddressId()` from `lib/admin/use-address-id.ts`, never from `params`). An admin page must not read data on the server.
+   Every `/api/admin/*` route runs in the admin API Worker (`workers/admin-api/`, same handlers and shims as the shop API Worker;
+   its table is built from the folders, so a new admin route needs nothing). A route that cannot run there (needs a real Next.js
+   feature) goes in the guard's `ADMIN_API_SKIP` and stays on the Next.js Worker. Shims have no Next.js cache: `revalidatePath` is a no-op
+   (it already was: no tag cache in `open-next.config.ts`). Staff routes outside `/api/admin` that run there too: guard `ADMIN_API_EXTRA`.
 8. **Loyalty points move only through `loyalty_move()`** (every change is a `loyalty_moves` row; `customers.points_balance` refuses direct writes).
    Points spent are a discount (they lower the bill/order total), never a payment method.
