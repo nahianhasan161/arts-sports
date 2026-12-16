@@ -108,7 +108,7 @@ export function useBulkRunner() {
   const [state, setState] = useState<RunState | null>(null);
   const stopRef = useRef(false);
 
-  const run = useCallback(async <T,>(label: string, items: T[], name: (item: T) => string, step: (item: T) => Promise<StepResult>) => {
+  const run = useCallback(async <T,>(label: string, items: T[], name: (item: T) => string, step: (item: T, stopped: () => boolean) => Promise<StepResult>) => {
     stopRef.current = false;
     const s: RunState = { label, total: items.length, done: 0, ok: 0, skipped: 0, failed: [], running: true, stopped: false };
     setState({ ...s });
@@ -119,7 +119,7 @@ export function useBulkRunner() {
       }
       let r: StepResult;
       try {
-        r = await step(item);
+        r = await step(item, () => stopRef.current);
       } catch (err) {
         r = { error: err instanceof Error ? err.message : String(err) };
       }
@@ -228,17 +228,42 @@ export const bulkBtn =
 export const bulkBtnDanger =
   "inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border text-xs font-semibold transition-colors disabled:opacity-50 border-badge-discount/40 text-badge-discount hover:bg-badge-discount/10";
 
-/** Status codes that mean "no point asking again today". */
-export const isLimit = (status: number) => status === 429 || status === 503;
+type SendResult = { ok: boolean; status: number; busy: boolean; data: Record<string, unknown>; error: string };
 
-/** POST/PUT/PATCH JSON, error line from the API, and the status code. */
-export async function send(url: string, body: unknown, method = "POST"): Promise<{ ok: boolean; status: number; data: Record<string, unknown>; error: string }> {
-  try {
-    const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" });
-    const data = ((await res.json().catch(() => ({}))) ?? {}) as Record<string, unknown>;
-    return { ok: res.ok, status: res.status, data, error: typeof data.error === "string" ? data.error : `Request failed (${res.status})` };
-  } catch {
-    return { ok: false, status: 0, data: {}, error: "No connection." };
+/**
+ * "No point asking again today": the day's AI is used up (429) or the AI is
+ * not set up (503 from the app). Not the guard's "server busy" 503 (the site
+ * Worker hit its CPU limit), which passes in a few seconds.
+ */
+export const isLimit = (r: Pick<SendResult, "status" | "busy">) => !r.busy && (r.status === 429 || r.status === 503);
+
+// Waits before asking again after the guard's "server busy" (workers/guard/index.js).
+// Spread out: the free plan cuts a Worker off for a short while after it goes over.
+const BUSY_WAITS = [2000, 5000, 10000];
+
+/**
+ * POST/PUT/PATCH JSON, error line from the API, and the status code.
+ * `retryBusy`: ask again after "server busy". Only for requests that are safe to
+ * repeat (AI text that overwrites itself, setting a field): the first try may
+ * have done the work before the Worker was cut off. Pass the runner's `stopped`
+ * so the Stop button also ends the waiting.
+ */
+export async function send(url: string, body: unknown, method = "POST", opts: { retryBusy?: boolean; stopped?: () => boolean } = {}): Promise<SendResult> {
+  for (let attempt = 0; ; attempt++) {
+    let r: SendResult;
+    try {
+      const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" });
+      const data = ((await res.json().catch(() => ({}))) ?? {}) as Record<string, unknown>;
+      const busy = res.status === 503 && data.code === "server_busy";
+      r = { ok: res.ok, status: res.status, busy, data, error: typeof data.error === "string" ? data.error : `Request failed (${res.status})` };
+    } catch {
+      return { ok: false, status: 0, busy: false, data: {}, error: "No connection." };
+    }
+    if (!r.busy || !opts.retryBusy || attempt >= BUSY_WAITS.length) return r;
+    for (const until = Date.now() + BUSY_WAITS[attempt]; Date.now() < until; ) {
+      if (opts.stopped?.()) return r;
+      await new Promise((done) => setTimeout(done, Math.min(200, until - Date.now())));
+    }
   }
 }
 

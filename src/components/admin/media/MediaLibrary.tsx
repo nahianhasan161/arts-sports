@@ -334,12 +334,12 @@ export default function MediaLibrary() {
   const bulkAlt = async () => {
     const list = allItems.filter((i) => sel.has(i.id));
     if (!(await ask({ title: t("admin.bulk.ai.altAsk", { n: list.length }), description: t("admin.bulk.ai.altText"), confirmText: t("admin.bulk.ai.alt") }))) return;
-    await runner.run(t("admin.bulk.ai.altLabel"), list, (i) => i.file_name, async (item) => {
+    await runner.run(t("admin.bulk.ai.altLabel"), list, (i) => i.file_name, async (item, stopped) => {
       const r = await send(`/api/admin/media/${item.id}/describe`, {
         url: item.url,
         productName: products.find((p) => p.id === item.product_id)?.title ?? null,
-      });
-      if (!r.ok || typeof r.data.alt !== "string") return { error: r.error, stop: isLimit(r.status) };
+      }, "POST", { retryBusy: true, stopped });
+      if (!r.ok || typeof r.data.alt !== "string") return { error: r.error, stop: isLimit(r) };
       if (item.unattached) await patchStaged(item.id, { alt_text: r.data.alt });
       else await patchItem(item.id, { alt_text: r.data.alt });
       return "ok";

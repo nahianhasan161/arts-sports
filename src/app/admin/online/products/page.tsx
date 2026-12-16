@@ -302,9 +302,9 @@ export default function AdminProducts() {
     });
     if (!ok) return;
     const overwrite = overwriteRef.current;
-    await runner.run(t("admin.bulk.ai.seoLabel"), list, (p) => p.title, async (p) => {
-      const r = await send(`/api/admin/products/${encodeURIComponent(p.id)}/seo`, { action: "write", overwrite });
-      if (!r.ok) return { error: r.error, stop: isLimit(r.status) || r.status === 409 };
+    await runner.run(t("admin.bulk.ai.seoLabel"), list, (p) => p.title, async (p, stopped) => {
+      const r = await send(`/api/admin/products/${encodeURIComponent(p.id)}/seo`, { action: "write", overwrite }, "POST", { retryBusy: true, stopped });
+      if (!r.ok) return { error: r.error, stop: isLimit(r) || r.status === 409 };
       return r.data.skipped ? "skipped" : "ok";
     });
     sel.clear();
@@ -313,9 +313,9 @@ export default function AdminProducts() {
   const bulkDescribe = async () => {
     const list = picked();
     if (!(await ask({ title: t("admin.bulk.ai.descAsk", { n: list.length }), description: t("admin.bulk.ai.descText"), confirmText: t("admin.bulk.ai.desc") }))) return;
-    await runner.run(t("admin.bulk.ai.descLabel"), list, (p) => p.title, async (p) => {
-      const r = await send(`/api/admin/products/${encodeURIComponent(p.id)}/describe`, { save: true });
-      if (!r.ok) return { error: r.error, stop: isLimit(r.status) };
+    await runner.run(t("admin.bulk.ai.descLabel"), list, (p) => p.title, async (p, stopped) => {
+      const r = await send(`/api/admin/products/${encodeURIComponent(p.id)}/describe`, { save: true }, "POST", { retryBusy: true, stopped });
+      if (!r.ok) return { error: r.error, stop: isLimit(r) };
       return r.data.skipped ? "skipped" : "ok";
     });
     sel.clear();

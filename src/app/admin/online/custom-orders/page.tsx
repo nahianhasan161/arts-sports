@@ -95,9 +95,9 @@ export default function CustomOrdersAdminPage() {
     const list = picked();
     const name = staffId ? staffName.get(staffId) ?? "Staff" : t("admin.bulk.custom.nobody");
     if (!(await ask({ title: t("admin.bulk.custom.assignAsk", { n: list.length, name }), confirmText: t("admin.bulk.custom.assign").replace("…", "") }))) return;
-    await runner.run(t("admin.bulk.custom.assignLabel", { name }), list, (r) => r.order_number, async (r) => {
+    await runner.run(t("admin.bulk.custom.assignLabel", { name }), list, (r) => r.order_number, async (r, stopped) => {
       if ((r.assigned_to ?? "") === staffId) return "skipped";
-      const res = await send(`/api/admin/custom-orders/${r.id}`, { action: "update", assigned_to: staffId || null }, "PATCH");
+      const res = await send(`/api/admin/custom-orders/${r.id}`, { action: "update", assigned_to: staffId || null }, "PATCH", { retryBusy: true, stopped });
       return res.ok ? "ok" : { error: res.error };
     });
     sel.clear();
