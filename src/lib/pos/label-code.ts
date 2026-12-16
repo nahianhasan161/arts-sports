@@ -6,8 +6,9 @@
  *   digits 1-8  = "head": the barcode's own 8 digits (AS12345678 -> 12345678),
  *                 or, for a code that isn't AS + 8 digits, 8 digits worked out
  *                 from the code. This is what identifies the item.
- *   next 4 (5)  = staff-only price mark: buying price + 50 (0000 when unknown,
- *                 5 digits when the mark is 10000 or more).
+ *   next 4 (5)  = staff-only price mark: the buying price in whole taka (0000 when
+ *                 unknown, 5 digits from 10000). Labels printed before 2026-12-17
+ *                 carry the buying price + 50.
  *   the rest    = filler worked out from the code, the same on every print;
  *                 or, on a lot / piece label, its last 7 digits are the
  *                 reference: "1" + lot number (6 digits) or "2" + piece
@@ -16,7 +17,6 @@
  * The price part does not take part in the lookup, so a label keeps scanning
  * after the buying price changes.
  */
-export const PRICE_MARK_ADD = 50;
 export const LABEL_DIGITS = 20;
 
 /** Digits worked out from the text (FNV-1a), so a code always gets the same ones. */
@@ -41,9 +41,9 @@ export function labelHead(code: string): string {
  * the barcode carries) and `text` (the same, printed in groups of 4 with the
  * price mark kept as one group).
  */
-/** The staff-only buying price mark: buying price + 50, at least 4 digits ("0000" when unknown). */
+/** The staff-only buying price mark: the buying price in whole taka, at least 4 digits ("0000" when unknown). */
 export function priceMark(cost: number | null): string {
-  return cost === null || !Number.isFinite(cost) || cost <= 0 ? "0000" : String(Math.round(cost) + PRICE_MARK_ADD).padStart(4, "0");
+  return cost === null || !Number.isFinite(cost) || cost <= 0 ? "0000" : String(Math.round(cost)).padStart(4, "0");
 }
 
 export function labelNumber(code: string, cost: number | null, ref?: LabelRef | null): { bars: string; text: string } {

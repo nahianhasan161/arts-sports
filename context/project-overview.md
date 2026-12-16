@@ -61,7 +61,7 @@ goods and custom jerseys separately.
 - Goods from a supplier get a printed label (QR + 20-digit label number) before going on the shelf.
 - Scanning the label at the register brings up the product (and its lot or numbered piece).
   For numbered pieces, the scan must say if **this piece was already sold** (catch double sales/mistakes).
-- **Secret price mark** (গোপন কোড): digits 9–12 of the label number = buying price + 50
+- **Secret price mark** (গোপন কোড): digits 9–12 of the label number = buying price (no +50 since 2026-12-17)
   (`lib/pos/label-code.ts`). Staff who know the rule can read the cost off the label while
   bargaining, without customers seeing it.
 

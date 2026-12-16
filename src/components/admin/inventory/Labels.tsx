@@ -15,7 +15,7 @@ import { LabelSettings, LabelSheet, useLabelOptions, type LabelItem } from "./La
  *
  * The code on each label is a QR holding the 20-digit label number, with the
  * number printed under it (`lib/pos/label-code.ts`): first 8 digits = the item,
- * 3rd group = buying price + 50 (staff only), last 7 = the lot ("1" + lot no)
+ * 3rd group = buying price (staff only), last 7 = the lot ("1" + lot no)
  * or the numbered piece ("2" + piece no). The register reads it back on a
  * scan, so the sale takes from that exact lot / piece.
  *
@@ -77,16 +77,16 @@ export function Labels({ rows, onChanged }: { rows: StockRow[]; onChanged: (mess
       const pieces = units.filter((u) => u.variant_id === r.variant_id);
       if (pieces.length && !skipUnits[r.variant_id]) {
         const lotCost = new Map((lots ?? []).map((l) => [l.id, l.cost]));
-        for (const u of pieces) out.push({ row: r, key: `u:${u.id}`, ref: { kind: "unit", no: u.unit_no }, cost: lotCost.get(u.lot_id) ?? r.cost_price });
+        for (const u of pieces) out.push({ row: r, key: `u:${u.id}`, ref: { kind: "unit", no: u.unit_no }, cost: lotCost.get(u.lot_id) ?? r.buying_price ?? null });
         continue;
       }
       const own = (lots ?? []).filter((l) => l.variant_id === r.variant_id && l.left > 0);
       own.forEach((l, i) => {
         const n = Math.min(200, Math.max(0, Number(copies[`${r.variant_id}:${l.id}`] ?? (i === 0 ? 1 : 0)) || 0));
-        for (let k = 0; k < n; k++) out.push({ row: r, key: `${l.id}:${k}`, ref: { kind: "lot", no: l.lot_no }, cost: l.cost ?? r.cost_price });
+        for (let k = 0; k < n; k++) out.push({ row: r, key: `${l.id}:${k}`, ref: { kind: "lot", no: l.lot_no }, cost: l.cost ?? r.buying_price ?? null });
       });
       const plain = Math.min(200, Math.max(0, Number(copies[r.variant_id] ?? (own.length ? 0 : 1)) || 0));
-      for (let k = 0; k < plain; k++) out.push({ row: r, key: `${r.variant_id}:${k}`, ref: null, cost: r.cost_price });
+      for (let k = 0; k < plain; k++) out.push({ row: r, key: `${r.variant_id}:${k}`, ref: null, cost: r.buying_price ?? null });
     }
     return out;
   }, [rows, units, lots, copies, skipUnits]);

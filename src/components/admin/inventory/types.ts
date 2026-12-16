@@ -21,6 +21,8 @@ export interface StockRow {
   suppliers: { supplier_id: string; quantity: number; held: number; lead_days: number | null }[];
   /** Selling price (register price), for labels. */
   price?: number | null;
+  /** Buying price for labels: the variant's, else the product's. */
+  buying_price?: number | null;
 }
 
 export interface Supplier {

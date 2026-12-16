@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { labelHead, labelRef, labelScanHead, typedRef, type LabelRef } from "./label-code";
-import { effectivePrices, explainPosError, listShowrooms, loadVariants, staffNames } from "./server";
+import { effectivePrices, explainPosError, listShowrooms, loadVariants, productCosts, staffNames } from "./server";
 import type { TraceLot, TraceMove, TraceResult, TraceUnit } from "./trace-types";
 
 /**
@@ -226,11 +226,17 @@ export async function trace(db: SupabaseClient, term: string, canSeeCost: boolea
   };
 }
 
+/**
+ * Label prices: `unit_cost` = the buying price typed on the purchase, which is
+ * what staff know. `cost` (the bill's discount / transport shared in) is for
+ * profit sums only, so it is just the fallback here.
+ */
+
 /** Lots with stock and numbered pieces in stock, for printing labels. */
 export async function lotsForLabels(db: SupabaseClient, variantIds: string[], showroomId?: string | null) {
   if (!variantIds.length) return { lots: [], units: [] };
   await Promise.all(variantIds.slice(0, 50).map((id) => db.rpc("stock_lot_sync_variant", { p_variant: id })));
-  const { data: lots, error } = await db.from("stock_lots").select("id, lot_no, variant_id, kind, received_at, cost").in("variant_id", variantIds).order("received_at", { ascending: false });
+  const { data: lots, error } = await db.from("stock_lots").select("id, lot_no, variant_id, kind, received_at, unit_cost, cost").in("variant_id", variantIds).order("received_at", { ascending: false });
   if (error) fail(error.message);
   const ids = (lots ?? []).map((l) => l.id as string);
   let shelfQuery = db.from("stock_lot_stock").select("lot_id, showroom_id, quantity").in("lot_id", ids.length ? ids : ["-"]).gt("quantity", 0);
@@ -243,7 +249,7 @@ export async function lotsForLabels(db: SupabaseClient, variantIds: string[], sh
   const left = new Map<string, number>();
   for (const s of shelf.data ?? []) left.set(s.lot_id as string, (left.get(s.lot_id as string) ?? 0) + Number(s.quantity));
   return {
-    lots: (lots ?? []).map((l) => ({ id: l.id as string, lot_no: Number(l.lot_no), variant_id: l.variant_id as string, kind: l.kind as string, received_at: l.received_at as string, cost: l.cost === null ? null : Number(l.cost), left: left.get(l.id as string) ?? 0 })),
+    lots: (lots ?? []).map((l) => ({ id: l.id as string, lot_no: Number(l.lot_no), variant_id: l.variant_id as string, kind: l.kind as string, received_at: l.received_at as string, cost: (l.unit_cost ?? l.cost) === null ? null : Number(l.unit_cost ?? l.cost), left: left.get(l.id as string) ?? 0 })),
     units: (units.data ?? []).map((u) => ({ id: u.id as string, unit_no: Number(u.unit_no), variant_id: u.variant_id as string, lot_id: u.lot_id as string })),
   };
 }
@@ -255,13 +261,13 @@ export async function lotsForLabels(db: SupabaseClient, variantIds: string[], sh
  */
 export async function purchaseLabels(db: SupabaseClient, receiptId: string) {
   const [{ data: lots, error }, { data: receipt }, { data: items, error: itemsError }] = await Promise.all([
-    db.from("stock_lots").select("id, lot_no, variant_id, qty_in, cost").eq("receipt_id", receiptId).order("lot_no"),
+    db.from("stock_lots").select("id, lot_no, variant_id, qty_in, unit_cost, cost").eq("receipt_id", receiptId).order("lot_no"),
     db.from("stock_receipts").select("id, receipt_no, created_at").eq("id", receiptId).maybeSingle(),
     db.from("stock_receipt_items").select("*").eq("receipt_id", receiptId),
   ]);
   if (error) fail(error.message);
   if (itemsError) fail(itemsError.message);
-  const rows = (lots ?? []) as { id: string; lot_no: number; variant_id: string; qty_in: number; cost: number | null }[];
+  const rows = (lots ?? []) as { id: string; lot_no: number; variant_id: string; qty_in: number; unit_cost: number | null; cost: number | null }[];
   const lines = (items ?? []) as { id: string; variant_id: string | null; product_id?: string | null; quantity: number; unit_cost: number | null }[];
   const withLot = new Set(rows.map((l) => l.variant_id));
   const loose = lines.filter((i) => (i.variant_id ? !withLot.has(i.variant_id) : !!i.product_id) && Number(i.quantity) > 0);
@@ -273,7 +279,13 @@ export async function purchaseLabels(db: SupabaseClient, receiptId: string) {
   ]);
   const byVariant = new Map(variants.map((v) => [v.variant_id, v]));
   // Selling price for the labels; a missing price just leaves it off the label.
-  const prices = await effectivePrices(db, [...new Set([...variants.map((v) => v.product_id), ...plainIds])]).catch(() => new Map<string, { final: number; base: number }>());
+  const productIds = [...new Set([...variants.map((v) => v.product_id), ...plainIds])];
+  const [prices, costs] = await Promise.all([
+    effectivePrices(db, productIds).catch(() => new Map<string, { final: number; base: number }>()),
+    productCosts(db, productIds),
+  ]);
+  // A purchase saved without a price: the item's own buying price.
+  const ownCost = (v: { cost_price: number | null; product_id: string } | undefined, productId?: string | null) => v?.cost_price ?? costs.get(v?.product_id ?? productId ?? "") ?? null;
   const priceOf = (productId: string | null | undefined) => (productId ? prices.get(productId)?.final ?? null : null);
   const plainTitle = new Map(((plain.data ?? []) as { id: string; title: string }[]).map((p) => [p.id, p.title]));
   const unitRows = (units.data ?? []) as { id: string; unit_no: number; lot_id: string }[];
@@ -287,7 +299,7 @@ export async function purchaseLabels(db: SupabaseClient, receiptId: string) {
         return {
           lot_no: Number(l.lot_no),
           qty: l.qty_in,
-          cost: num(l.cost),
+          cost: num(l.unit_cost ?? l.cost) ?? ownCost(v),
           title: v?.title ?? "",
           label: v?.label ?? "",
           code: v?.barcode ?? v?.sku ?? null,
@@ -300,7 +312,7 @@ export async function purchaseLabels(db: SupabaseClient, receiptId: string) {
         return {
           lot_no: 0,
           qty: Number(i.quantity),
-          cost: num(i.unit_cost),
+          cost: num(i.unit_cost) ?? ownCost(v, i.product_id),
           title: v ? v.title : plainTitle.get(i.product_id as string) ?? "",
           label: v?.label ?? "",
           // A product without colour/size is found at the register by its id (see buildIndex in catalog-store.ts).

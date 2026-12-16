@@ -62,7 +62,7 @@ export interface LabelOptions {
   kind: "qr" | "barcode";
   /** Print the selling price. */
   price: boolean;
-  /** Buying price: as the staff mark (price + 50), as the plain amount, or not at all. */
+  /** Buying price: as the staff mark (C0700 = 700), as the plain amount, or not at all. */
   cost: "code" | "exact" | "off";
   sheet: SheetId;
   /** Nudge the whole sheet, mm (printers feed a little off). */

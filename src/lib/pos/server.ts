@@ -194,6 +194,16 @@ export async function shelfStock(db: SupabaseClient, showroomId: string, variant
   return out;
 }
 
+/** Buying price on the product itself: used where the variant has none (same rule as pos_create_sale). */
+export async function productCosts(db: SupabaseClient, productIds: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (!productIds.length) return out;
+  const { data, error } = await db.from("products").select("id, cost_price").in("id", productIds).not("cost_price", "is", null);
+  if (error) throw new Error(explainPosError(error.message));
+  for (const p of data ?? []) out.set(p.id as string, Number(p.cost_price));
+  return out;
+}
+
 export async function effectivePrices(db: SupabaseClient, productIds: string[]): Promise<Map<string, { final: number; base: number }>> {
   const out = new Map<string, { final: number; base: number }>();
   if (!productIds.length) return out;
