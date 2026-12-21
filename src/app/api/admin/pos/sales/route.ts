@@ -123,6 +123,14 @@ export async function POST(request: Request) {
       .filter((p) => p.amount > 0);
     if (payments.some((p) => !(POS_METHODS as readonly string[]).includes(p.method))) return bad("Choose how it was paid");
 
+    // The agreed price was above the goods' price. Before 20261222100000 the sale function would
+    // drop the extra without a word (and show it as change), so stop here instead.
+    const extraCharge = Math.round(Math.max(0, Number(b.extra_charge) || 0) * 100) / 100;
+    if (extraCharge > 0) {
+      const { error: missing } = await db.from("pos_sales").select("extra_charge").limit(1);
+      if (missing) return bad("Extra charge is not set up yet: the migration 20261222100000_pos_extra_charge.sql has not been applied.");
+    }
+
     const { data: anyDiscount } = await supabase.rpc("has_permission", { p_code: "pos.manage" });
 
     const { data, error } = await rpcLots<{ sale_id?: string }>(db, "pos_create_sale_lots", "pos_create_sale", {
@@ -134,6 +142,7 @@ export async function POST(request: Request) {
         note: typeof b.note === "string" ? b.note.slice(0, 500) : "",
         coupon_code: typeof b.coupon_code === "string" ? b.coupon_code.trim().slice(0, 40) : "",
         bill_discount: Math.max(0, Number(b.bill_discount) || 0),
+        extra_charge: extraCharge,
         any_discount: anyDiscount === true,
         // Loyalty points to spend (checked and valued by pos_create_sale, 20261129120000).
         points: Math.max(0, Math.floor(Number(b.points) || 0)),

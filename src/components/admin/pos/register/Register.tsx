@@ -11,7 +11,7 @@ import { ScrollRow } from "@/components/ui/ScrollRow";
 import { useT } from "@/i18n/client";
 import { useConfirm } from "@/components/ui/confirm";
 import PageSkeleton, { SkeletonRows, SkeletonTiles } from "@/components/ui/PageSkeleton";
-import { lineDiscount, taka, type CartLine, type PosProduct, type PosVariant, type SaleDetail } from "@/lib/pos/types";
+import { agreedSplit, lineDiscount, taka, type CartLine, type PosProduct, type PosVariant, type SaleDetail } from "@/lib/pos/types";
 import { OFFLINE, REGISTER } from "@/components/admin/nav";
 import { LanguageToggle } from "@/components/layout/Preferences";
 import { api, btnGhost, btnPrimary, dateTime, field } from "../api";
@@ -32,7 +32,7 @@ import { labelRef } from "@/lib/pos/label-code";
 interface Held {
   id: string;
   label: string;
-  payload: { lines: CartLine[]; phone: string; name: string; address?: string; billDiscount: string; coupon: string };
+  payload: { lines: CartLine[]; phone: string; name: string; address?: string; billDiscount: string; extraCharge?: string; coupon: string };
 }
 
 /** Before the session info arrives (or before the points migration): no points. */
@@ -110,6 +110,7 @@ interface Draft {
   coupon: string;
   couponOff: { code: string; amount: number } | null;
   billDiscount: string;
+  extraCharge: string;
   note: string;
   heldId: string | null;
 }
@@ -186,6 +187,11 @@ export function Register() {
   const [coupon, setCoupon] = useState("");
   const [couponOff, setCouponOff] = useState<{ code: string; amount: number } | null>(null);
   const [billDiscount, setBillDiscount] = useState("");
+  // Money taken on top of the goods' price, when the agreed total is higher.
+  const [extraCharge, setExtraCharge] = useState("");
+  // The "taking from customer" box: `agreeing` = the pad types into it; `agreedText` = what was typed.
+  const [agreeing, setAgreeing] = useState(false);
+  const [agreedText, setAgreedText] = useState<string | null>(null);
   // Loyalty points the customer spends on this bill (0 = none).
   const [pointsUse, setPointsUse] = useState(0);
   const [note, setNote] = useState("");
@@ -317,6 +323,7 @@ export function Register() {
     setSelected(key);
     setMode("qty");
     setTyped(null);
+    setAgreeing(false);
     if (scan) setScanToast({ id: Date.now(), name, qty: (current?.quantity ?? 0) + 1 });
     const lots = ref?.kind === "lot" ? [ref.no] : [];
     const units = ref?.kind === "unit" ? [ref.no] : [];
@@ -591,13 +598,14 @@ export function Register() {
     const couponAmount = couponOff?.amount ?? 0;
     const afterLines = Math.max(0, subtotal - lineDiscounts - couponAmount);
     const bill = Math.min(Math.max(0, Number(billDiscount) || 0), afterLines);
-    const beforePoints = Math.round((afterLines - bill) * 100) / 100;
+    const extra = lines.length ? Math.max(0, Number(extraCharge) || 0) : 0;
+    const beforePoints = Math.round((afterLines - bill + extra) * 100) / 100;
     // Points come off last and don't count against the discount limit (pos_create_sale).
     const pointsMax = known ? maxRedeemable(beforePoints, known.points_balance ?? 0, loyalty) : 0;
     const points = pointsUse > 0 && pointsUse <= pointsMax ? pointsUse : 0;
     const pointsOff = Math.min(pointsValue(points, loyalty), beforePoints);
-    return { subtotal, manual: lineDiscounts + bill, beforePoints, points, pointsMax, pointsOff, total: Math.round((beforePoints - pointsOff) * 100) / 100, pieces: lines.reduce((s, l) => s + l.quantity, 0) };
-  }, [lines, couponOff, billDiscount, known, pointsUse, loyalty]);
+    return { subtotal, manual: lineDiscounts + bill, goods: afterLines, extra, agreed: bill > 0 || extra > 0, beforePoints, points, pointsMax, pointsOff, total: Math.round((beforePoints - pointsOff) * 100) / 100, pieces: lines.reduce((s, l) => s + l.quantity, 0) };
+  }, [lines, couponOff, billDiscount, extraCharge, known, pointsUse, loyalty]);
   const overLimit = !canManage && totals.manual > (totals.subtotal * maxDiscount) / 100 + 0.001;
 
   // Stock: the newest count on this device (refreshed after each sale), else what it was when added.
@@ -607,7 +615,22 @@ export function Register() {
   const stockBlock = overStock.length ? t("shop.register.overStock", { items: overStock.map((l) => `${l.title}${l.label ? ` (${l.label})` : ""}: ${stockOf(l)}`).join(", ") }) : null;
   // Paisa: the bill discount that makes the total a whole taka.
   const paisa = Math.round((totals.total - Math.floor(totals.total)) * 100) / 100;
-  const roundOff = () => setBillDiscount(String(Math.round(((Number(billDiscount) || 0) + paisa) * 100) / 100));
+  const roundOff = () => {
+    if (totals.extra >= paisa) return setExtraCharge(String(Math.round((totals.extra - paisa) * 100) / 100));
+    setBillDiscount(String(Math.round(((Number(billDiscount) || 0) + paisa) * 100) / 100));
+  };
+
+  // What the customer pays for the whole bill, typed by staff: the difference from the goods'
+  // price becomes the bill discount or the extra charge. Items added later go on top of it.
+  // What was typed is shown only while it is still the bill's total; else the total itself.
+  const typedAgreed = agreedText !== null && (agreedText === "" ? !totals.agreed : Number(agreedText) === totals.beforePoints);
+  const agreedShown = typedAgreed ? agreedText : totals.agreed ? String(totals.beforePoints) : "";
+  function setAgreed(text: string) {
+    const split = text === "" ? { discount: 0, extra: 0 } : agreedSplit(totals.goods, Number(text) || 0);
+    setAgreedText(text);
+    setBillDiscount(split.discount ? String(split.discount) : "");
+    setExtraCharge(split.extra ? String(split.extra) : "");
+  }
 
   function reset() {
     setLines([]);
@@ -621,6 +644,9 @@ export function Register() {
     setCoupon("");
     setCouponOff(null);
     setBillDiscount("");
+    setExtraCharge("");
+    setAgreeing(false);
+    setAgreedText(null);
     setPointsUse(0);
     setNote("");
     setPays([]);
@@ -647,12 +673,16 @@ export function Register() {
   };
   const removeLine = (key: string) => {
     setCouponOff(null);
+    // The last item is gone: an agreed price must not carry over to the next goods.
+    if (lines.length === 1) setAgreed("");
     setLines((current) => current.filter((l) => l.key !== key));
     setSelected((s) => (s === key ? null : s));
     setTyped(null);
   };
 
   function press(key: PadKey) {
+    // The first digit starts a new amount; backspace works on the amount already there.
+    if (agreeing) return setAgreed(cleanAmount(applyKey(typedAgreed || key === "back" ? agreedShown : "", key)));
     const line = lines.find((l) => l.key === selected);
     if (!line) return;
     const same = typed && typed.key === line.key && typed.mode === mode;
@@ -675,7 +705,7 @@ export function Register() {
     setTyped({ key: line.key, mode, text });
   }
 
-  const snapshot = (): Draft => ({ no: orderNo, lines, selected, phone, name, address, coupon, couponOff, billDiscount, note, heldId });
+  const snapshot = (): Draft => ({ no: orderNo, lines, selected, phone, name, address, coupon, couponOff, billDiscount, extraCharge, note, heldId });
 
   function load(d: Draft) {
     reset();
@@ -687,6 +717,7 @@ export function Register() {
     setCoupon(d.coupon);
     setCouponOff(d.couponOff);
     setBillDiscount(d.billDiscount);
+    setExtraCharge(d.extraCharge);
     setNote(d.note);
     setHeldId(d.heldId);
     setOrderNo(d.no);
@@ -797,7 +828,7 @@ export function Register() {
 
   async function hold() {
     if (!lines.length) return;
-    const res = await api("/api/admin/pos/held", { label: name || phone || "", payload: { lines, phone, name, address, billDiscount, coupon } });
+    const res = await api("/api/admin/pos/held", { label: name || phone || "", payload: { lines, phone, name, address, billDiscount, extraCharge, coupon } });
     if (!res.ok) return setError(res.error);
     if (heldId) await api(`/api/admin/pos/held?id=${heldId}`, undefined, "DELETE");
     reset();
@@ -811,6 +842,7 @@ export function Register() {
     setName(h.payload.name ?? "");
     setAddress(h.payload.address ?? "");
     setBillDiscount(h.payload.billDiscount ?? "");
+    setExtraCharge(h.payload.extraCharge ?? "");
     setCoupon(h.payload.coupon ?? "");
     setHeldId(h.id);
     setPopup(null);
@@ -907,6 +939,7 @@ export function Register() {
       customer_address: address,
       coupon_code: couponOff ? couponOff.code : "",
       bill_discount: Number(billDiscount) || 0,
+      extra_charge: totals.extra,
       points: totals.points,
       note,
       held_id: heldId,
@@ -1274,15 +1307,17 @@ export function Register() {
                       key={l.key}
                       line={l}
                       stock={stockOf(l)}
-                      active={l.key === selected}
+                      active={l.key === selected && !agreeing}
                       open={swiped === l.key}
                       setOpen={(on) => setSwiped(on ? l.key : null)}
                       onSelect={() => {
                         setSelected(l.key);
                         setTyped(null);
+                        setAgreeing(false);
                       }}
                       onQty={(n) => {
                         setTyped(null);
+                        setAgreeing(false);
                         setSelected(l.key);
                         if (n < 1) return void askRemove(l);
                         setLine(l.key, { quantity: n });
@@ -1296,8 +1331,11 @@ export function Register() {
 
             <div className="px-2 pb-2 flex flex-col gap-2 flex-shrink-0">
               <div className="px-1 pt-2 border-t border-border-light">
+                {totals.subtotal !== totals.total && <p className="flex justify-between text-xs text-text-muted"><span>{t("shop.pos.subtotal")}</span><span className="tabular-nums">{taka(totals.subtotal)}</span></p>}
                 {couponOff && <p className="flex justify-between text-xs text-emerald-600"><span>{t("shop.pos.couponOff", { code: couponOff.code })}</span><span>−{taka(couponOff.amount)}</span></p>}
                 {totals.manual > 0 && <p className={`flex justify-between text-xs ${overLimit ? "text-badge-discount font-semibold" : "text-text-muted"}`}><span>{t("shop.pos.discount")}</span><span className="tabular-nums">−{taka(totals.manual)}</span></p>}
+                {totals.extra > 0 && <p className="flex justify-between text-xs text-text-muted"><span>{t("shop.pos.extraCharge")}</span><span className="tabular-nums">+{taka(totals.extra)}</span></p>}
+                {totals.points > 0 && <p className="flex justify-between text-xs text-text-muted"><span>{t("shop.points.receiptUsed", { points: totals.points })}</span><span className="tabular-nums">−{taka(totals.pointsOff)}</span></p>}
                 <p className="flex justify-between items-baseline text-on-surface">
                   <span className="font-bold">{t("shop.register.total")} <span className="text-xs font-normal text-text-muted">· {t("shop.register.pieces", { n: totals.pieces })}</span></span>
                   <span className="text-lg font-bold tabular-nums">{taka(totals.total)}</span>
@@ -1306,6 +1344,39 @@ export function Register() {
                   <button type="button" onClick={roundOff} className="mt-1 ml-auto flex items-center gap-1 rounded-md border border-dashed border-accent-gold/70 px-2 py-1 text-xs font-semibold text-on-surface hover:bg-accent-gold/10" title={t("shop.register.roundOffHint")}>
                     <Coins className="w-3.5 h-3.5 text-accent-gold" /> {t("shop.register.roundOff", { amount: taka(paisa) })}
                   </button>
+                )}
+                {lines.length > 0 && (
+                  <div className="mt-2 flex items-center gap-2 text-sm">
+                    <label htmlFor="pos-agreed" className="flex-1 min-w-0 font-semibold text-on-surface">{t("shop.register.agreed")}</label>
+                    <div className={`flex items-center h-10 w-36 rounded-md border bg-surface-card ${agreeing ? "border-primary ring-1 ring-primary" : totals.agreed ? "border-primary" : "border-border-light"}`}>
+                      <span className="pl-2 text-text-muted">৳</span>
+                      <input
+                        id="pos-agreed"
+                        type="text"
+                        inputMode="decimal"
+                        autoComplete="off"
+                        value={agreedShown}
+                        placeholder={String(totals.beforePoints)}
+                        onFocus={(e) => {
+                          setAgreeing(true);
+                          setAgreedText(null);
+                          e.currentTarget.select();
+                        }}
+                        onChange={(e) => setAgreed(cleanAmount(e.target.value))}
+                        onKeyDown={(e) => {
+                          if (e.key !== "Enter" && e.key !== "Escape") return;
+                          e.currentTarget.blur();
+                          setAgreeing(false);
+                        }}
+                        className="w-full min-w-0 h-full bg-transparent px-1.5 text-right text-base font-bold tabular-nums text-on-surface placeholder:font-normal placeholder:text-text-muted focus:outline-none"
+                      />
+                      {agreedShown !== "" && (
+                        <button type="button" onClick={() => setAgreed("")} className="h-full px-2 text-text-muted hover:text-badge-discount" aria-label={t("shop.common.remove")}>
+                          <X className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 )}
               </div>
               {stockBlock && <p className="text-xs text-badge-discount font-semibold">{stockBlock}</p>}
@@ -1337,14 +1408,15 @@ export function Register() {
 
               <OrderPad
                 onKey={press}
-                onSign={() => selectedLine && removeLine(selectedLine.key)}
-                mode={mode}
+                onSign={() => (agreeing ? setAgreed("") : selectedLine && removeLine(selectedLine.key))}
+                mode={agreeing ? null : mode}
                 setMode={(m) => {
                   setMode(m);
                   setTyped(null);
+                  setAgreeing(false);
                 }}
-                disabled={!selectedLine}
-                labels={{ qty: t("shop.common.qty"), price: t("shop.register.price"), sign: t("shop.register.removeLine") }}
+                disabled={agreeing ? !lines.length : !selectedLine}
+                labels={{ qty: t("shop.common.qty"), price: t("shop.register.price"), sign: agreeing ? t("shop.common.remove") : t("shop.register.removeLine") }}
               />
 
               <button type="button" onClick={goToPay} disabled={!lines.length || !sessionOpen} className="h-16 rounded-md bg-primary text-primary-foreground text-base font-semibold hover:opacity-90 disabled:opacity-50">
@@ -1877,6 +1949,12 @@ function BillLine({ line: l, stock, active, open, setOpen, onSelect, onQty, onRe
     {active && <QtyEdit value={l.quantity} onChange={onQty} label={t("shop.common.qty")} />}
     </>
   );
+}
+
+/** An amount as typed: Bangla digits become 0-9, one decimal point, at most 2 places. */
+function cleanAmount(raw: string): string {
+  const text = raw.replace(/[০-৯]/g, (d) => String(d.charCodeAt(0) - 0x09e6)).replace(/[^\d.]/g, "");
+  return /^\d{0,7}(\.\d{0,2})?/.exec(text)?.[0] ?? "";
 }
 
 /** Type the quantity straight in (keyboard or touch), plus −/+ buttons, for the selected line. */

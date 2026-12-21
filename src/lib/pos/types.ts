@@ -58,6 +58,15 @@ export function lineDiscount(l: CartLine): number {
   return Math.round(Math.min(gross, Math.max(0, off)) * 100) / 100;
 }
 
+/**
+ * The price agreed for the whole bill: what the customer pays (`agreed`) against
+ * what the goods come to. Less = a bill discount, more = an extra charge.
+ */
+export function agreedSplit(goods: number, agreed: number): { discount: number; extra: number } {
+  const diff = Math.round((goods - Math.max(0, agreed)) * 100) / 100;
+  return { discount: Math.max(0, diff), extra: Math.max(0, -diff) };
+}
+
 export interface SaleDetail {
   sale: {
     id: string;
@@ -74,6 +83,8 @@ export interface SaleDetail {
     points_used?: number;
     points_discount?: number;
     points_earned?: number;
+    /** Taken on top of the goods' price (20261222100000); missing before it. */
+    extra_charge?: number;
     total: number;
     cash_tendered: number;
     change_due: number;

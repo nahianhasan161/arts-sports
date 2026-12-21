@@ -28,6 +28,10 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 
 ## In Progress 
 
+- **Agreed price on the shop bill 2026-12-22** (owner; migration `20261222100000_pos_extra_charge.sql` applied live 2026-12-22, **not on the dev Supabase**): the register has a "কাস্টমার থেকে রাখছি / Taking from customer" box under the total.
+  Staff type what the customer pays for the whole bill (keyboard or the pad): less than the goods = bill discount (cashier's % limit still applies), more = extra charge (`pos_sales.extra_charge`, input `extra_charge` of `pos_create_sale`, part of `total`, so reports, points and returns follow it).
+  The difference stays when items are added later; removing the last item clears it. Kept in held bills and order tabs; shown on receipt, invoice, bill page. Split = `agreedSplit()` in `lib/pos/types.ts`. Where the migration is missing a bill with an extra is refused with a message (discounts work).
+  Checked: tsc, eslint, SQL on PGlite (less, more, short, points, limit, returns, re-run), register in Chrome with fake API answers (type, Bangla digits, pad, hold/resume, pay, cashier over the limit). Live function checked with a payment short on purpose (500 → 450 / 550), nothing saved. Not checked: a real sale.
 - **Label buying price 2026-12-17** (owner; no migration, LIVE: commit 69f404d): the mark is now the plain buying price (`C0700` = 700, no +50). Lot / piece / purchase labels use the price typed on the purchase (`stock_lots.unit_cost`),
   not `cost` with the bill's discount/transport shared in (that stays for profit sums). Purchase saved without a price → variant's, then product's buying price (was `0000`; `productCosts()` in `lib/pos/server.ts`, `buying_price` on inventory rows).
   Labels printed before this carry +50; scanning is unaffected (only the first 8 and last 7 digits are read).

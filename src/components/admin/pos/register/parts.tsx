@@ -68,8 +68,8 @@ export function Dialog({ title, onClose, wide, children }: { title: string; onCl
  */
 export type OrderMode = "qty" | "disc" | "price" | "total" | "extra";
 
-/** The register's 4×4 pad: digits, the three modes on the right, +/-, "." and backspace. */
-export function OrderPad({ onKey, onSign, mode, setMode, disabled, labels, noDisc }: { noDisc?: boolean; onKey: (key: PadKey) => void; onSign: () => void; mode: OrderMode; setMode: (m: OrderMode) => void; disabled?: boolean; labels: { qty: string; price: string; sign: string; total?: string; extra?: string } }) {
+/** The register's 4×4 pad: digits, the three modes on the right, +/-, "." and backspace. `mode` null = the pad types somewhere else. */
+export function OrderPad({ onKey, onSign, mode, setMode, disabled, labels, noDisc }: { noDisc?: boolean; onKey: (key: PadKey) => void; onSign: () => void; mode: OrderMode | null; setMode: (m: OrderMode) => void; disabled?: boolean; labels: { qty: string; price: string; sign: string; total?: string; extra?: string } }) {
   const cell = "h-[52px] border-r border-b border-border-light text-lg text-on-surface flex items-center justify-center disabled:opacity-40 transition-colors";
   const digit = `${cell} bg-surface-subtle hover:bg-surface-container active:bg-surface-container`;
   const modeBtn = (m: OrderMode, label: string) => (
