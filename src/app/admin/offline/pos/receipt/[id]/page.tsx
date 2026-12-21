@@ -60,10 +60,9 @@ export default function ReceiptPage() {
           <p>{dateTime(sale.created_at)}</p>
         </div>
       </div>
-      <p className="mt-1">
-        {t("shop.receipt.servedBy", { name: sale.staff })}
-        {(sale.customer_name || sale.customer_phone) && ` · ${t("shop.receipt.customer", { name: [sale.customer_name, sale.customer_phone].filter(Boolean).join(" ") })}`}
-      </p>
+      {(sale.customer_name || sale.customer_phone) && (
+        <p className="mt-1">{t("shop.receipt.customer", { name: [sale.customer_name, sale.customer_phone].filter(Boolean).join(" ") })}</p>
+      )}
       {sale.customer_address && <p className="mt-0.5">{t("shop.receipt.address", { address: sale.customer_address })}</p>}
 
       <table className="w-full mt-2 border-t border-b border-black">
@@ -140,18 +139,11 @@ export default function ReceiptPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 mt-3">
-        <div>
-          <p className="text-[10px] uppercase tracking-wide font-semibold">{t("shop.invoice.billTo")}</p>
-          <p className="font-semibold text-[13px]">{sale.customer_name || t("shop.sales.walkIn")}</p>
-          {sale.customer_phone && <p>{sale.customer_phone}</p>}
-          {sale.customer_address && <p className="whitespace-pre-line">{sale.customer_address}</p>}
-        </div>
-        <div className="text-right">
-          <p className="text-[10px] uppercase tracking-wide font-semibold">{t("shop.invoice.servedBy")}</p>
-          <p>{sale.staff}</p>
-          {data.showroom?.name && <p>{data.showroom.name}</p>}
-        </div>
+      <div className="mt-3">
+        <p className="text-[10px] uppercase tracking-wide font-semibold">{t("shop.invoice.billTo")}</p>
+        <p className="font-semibold text-[13px]">{sale.customer_name || t("shop.sales.walkIn")}</p>
+        {sale.customer_phone && <p>{sale.customer_phone}</p>}
+        {sale.customer_address && <p className="whitespace-pre-line">{sale.customer_address}</p>}
       </div>
 
       <table className="w-full mt-4 border-collapse">

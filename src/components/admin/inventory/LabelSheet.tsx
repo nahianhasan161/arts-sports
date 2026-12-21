@@ -53,6 +53,8 @@ export const SHEETS = {
   "a4-70x37": { cols: 3, rows: 8, w: 70, h: 37, top: 0.5, left: 0, gapX: 0, gapY: 0, pageW: 210, pageH: 297 },
   "a4-63x34": { cols: 3, rows: 8, w: 63.5, h: 33.9, top: 12.9, left: 7.2, gapX: 2.5, gapY: 0, pageW: 210, pageH: 297 },
   "a4-70x42": { cols: 3, rows: 7, w: 70, h: 42.3, top: 0.4, left: 0, gapX: 0, gapY: 0, pageW: 210, pageH: 297 },
+  "a4-52x30": { cols: 4, rows: 10, w: 52.5, h: 29.7, top: 0, left: 0, gapX: 0, gapY: 0, pageW: 210, pageH: 297 },
+  "a4-38x21": { cols: 5, rows: 13, w: 38.1, h: 21.2, top: 10.7, left: 4.75, gapX: 2.5, gapY: 0, pageW: 210, pageH: 297 },
   "roll-50x25": { cols: 1, rows: 1, w: 50, h: 25, top: 0, left: 0, gapX: 0, gapY: 0, pageW: 50, pageH: 25 },
   "roll-38x25": { cols: 1, rows: 1, w: 38, h: 25, top: 0, left: 0, gapX: 0, gapY: 0, pageW: 38, pageH: 25 },
 } satisfies Record<string, Sheet>;
@@ -69,6 +71,15 @@ export interface LabelOptions {
   nudgeX: number;
   nudgeY: number;
 }
+
+/**
+ * Biggest size of the code on a label, mm (small label / big label). Kept small
+ * so the label stays readable, but not below what a scanner or phone camera reads:
+ * the QR is 21 squares wide (13.5 mm = 0.64 mm each), the barcode 165 bars
+ * with its white sides (50 mm = 0.3 mm each).
+ */
+const QR_MAX = { small: 13.5, big: 17 };
+const BAR_MAX = { width: 50, height: 8 };
 
 const DEFAULTS: LabelOptions = { kind: "qr", price: true, cost: "code", sheet: "a4-70x37", nudgeX: 0, nudgeY: 0 };
 const STORE = "pos:label-options";
@@ -194,7 +205,10 @@ function OneLabel({ item, sheet, options, outline }: { item: LabelItem; sheet: S
   const { t } = useT();
   const n = labelNumber(item.code, item.cost, item.ref);
   const small = sheet.h < 30 || sheet.w < 45;
-  const pad = small ? 1.5 : 2.2;
+  // A4 sheets with no page margin: printers can't reach the paper edge and
+  // die-cuts drift a little, so the padding is wider there.
+  const edge = sheet.pageW > 100 && sheet.left < 3;
+  const pad = edge ? 3 : small ? 1.5 : 2.2;
   const ref = item.ref ? (item.ref.kind === "lot" ? `L${item.ref.no}` : `#${item.ref.no}`) : "";
   const cost =
     options.cost === "off" || item.cost === null || !(item.cost > 0)
@@ -206,7 +220,7 @@ function OneLabel({ item, sheet, options, outline }: { item: LabelItem; sheet: S
   const foot = [ref, cost].filter(Boolean).join(" · ");
   // Font sizes in pt; 1pt ≈ 0.353mm.
   const nameSize = small ? 6.5 : 8;
-  const priceSize = small ? 10 : 13;
+  const priceSize = small ? 9 : 12;
   const numSize = small ? 5 : 6.5;
   const box: CSSProperties = {
     width: mm(sheet.w),
@@ -238,9 +252,9 @@ function OneLabel({ item, sheet, options, outline }: { item: LabelItem; sheet: S
   const footStyle: CSSProperties = { fontSize: `${numSize}pt`, fontWeight: 700, lineHeight: 1, whiteSpace: "nowrap" };
 
   if (options.kind === "barcode") {
-    // Bar height = what the text rows leave (pt → mm), at most 16 mm, so the block sits centred.
+    // Bar height = what the text rows leave (pt → mm), at most BAR_MAX, so the block sits centred.
     const textRows = ((nameSize + nameSize - 0.5) * 1.15 + numSize * 2) * 0.353 + 1.5;
-    const barH = Math.max(5, Math.min(16, sheet.h - pad * 2 - textRows - 0.5));
+    const barH = Math.max(5, Math.min(BAR_MAX.height, sheet.h - pad * 2 - textRows - 0.5));
     return (
       <div style={{ ...box, justifyContent: "center" }}>
         <div style={{ display: "flex", alignItems: "flex-start", gap: mm(1.5) }}>
@@ -250,7 +264,7 @@ function OneLabel({ item, sheet, options, outline }: { item: LabelItem; sheet: S
           </div>
           {price && <div style={{ fontSize: `${priceSize}pt`, fontWeight: 800, lineHeight: 1, whiteSpace: "nowrap" }}>{price}</div>}
         </div>
-        <div style={{ height: mm(barH), flexShrink: 0, position: "relative", marginTop: mm(0.6) }}>
+        <div style={{ height: mm(barH), width: "100%", maxWidth: mm(BAR_MAX.width), alignSelf: "center", flexShrink: 0, position: "relative", marginTop: mm(0.6) }}>
           <Barcode value={n.bars} height={60} style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} />
         </div>
         <div style={{ ...number, marginTop: mm(0.4) }}>{n.text}</div>
@@ -266,18 +280,16 @@ function OneLabel({ item, sheet, options, outline }: { item: LabelItem; sheet: S
   // The QR is drawn without its own white border (the label padding is the
   // quiet zone), so its black edge, the number and the text share the same
   // lines: QR top = name top, QR bottom = price baseline, QR left = number left.
-  // A4 sheets have no page margin, so the padding is wider there: printers
-  // can't reach the paper edge and die-cuts drift a little.
-  const qPad = small ? 1.8 : 3;
+  const qPad = edge || !small ? 3 : 1.8;
   const gap = small ? 1.5 : 2.5;
   const numberRow = numSize * 0.353 + (small ? 0.8 : 1.2);
-  const qr = Math.min(sheet.h - qPad * 2 - numberRow, (sheet.w - qPad * 2 - gap) * 0.46);
+  const qr = Math.min(small ? QR_MAX.small : QR_MAX.big, sheet.h - qPad * 2 - numberRow, (sheet.w - qPad * 2 - gap) * 0.46);
   return (
     <div style={{ ...box, padding: mm(qPad), justifyContent: "center" }}>
       <div style={{ height: mm(qr), display: "flex", gap: mm(gap), flexShrink: 0 }}>
         <QrCode value={n.bars} quiet={0} size={96} className="block flex-shrink-0" style={{ width: mm(qr), height: mm(qr) }} />
         <div style={{ flex: 1, minWidth: 0, height: "100%", display: "flex", flexDirection: "column" }}>
-          <div style={{ ...name(small ? 2 : 3), lineHeight: 1.1, marginTop: "-0.1em" }}>{item.title}</div>
+          <div style={{ ...name(2), lineHeight: 1.1, marginTop: "-0.1em" }}>{item.title}</div>
           {item.label && <div style={{ ...variant, marginTop: mm(0.4) }}>{item.label}</div>}
           <div style={{ flex: 1, minHeight: mm(0.5) }} />
           {foot && <div style={{ ...footStyle, marginBottom: mm(small ? 0.6 : 1) }}>{foot}</div>}
