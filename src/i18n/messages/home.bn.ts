@@ -114,7 +114,7 @@ export const homeBn: HomeMessages = {
     popular: "জনপ্রিয় ডিজাইন",
     seeAll: "সব দেখুন",
     formTitle: "আপনার অর্ডার",
-    formText: "এটা পূরণ করুন, আমাদের ডিজাইনার মকআপ আর চূড়ান্ত দাম পাঠাবে।",
+    formText: "এটা পূরণ করুন, আমরা চূড়ান্ত দাম পাঠাব। প্রিন্টের আগে মকআপ দেখে নেবেন।",
   },
   gallery: {
     eyebrow: "ডিজাইন ক্যাটালগ",
@@ -131,7 +131,7 @@ export const homeBn: HomeMessages = {
     trust: {
       minimum: "১ পিস থেকেই",
       days: "{days} দিনে তৈরি",
-      advance: "মকআপ দেখে {percent}% অগ্রিম",
+      advance: "দাম confirm করে {percent}% অগ্রিম",
       revisions: "{count} বার ফ্রি পরিবর্তন",
       noPay: "Confirm করার আগে কোনো টাকা নয়",
     },
@@ -147,7 +147,7 @@ export const homeBn: HomeMessages = {
       date: "কবে লাগবে?",
       dateSub: "তাড়া না থাকলে ফাঁকা রাখুন।",
       contact: "আপনার তথ্য",
-      contactSub: "এই নম্বরে আমাদের ডিজাইনার মকআপ আর চূড়ান্ত দাম পাঠাবে।",
+      contactSub: "এই নম্বরে চূড়ান্ত দাম আর মকআপ পাঠাব।",
     },
     perPiece: "+{price} / পিস",
     tierDiscount: "{n}+ পিস · {percent}% ছাড়",
@@ -166,7 +166,7 @@ export const homeBn: HomeMessages = {
     summary: {
       title: "আপনার অর্ডার",
       progress: "{total}টা দরকারি ধাপের {done}টা শেষ",
-      advance: "মকআপ পছন্দ হলে অগ্রিম ({percent}%)",
+      advance: "দাম confirm করার পর অগ্রিম ({percent}%)",
       empty: "আপনার ডিজাইন এখানে দেখা যাবে",
       pieces: "{count} পিস",
       files: "{count}টা ছবি যোগ হয়েছে",

@@ -28,6 +28,11 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
 
 ## In Progress 
 
+- **Custom jersey: price + advance first, mockup after the queue; print before cut 2026-12-22** (owner; migration `20261222110000_custom_mockup_after_queue.sql` applied live 2026-12-22, **not on the dev Supabase**; pushed to `main` 2026-12-22):
+  New → Review → **Price sent** (new status `price_sent`) → customer confirms the price (no cancel/refund after) → advance → Queue → Mockup ⇄ change → customer's design OK moves it to Printing → Cutting → Sewing → QC → Ready.
+  "Price confirmed?" = `isBeforeApproval()` in `lib/custom-jersey/types.ts` (status + `approved_at`), staff moves = `staffMoves()`. Orders already at the mockup stage without `approved_at` keep the old confirm (price + design together), marked "Price not confirmed yet" on the board.
+  Staff can skip the customer's OK ("Design already OK: to Printing", noted in the history). The price is locked once confirmed, so extra charge for more design changes cannot be added. Customer, home, sport, receipt and guide texts follow the new order.
+  Checked: tsc, eslint, the real API code + migration on PGlite (whole flow, old orders, stale price/mockup), board + drawer + customer page in Chrome with made-up orders. Not checked: a real order, online payment. At release live had no order in Cutting or at the mockup stage; the 8 queued orders now wait for a mockup (or "Design already OK").
 - **Agreed price on the shop bill 2026-12-22** (owner; migration `20261222100000_pos_extra_charge.sql` applied live 2026-12-22, **not on the dev Supabase**): the register has a "কাস্টমার থেকে রাখছি / Taking from customer" box under the total.
   Staff type what the customer pays for the whole bill (keyboard or the pad): less than the goods = bill discount (cashier's % limit still applies), more = extra charge (`pos_sales.extra_charge`, input `extra_charge` of `pos_create_sale`, part of `total`, so reports, points and returns follow it).
   The difference stays when items are added later; removing the last item clears it. Kept in held bills and order tabs; shown on receipt, invoice, bill page. Split = `agreedSplit()` in `lib/pos/types.ts`. Where the migration is missing a bill with an extra is refused with a message (discounts work).
@@ -600,7 +605,7 @@ Detailed phase plans and status boxes: `docs/roadmap.md` (Bangla).
   orders (check); custom-jersey cost/profit report on its own incl. fabric kg × price, rejects, delivery; late flag on
   custom orders. Owner's next ask: a full gap + admin UI-flow analysis of the project, then fixes.
 - **Gap analysis 2026-11-29** (from code, nothing clicked through). Extra findings beyond the list above:
-  custom status order is `queued → cutting → printing → sewing` but the shop prints first, then cuts + sews (owner to confirm);
+  ~~custom status order cuts before printing~~ (fixed 2026-12-22);
   production batches have no rejected-pieces count (only accessory wastage), so reject loss is missing from cost;
   batch lines carry shorts only (no trouser rate); custom orders have `delivery_charge` but no courier booking/tracking;
   website report cost = today's `products.cost_price` (order lines store no cost, not lot-tracked);

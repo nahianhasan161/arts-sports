@@ -274,7 +274,7 @@ export function CustomRegister() {
   }, [config, options, qty, designs, neededBy, pieces]);
 
   const deliveryCharge = delivery === "pickup" || !config ? 0 : zone === "dhaka" ? config.delivery.dhaka : config.delivery.outside;
-  // "Mockup first" saves no price, so what was typed counts only while the price is agreed now.
+  // "Price later" saves no price, so what was typed counts only while the price is agreed now.
   const typedOf = (m: Record<string, string>, id: string) => (confirm === "now" && m[id] ? Number(m[id]) || 0 : null);
   const unitOf = (id: string) => typedOf(unitPrices, id);
   const extraOf = (id: string) => typedOf(unitExtras, id);
@@ -452,7 +452,7 @@ export function CustomRegister() {
     setUploading(false);
   }
 
-  /** The slip is ready: check what's missing, then pay (price agreed) or save (mockup first). */
+  /** The slip is ready: check what's missing, then pay (price agreed) or save (price later). */
   function next() {
     setError(null);
     if (!/^01\d{9}$/.test(phone) || !name.trim()) return setPopup("customer");

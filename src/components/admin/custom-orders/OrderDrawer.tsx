@@ -5,7 +5,7 @@ import { OrderDesigns } from "@/components/custom-jersey/OrderDesigns";
 import { AlertCircle, ArrowLeft, ArrowRight, Copy, Download, ImagePlus, Loader2, Pencil, X } from "lucide-react";
 import { JerseyPreview } from "@/components/custom-jersey/JerseyPreview";
 import { measureText, sizeLabel, sizeSummary } from "@/lib/custom-jersey/pricing";
-import { BEFORE_APPROVAL, CLOSED, SIZES, BOYS_SIZES, STAFF_TRANSITIONS, isOverdue, logoTypeOf, type LogoType, type CustomOrderDetail, type CustomOrderStatus, type Pattern } from "@/lib/custom-jersey/types";
+import { canSendMockup, canSendPrice, CLOSED, SIZES, BOYS_SIZES, isBeforeApproval, isOverdue, MOCKUP_STAGE, staffMoves, logoTypeOf, type LogoType, type CustomOrderDetail, type CustomOrderStatus, type Pattern } from "@/lib/custom-jersey/types";
 import { BOYS_CHART_SIZES } from "@/lib/custom-jersey/size-chart";
 import { STATUS_LABEL, taka } from "./labels";
 import { maxRedeemable, pointsValue, type LoyaltyRules } from "@/lib/loyalty";
@@ -164,13 +164,17 @@ export function OrderDrawer({
   };
 
   const o = data?.order;
-  const next = o ? STAFF_TRANSITIONS[o.status].filter((s) => !["mockup_sent", "rejected", "changes_needed"].includes(s)) : [];
+  const moves = o ? staffMoves(o) : [];
+  const next = moves.filter((s) => !["rejected", "changes_needed"].includes(s));
   const forward = next[0];
   const backward = next[1];
-  const canMockup = o && ["submitted", "in_review", "mockup_sent", "revision_requested"].includes(o.status);
-  const canDecline = o && STAFF_TRANSITIONS[o.status].includes("rejected");
-  const canAskChanges = o && STAFF_TRANSITIONS[o.status].includes("changes_needed");
-  const takesMoney = o && !BEFORE_APPROVAL.includes(o.status) && !["rejected", "cancelled"].includes(o.status);
+  const canPrice = o && canSendPrice(o);
+  const canMockup = o && canSendMockup(o);
+  /** Printing from the queue or the mockup stage = without the customer's own OK on their page. */
+  const skipsOk = o && forward === "printing" && (o.status === "queued" || MOCKUP_STAGE.includes(o.status));
+  const canDecline = moves.includes("rejected");
+  const canAskChanges = moves.includes("changes_needed");
+  const takesMoney = o && !isBeforeApproval(o) && !["rejected", "cancelled"].includes(o.status);
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={onClose}>
@@ -245,8 +249,12 @@ export function OrderDrawer({
             <section className="bg-surface-card rounded-xl border border-border-light p-4 flex flex-col gap-3">
               <h3 className={sectionTitle}>Next step</h3>
               {o.status_reason && <p className="text-sm bg-surface-subtle rounded p-2">Reason given: {o.status_reason}</p>}
-              {o.status === "approved" && <p className="text-sm">The customer confirmed the design. Waiting for the advance of <strong>{taka(o.advance_amount ?? 0)}</strong>; it moves to the queue by itself once that is paid. (Change the advance under Payments; No advance starts it now.)</p>}
+              {o.status === "approved" && <p className="text-sm">The customer confirmed the price. Waiting for the advance of <strong>{taka(o.advance_amount ?? 0)}</strong>; it moves to the queue by itself once that is paid. (Change the advance under Payments; No advance starts it now.)</p>}
               {o.status === "changes_needed" && <p className="text-sm">Waiting for the customer to send it again.</p>}
+              {o.status === "price_sent" && <p className="text-sm">Waiting for the customer to confirm the price of <strong>{taka(data.due.total)}</strong> on their link. Then they pay the advance and the order joins the queue.</p>}
+              {o.status === "queued" && <p className="text-sm">Make the mockup and send it. Printing starts when the customer says the design is right.</p>}
+              {o.status === "mockup_sent" && <p className="text-sm">{isBeforeApproval(o) ? "Waiting for the customer to confirm the design and the price (an order from before the price came first)." : "Waiting for the customer to say the design is right. It moves to Printing by itself then."}</p>}
+              {o.status === "revision_requested" && <p className="text-sm">The customer asked for a change (see Messages). Send a new mockup.</p>}
 
               {(forward || backward) && (
                 <div className="flex flex-wrap gap-2">
@@ -256,9 +264,9 @@ export function OrderDrawer({
                     </button>
                   )}
                   {forward && (
-                    <button className={primary} disabled={busy !== null} onClick={() => act("move", { to: forward })}>
+                    <button className={skipsOk ? outline : primary} disabled={busy !== null} onClick={() => (!skipsOk || confirm("Has the customer already said the design is right? Printing starts without waiting for them on their link.")) && act("move", { to: forward })}>
                       {busy === `move${forward}` && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                      {forward === "in_review" ? "Start review" : `Move to ${STATUS_LABEL[forward]}`} <ArrowRight className="w-3.5 h-3.5" />
+                      {forward === "in_review" ? "Start review" : skipsOk ? "Design already OK: to Printing" : `Move to ${STATUS_LABEL[forward]}`} <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   )}
                 </div>
@@ -267,9 +275,24 @@ export function OrderDrawer({
                 <p className="text-xs text-amber-700">Still to collect: {taka(data.due.total - data.due.paid)}. Record it under Payments when the money arrives.</p>
               )}
 
+              {canPrice && (
+                <div className="border-t border-border-light pt-3 flex flex-col gap-2">
+                  <p className="text-sm font-semibold">{o.status === "price_sent" ? "Send a different price" : "Send the final price"}</p>
+                  <label className="text-xs font-semibold flex flex-wrap items-center gap-2">
+                    Final price ৳
+                    <input type="number" min={0} className={`${field} w-32`} value={finalPrice} onChange={(e) => setFinalPrice(e.target.value)} />
+                    <span className="font-normal text-text-muted">estimate was {taka(o.estimated_price)}; delivery {taka(o.delivery_charge)} is added on top</span>
+                  </label>
+                  <p className="text-xs text-text-muted">The price cannot be changed after the customer confirms it. The mockup comes after the advance.</p>
+                  <button className={`${primary} self-start`} disabled={busy !== null || !(Number(finalPrice) > 0)} onClick={() => act("send_price", { final_price: Number(finalPrice) })}>
+                    {busy === "send_price" && <Loader2 className="w-3.5 h-3.5 animate-spin" />} Send price to the customer
+                  </button>
+                </div>
+              )}
+
               {canMockup && (
                 <div className="border-t border-border-light pt-3 flex flex-col gap-2">
-                  <p className="text-sm font-semibold">Send the mockup and the final price</p>
+                  <p className="text-sm font-semibold">{o.mockups.length ? "Send a new mockup" : "Send the mockup"}</p>
                   <div className="flex flex-wrap gap-2">
                     {mockupPaths.map((m) => (
                       <div key={m.path} className="relative">
@@ -286,16 +309,11 @@ export function OrderDrawer({
                     </label>
                   </div>
                   <textarea className={`${field} w-full`} rows={2} placeholder="Note for the customer (optional)" value={mockupNote} onChange={(e) => setMockupNote(e.target.value)} />
-                  <label className="text-xs font-semibold flex items-center gap-2">
-                    Final price ৳
-                    <input type="number" min={0} className={`${field} w-32`} value={finalPrice} onChange={(e) => setFinalPrice(e.target.value)} />
-                    <span className="font-normal text-text-muted">estimate was {taka(o.estimated_price)}; delivery {taka(o.delivery_charge)} is added on top</span>
-                  </label>
                   <button
                     className={`${primary} self-start`}
-                    disabled={busy !== null || mockupPaths.length === 0 || !(Number(finalPrice) > 0)}
+                    disabled={busy !== null || mockupPaths.length === 0}
                     onClick={async () => {
-                      if (await act("send_mockup", { images: mockupPaths.map((m) => m.path), note: mockupNote, final_price: Number(finalPrice) })) {
+                      if (await act("send_mockup", { images: mockupPaths.map((m) => m.path), note: mockupNote })) {
                         setMockupPaths([]);
                         setMockupNote("");
                       }
@@ -463,7 +481,7 @@ export function OrderDrawer({
             <section className="bg-surface-card rounded-xl border border-border-light p-4 flex flex-col gap-3">
               <h3 className={sectionTitle}>Payments</h3>
               {o.final_price === null ? (
-                <p className="text-sm text-text-muted">No price yet. It is set when the mockup is sent.</p>
+                <p className="text-sm text-text-muted">No price yet. Send it under Next step.</p>
               ) : (
                 <p className="text-sm tabular-nums">
                   Total {taka(data.due.total)} · Advance {o.advance_amount === null ? "after the customer confirms" : taka(o.advance_amount)} · Paid <strong>{taka(data.due.paid)}</strong> · Left <strong>{taka(Math.max(0, data.due.total - data.due.paid))}</strong>
@@ -492,7 +510,7 @@ export function OrderDrawer({
                   </div>
                 );
               })()}
-              {o.final_price !== null && (BEFORE_APPROVAL.includes(o.status) || o.status === "approved") && (
+              {o.final_price !== null && (isBeforeApproval(o) || o.status === "approved") && (
                 <AdvancePicker total={data.due.total} current={o.advance_amount} busy={busy !== null} onSave={(n) => act("update", { advance_amount: n })} />
               )}
               {o.payments.length > 0 && (

@@ -313,15 +313,16 @@ Phase 1-এর code সব তৈরি। নিচেরগুলো করত
   → Review চলছে
       → বাতিল (কারণসহ: design বাস্তবে সম্ভব না, ছবি অস্পষ্ট, copyright logo …)
       → পরিবর্তন দরকার (customer-কে জানানো হবে কী বদলাতে হবে)
-  → নিজেদের designer customer-এর design থেকে print-উপযোগী mockup বানাবে, সাথে চূড়ান্ত দাম
-  → Customer approve করবে (অথবা পরিবর্তন চাইবে; ২ বার পর্যন্ত বিনামূল্যে)
-  → ৩০% অগ্রিম (UnivaPayment-এ bKash/Nagad, বা দোকানে নগদ/card)
-  → Production: কাটিং → প্রিন্টিং → সেলাই → মান যাচাই (QC)
+  → Staff চূড়ান্ত দাম পাঠাবে, customer দাম confirm করবে
+  → ৩০% অগ্রিম (UnivaPayment-এ bKash/Nagad, বা দোকানে নগদ/card) → কিউ
+  → নিজেদের designer customer-এর design থেকে print-উপযোগী mockup বানাবে (২০২৬-১২-২২ থেকে অগ্রিমের পরে)
+  → Customer mockup approve করবে (অথবা পরিবর্তন চাইবে; ২ বার পর্যন্ত বিনামূল্যে)
+  → Production: প্রিন্টিং → কাটিং → সেলাই → মান যাচাই (QC)
   → Ready
   → Delivery বা dokan থেকে নেওয়া; বাকি ৭০% online, COD বা dokan-এ
 ```
 
-- **বাতিলের নিয়ম:** design confirm করার পর print শুরু হয়ে যায়, তাই **confirm করার পর order বাতিল বা অগ্রিম ফেরত হবে না।** Approve button-এর পাশে এটা পরিষ্কার লেখা থাকবে, আর customer-কে একটা tick দিয়ে মেনে নিতে হবে। Confirm-এর আগে বাতিল করলে অগ্রিম নেওয়াই হয়নি, তাই ফেরতের প্রশ্ন নেই।
+- **বাতিলের নিয়ম:** দাম confirm করার পর কাজ শুরু হয়ে যায়, তাই **confirm করার পর order বাতিল বা অগ্রিম ফেরত হবে না।** Approve button-এর পাশে এটা পরিষ্কার লেখা থাকবে, আর customer-কে একটা tick দিয়ে মেনে নিতে হবে। Confirm-এর আগে বাতিল করলে অগ্রিম নেওয়াই হয়নি, তাই ফেরতের প্রশ্ন নেই।
 - **Customer-এর পাতা:** নিজের custom order-এর mockup দেখা, মন্তব্য করা, approve করা, অগ্রিম দেওয়া, আর কোন ধাপে আছে দেখা।
 - প্রতিটা ধাপে SMS, email বা WhatsApp-এ জানানো।
 - **Admin-এর production board:** kanban (কলাম হিসেবে ধাপ), delivery-র তারিখ, দায়িত্বপ্রাপ্ত staff, আর দেরি হলে লাল চিহ্ন।

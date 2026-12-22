@@ -19,7 +19,7 @@ import {
 } from "@/lib/custom-jersey/server";
 import { parseAdvance } from "@/lib/custom-jersey/pricing";
 import { normalizeBdPhone } from "@/lib/phone";
-import { BEFORE_APPROVAL, CLOSED, orderTotal, STAFF_TRANSITIONS, STATUSES, type CustomOrderStatus } from "@/lib/custom-jersey/types";
+import { canSendMockup, canSendPrice, CLOSED, isBeforeApproval, MOCKUP_STAGE, orderTotal, staffMoves, STATUSES, type CustomOrderStatus } from "@/lib/custom-jersey/types";
 import { formatMoney, resolveLocale } from "@/i18n";
 import { loadLoyaltyRules } from "@/lib/loyalty-server";
 import { POINTS_NOT_SET_UP, explainPointsError, pointsNotSetUp } from "@/lib/loyalty";
@@ -28,7 +28,8 @@ import { POINTS_NOT_SET_UP, explainPointsError, pointsNotSetUp } from "@/lib/loy
  * GET   /api/admin/custom-orders/<id>   everything about one order
  * PATCH /api/admin/custom-orders/<id>   { action }
  *         move          { to, reason? }                 next step, send back, reject
- *         send_mockup   { images: paths[], note?, final_price }
+ *         send_price    { final_price }               the customer confirms it, then pays the advance
+ *         send_mockup   { images: paths[], note? }    after the queue; the price is already confirmed
  *         update        { final_price?, delivery_charge?, advance_amount?, assigned_to?, due_date?, staff_note? }
  *                       advance_amount: 0..total (0 = no advance); only until production starts
  *         edit          { customer_name?, customer_phone?, customer_email?, delivery_method?, delivery_zone?,
@@ -122,7 +123,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     switch (b.action) {
       case "move": {
         const to = STATUSES.find((s) => s === b.to) as CustomOrderStatus | undefined;
-        if (!to || !STAFF_TRANSITIONS[order.status].includes(to) || to === "mockup_sent") {
+        if (!to || !staffMoves(order).includes(to)) {
           return bad(`An order that is "${order.status}" cannot be moved to "${String(b.to)}"`);
         }
         const reason = text(b.reason, 1000);
@@ -138,7 +139,9 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
             );
           }
         }
-        if (!(await moveOrder(order, to, staff, { reason: reason || null }))) return stale();
+        // Printing without the customer's own OK on their page: say so in the history.
+        const skipped = to === "printing" && (order.status === "queued" || MOCKUP_STAGE.includes(order.status));
+        if (!(await moveOrder(order, to, staff, { reason: reason || null, note: skipped ? "Design OK noted by staff" : null }))) return stale();
 
         if (to === "changes_needed") await notifyCustomOrder(order, "custom_changes_needed", { reason });
         else if (to === "rejected") await notifyCustomOrder(order, "custom_rejected", { reason });
@@ -153,14 +156,19 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         break;
       }
 
-      case "send_mockup": {
-        if (!["submitted", "in_review", "mockup_sent", "revision_requested"].includes(order.status)) {
-          return bad("A mockup can only be sent while the design is being reviewed");
-        }
-        const images = (Array.isArray(b.images) ? b.images : []).filter(isStaffImagePath).slice(0, 8);
-        if (images.length === 0) return bad("Upload at least one mockup image");
+      case "send_price": {
+        if (!canSendPrice(order)) return bad("The price can only be sent before the customer has confirmed it");
         const finalPrice = Number(b.final_price);
         if (!Number.isFinite(finalPrice) || finalPrice <= 0 || finalPrice > 10_000_000) return bad("Enter the final price");
+        if (!(await moveOrder(order, "price_sent", staff, { reason: null, note: `Final price ৳${finalPrice}`, patch: { final_price: finalPrice } }))) return stale();
+        await notifyCustomOrder(order, "custom_price_ready", { total: formatMoney(orderTotal({ ...order, final_price: finalPrice }), locale) });
+        break;
+      }
+
+      case "send_mockup": {
+        if (!canSendMockup(order)) return bad("The mockup is sent after the customer has confirmed the price and the order is in the queue");
+        const images = (Array.isArray(b.images) ? b.images : []).filter(isStaffImagePath).slice(0, 8);
+        if (images.length === 0) return bad("Upload at least one mockup image");
 
         const { data: last } = await db.from("custom_order_mockups").select("version").eq("custom_order_id", order.id).order("version", { ascending: false }).limit(1);
         const version = (last?.[0]?.version ?? 0) + 1;
@@ -172,8 +180,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
           created_by: user.id,
         });
         if (error) return bad(error.message, 500);
-        if (!(await moveOrder(order, "mockup_sent", staff, { reason: null, note: `Mockup v${version}`, patch: { final_price: finalPrice } }))) return stale();
-        await notifyCustomOrder(order, "custom_mockup_ready", { total: formatMoney(finalPrice, locale) });
+        // The queue means the price is confirmed; an old row without the time gets its order date (what the report uses too).
+        const patch = order.status === "queued" && !order.approved_at ? { approved_at: order.created_at } : {};
+        if (!(await moveOrder(order, "mockup_sent", staff, { reason: null, note: `Mockup v${version}`, patch }))) return stale();
+        await notifyCustomOrder(order, "custom_mockup_ready");
         break;
       }
 
@@ -181,7 +191,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         const patch: Record<string, unknown> = {};
         if (b.final_price !== undefined || b.delivery_charge !== undefined) {
           // The price the customer confirmed is the price.
-          if (!BEFORE_APPROVAL.includes(order.status)) return bad("The price cannot be changed after the customer has confirmed");
+          if (!isBeforeApproval(order)) return bad("The price cannot be changed after the customer has confirmed");
           if (b.final_price !== undefined) {
             const n = Number(b.final_price);
             if (!Number.isFinite(n) || n < 0 || n > 10_000_000) return bad("Final price is not a valid amount");
@@ -195,7 +205,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         }
         let advanceSet = false;
         if (b.advance_amount !== undefined) {
-          if (!BEFORE_APPROVAL.includes(order.status) && order.status !== "approved") return bad("The advance cannot be changed once production has started");
+          if (!isBeforeApproval(order) && order.status !== "approved") return bad("The advance cannot be changed once production has started");
           const total = orderTotal({
             final_price: (patch.final_price as number | undefined) ?? order.final_price,
             delivery_charge: (patch.delivery_charge as number | undefined) ?? order.delivery_charge,
@@ -320,8 +330,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       }
 
       case "payment": {
-        if (BEFORE_APPROVAL.includes(order.status) || ["rejected", "cancelled"].includes(order.status)) {
-          return bad("Money is taken only after the customer has confirmed the design");
+        if (isBeforeApproval(order) || ["rejected", "cancelled"].includes(order.status)) {
+          return bad("Money is taken only after the customer has confirmed the price");
         }
         const amount = Number(b.amount);
         const method = text(b.method, 20);

@@ -8,7 +8,7 @@ import { useT } from "@/i18n/client";
 import { formatMoney } from "@/i18n";
 import { measureText, sizeLabel, sizeSummary } from "@/lib/custom-jersey/pricing";
 import { DESIGN_ACCEPT } from "@/lib/custom-jersey/files";
-import { BEFORE_APPROVAL, PRODUCTION_STEPS, logoTypeOf, type CustomOrderDetail, type Pattern, type UploadedFile } from "@/lib/custom-jersey/types";
+import { isBeforeApproval, PRODUCTION_STEPS, logoTypeOf, type CustomOrderDetail, type Pattern, type UploadedFile } from "@/lib/custom-jersey/types";
 import { JerseyPreview } from "./JerseyPreview";
 import { SizeSummary } from "./RosterEditor";
 import { LanguageToggle } from "./LanguageToggle";
@@ -205,12 +205,58 @@ export function CustomOrderView({ token: givenToken }: { token: string }) {
   }
 
   const { order: o, due } = data;
-  const beforeApproval = BEFORE_APPROVAL.includes(o.status);
-  const stepIndex = PRODUCTION_STEPS.indexOf(o.status);
+  const beforeApproval = isBeforeApproval(o);
+  // Orders from before 2026-12-22 confirm the price together with their mockup (beforeApproval at mockup_sent).
+  const priceWithMockup = o.status === "mockup_sent" && beforeApproval;
+  const confirmsDesign = o.status === "mockup_sent" && !beforeApproval;
+  const stepIndex = beforeApproval ? -1 : PRODUCTION_STEPS.indexOf(o.status === "revision_requested" ? "mockup_sent" : o.status);
   const latest = o.mockups[0];
   const revisionsLeft = Math.max(0, data.free_revisions - o.revision_count);
   const canPay = due.payable > 0 && !beforeApproval && !["rejected", "cancelled"].includes(o.status);
-  const statusTone = ["rejected", "cancelled"].includes(o.status) ? "bg-badge-discount/10 text-badge-discount" : o.status === "changes_needed" || o.status === "mockup_sent" || o.status === "approved" ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800";
+  const statusTone = ["rejected", "cancelled"].includes(o.status) ? "bg-badge-discount/10 text-badge-discount" : ["changes_needed", "price_sent", "mockup_sent", "approved"].includes(o.status) ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800";
+
+  /** The amount, the rule and the button to confirm the price. */
+  const confirmPrice = (
+    <>
+      <dl className="text-sm grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 max-w-xs">
+        <dt className="text-text-muted">{t("customJersey.order.finalPrice")}</dt>
+        <dd className="tabular-nums text-right">{money(o.final_price ?? 0)}</dd>
+        {o.delivery_charge > 0 && (
+          <>
+            <dt className="text-text-muted">{t("customJersey.order.deliveryCharge")}</dt>
+            <dd className="tabular-nums text-right">{money(o.delivery_charge)}</dd>
+          </>
+        )}
+        {(o.points_discount ?? 0) > 0 && (
+          <>
+            <dt className="text-text-muted">{t("customJersey.order.pointsOff", { points: o.points_used ?? 0 })}</dt>
+            <dd className="tabular-nums text-right">−{money(o.points_discount ?? 0)}</dd>
+          </>
+        )}
+        <dt className="font-semibold">{t("customJersey.order.total")}</dt>
+        <dd className="tabular-nums text-right font-bold">{money(due.total)}</dd>
+      </dl>
+      <p className="text-sm bg-amber-50 border border-amber-200 text-amber-900 rounded-lg p-3 flex gap-2">
+        <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" /> {t("customJersey.order.priceRule")}
+      </p>
+      <label className="flex items-start gap-2 text-sm cursor-pointer">
+        <input type="checkbox" className="w-4 h-4 mt-0.5 accent-[var(--primary)]" checked={accept} onChange={(e) => setAccept(e.target.checked)} />
+        {t("customJersey.order.priceTick")}
+      </label>
+      <button
+        type="button"
+        className={`${primaryBtn} self-start`}
+        disabled={!accept || busy !== null}
+        onClick={async () => {
+          // Ticked again each time: for the design later, or for a new price that came meanwhile.
+          await act("approve", { accept_terms: true, total: due.total });
+          setAccept(false);
+        }}
+      >
+        {busy === "approve" && <Loader2 className="w-4 h-4 animate-spin" />} {t("customJersey.order.priceButton")}
+      </button>
+    </>
+  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -302,7 +348,16 @@ export function CustomOrderView({ token: givenToken }: { token: string }) {
         </section>
       )}
 
-      {["submitted", "in_review", "revision_requested"].includes(o.status) && <p className="text-sm bg-surface-subtle rounded-xl p-4">{t("customJersey.order.waiting")}</p>}
+      {(o.status === "submitted" || o.status === "in_review") && <p className="text-sm bg-surface-subtle rounded-xl p-4">{t("customJersey.order.waitingPrice")}</p>}
+      {((o.status === "queued" && !latest) || o.status === "revision_requested") && <p className="text-sm bg-surface-subtle rounded-xl p-4">{t("customJersey.order.waiting")}</p>}
+
+      {/* The final price, to confirm before the advance and the mockup */}
+      {o.status === "price_sent" && (
+        <section className={card}>
+          <h2 className={heading}>{t("customJersey.order.priceTitle")}</h2>
+          {confirmPrice}
+        </section>
+      )}
 
       {/* Mockups */}
       {latest && (
@@ -320,28 +375,15 @@ export function CustomOrderView({ token: givenToken }: { token: string }) {
           </div>
           {latest.note && <p className="text-sm whitespace-pre-line">{latest.note}</p>}
 
-          {o.status === "mockup_sent" && (
+          {priceWithMockup && (
             <div className="border-t border-border-light pt-4 flex flex-col gap-3">
               <h3 className="font-semibold">{t("customJersey.order.approveTitle")}</h3>
-              <dl className="text-sm grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 max-w-xs">
-                <dt className="text-text-muted">{t("customJersey.order.finalPrice")}</dt>
-                <dd className="tabular-nums text-right">{money(o.final_price ?? 0)}</dd>
-                {o.delivery_charge > 0 && (
-                  <>
-                    <dt className="text-text-muted">{t("customJersey.order.deliveryCharge")}</dt>
-                    <dd className="tabular-nums text-right">{money(o.delivery_charge)}</dd>
-                  </>
-                )}
-                {(o.points_discount ?? 0) > 0 && (
-                  <>
-                    <dt className="text-text-muted">{t("customJersey.order.pointsOff", { points: o.points_used ?? 0 })}</dt>
-                    <dd className="tabular-nums text-right">−{money(o.points_discount ?? 0)}</dd>
-                  </>
-                )}
-                <dt className="font-semibold">{t("customJersey.order.total")}</dt>
-                <dd className="tabular-nums text-right font-bold">{money(due.total)}</dd>
-              </dl>
-
+              {confirmPrice}
+            </div>
+          )}
+          {confirmsDesign && (
+            <div className="border-t border-border-light pt-4 flex flex-col gap-3">
+              <h3 className="font-semibold">{t("customJersey.order.approveTitle")}</h3>
               <p className="text-sm bg-amber-50 border border-amber-200 text-amber-900 rounded-lg p-3 flex gap-2">
                 <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" /> {t("customJersey.order.approveRule")}
               </p>
@@ -349,14 +391,16 @@ export function CustomOrderView({ token: givenToken }: { token: string }) {
                 <input type="checkbox" className="w-4 h-4 mt-0.5 accent-[var(--primary)]" checked={accept} onChange={(e) => setAccept(e.target.checked)} />
                 {t("customJersey.order.approveTick")}
               </label>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" className={primaryBtn} disabled={!accept || busy !== null} onClick={() => act("approve", { accept_terms: true })}>
-                  {busy === "approve" && <Loader2 className="w-4 h-4 animate-spin" />} {t("customJersey.order.approveButton")}
-                </button>
-                <button type="button" className={`${cardBtn} sp-yellow`} onClick={() => setChangeOpen((v) => !v)}>
-                  {t("customJersey.order.requestChange")}
-                </button>
-              </div>
+              <button type="button" className={`${primaryBtn} self-start`} disabled={!accept || busy !== null} onClick={async () => { await act("approve_design", { accept_design: true, version: latest.version }); setAccept(false); }}>
+                {busy === "approve_design" && <Loader2 className="w-4 h-4 animate-spin" />} {t("customJersey.order.approveButton")}
+              </button>
+            </div>
+          )}
+          {o.status === "mockup_sent" && (
+            <div className="flex flex-col gap-3">
+              <button type="button" className={`${cardBtn} sp-yellow self-start`} onClick={() => setChangeOpen((v) => !v)}>
+                {t("customJersey.order.requestChange")}
+              </button>
               {changeOpen && (
                 <div className="flex flex-col gap-2">
                   <p className="text-xs text-text-muted">
@@ -442,7 +486,7 @@ export function CustomOrderView({ token: givenToken }: { token: string }) {
                 <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${i <= stepIndex ? "bg-emerald-600 text-white" : "bg-surface-subtle text-text-muted"}`}>
                   {i <= stepIndex ? <Check className="w-3.5 h-3.5" /> : i + 1}
                 </span>
-                <span className={i === stepIndex ? "font-bold" : i < stepIndex ? "" : "text-text-muted"}>{t(`customJersey.status.${s}`)}</span>
+                <span className={i === stepIndex ? "font-bold" : i < stepIndex ? "" : "text-text-muted"}>{s === "mockup_sent" ? t("customJersey.order.mockupStep") : t(`customJersey.status.${s}`)}</span>
               </li>
             ))}
           </ol>

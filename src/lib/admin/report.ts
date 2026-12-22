@@ -116,7 +116,7 @@ export interface BusinessReport {
   showrooms: { id: string; name: string; is_active?: boolean }[];
 }
 
-const CONFIRMED_CUSTOM = ["approved", "queued", "cutting", "printing", "sewing", "qc", "ready", "delivered"];
+const CONFIRMED_CUSTOM = ["approved", "queued", "mockup_sent", "revision_requested", "printing", "cutting", "sewing", "qc", "ready", "delivered"];
 const PAGE = 1000;
 const MAX_ROWS = 60_000;
 
@@ -357,7 +357,8 @@ export async function buildReport(db: SupabaseClient, from: string, to: string, 
   }
 
   // ---- Custom jerseys ------------------------------------------------
-  const customRows = must(customs, "custom orders");
+  // At the mockup stage with no approval time = an old order whose price is not confirmed yet.
+  const customRows = must(customs, "custom orders").filter((o) => o.approved_at || (o.status !== "mockup_sent" && o.status !== "revision_requested"));
   const customIds = customRows.map((c) => c.id);
   const [customPays, customCosts, customPoints] = await Promise.all([
     inChunks<{ custom_order_id: string; amount: number }>(customIds, (chunk) => db.from("custom_order_payments").select("custom_order_id, amount").eq("status", "successful").in("custom_order_id", chunk) as unknown as PromiseLike<{ data: { custom_order_id: string; amount: number }[] | null; error: Err }>),

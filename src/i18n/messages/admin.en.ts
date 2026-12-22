@@ -690,7 +690,7 @@ export const adminEn = {
     custom: {
       next: "Next step",
       nextAsk: "Move {n} orders to their next step?",
-      nextText: "Each order goes one step on (Queue → Cutting → Printing → Sewing → QC → Ready) and the customer gets the usual message. Orders that are not in production are skipped.",
+      nextText: "Each order goes one step on (Printing → Cutting → Sewing → QC → Ready) and the customer gets the usual message. Orders before printing are skipped: open them to send the price or the mockup.",
       nextLabel: "Next step",
       assign: "Responsible…",
       nobody: "Nobody",

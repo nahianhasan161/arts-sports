@@ -53,7 +53,7 @@ const SQL_ERRORS: Record<string, string> = {
 const sqlError = (m: string) => SQL_ERRORS[m.trim()] ?? explain(m);
 
 /** Orders in these stages can be put into a batch. */
-const BATCH_STAGES = ["approved", "queued", "cutting", "printing", "sewing", "qc", "ready"];
+const BATCH_STAGES = ["approved", "queued", "mockup_sent", "revision_requested", "printing", "cutting", "sewing", "qc", "ready"];
 
 type Db = ReturnType<typeof getServiceSupabase>;
 
@@ -158,6 +158,8 @@ async function loadOrderOptions(db: Db, batchId: string): Promise<BatchOrderOpti
     .from("custom_orders")
     .select("id, order_number, customer_name, status, quantity, sleeve, collar, with_shorts, with_names, with_numbers, with_logo, fabric_id, fabric_name, created_at")
     .in("status", BATCH_STAGES)
+    // At the mockup stage with no approval time = an old order whose price is not confirmed yet.
+    .or("approved_at.not.is.null,status.not.in.(mockup_sent,revision_requested)")
     .order("created_at", { ascending: false })
     .limit(200);
   if (error) throw new Error(error.message);

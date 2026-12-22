@@ -115,7 +115,7 @@ export const homeEn = {
     popular: "Popular designs",
     seeAll: "See all",
     formTitle: "Your order",
-    formText: "Fill this in and our designer will send you a mockup and the final price.",
+    formText: "Fill this in and we will send you the final price. You see the mockup before we print.",
   },
   gallery: {
     eyebrow: "Design catalogue",
@@ -133,7 +133,7 @@ export const homeEn = {
     trust: {
       minimum: "From 1 piece",
       days: "Ready in {days} days",
-      advance: "{percent}% advance after the mockup",
+      advance: "{percent}% advance after you confirm the price",
       revisions: "{count} free changes",
       noPay: "Nothing to pay until you confirm",
     },
@@ -149,7 +149,7 @@ export const homeEn = {
       date: "When do you need it?",
       dateSub: "Leave it empty if there is no rush.",
       contact: "Your details",
-      contactSub: "Our designer sends the mockup and final price to this number.",
+      contactSub: "We send the final price and the mockup to this number.",
     },
     perPiece: "+{price} / piece",
     tierDiscount: "{n}+ pcs · {percent}% off",
@@ -168,7 +168,7 @@ export const homeEn = {
     summary: {
       title: "Your order",
       progress: "{done} of {total} required steps done",
-      advance: "Advance after you approve the mockup ({percent}%)",
+      advance: "Advance after you confirm the price ({percent}%)",
       empty: "Your design shows up here",
       pieces: "{count} pcs",
       files: "{count} pictures added",

@@ -13,10 +13,11 @@ import {
   notifyCustomOrder,
   paidTotal,
   queueIfAdvanceCovered,
+  stageLabel,
   startCustomPayment,
   type OrderRow,
 } from "@/lib/custom-jersey/server";
-import { BEFORE_APPROVAL, orderTotal, type UploadedFile } from "@/lib/custom-jersey/types";
+import { isBeforeApproval, orderTotal, type UploadedFile } from "@/lib/custom-jersey/types";
 import { formatMoney, resolveLocale } from "@/i18n";
 
 /**
@@ -28,8 +29,9 @@ import { formatMoney, resolveLocale } from "@/i18n";
  *         comment            { body }
  *         resubmit           { notes?, files? }   after "changes needed"
  *         request_revision   { body }             ask for a change to the mockup
- *         approve            { accept_terms: true }
- *         cancel                                  only before approving
+ *         approve            { accept_terms: true, total }   confirm the price (total = what the page showed)
+ *         approve_design     { accept_design: true, version }   the mockup is right: printing starts
+ *         cancel                                  only before confirming the price
  *         pay                                     start an online payment for what is due
  */
 
@@ -114,7 +116,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       }
 
       case "approve": {
-        if (order.status !== "mockup_sent") return stale();
+        // Orders from before 2026-12-22 confirm the price together with their mockup.
+        if (order.status !== "price_sent" && !(order.status === "mockup_sent" && isBeforeApproval(order))) return stale();
         if (order.final_price === null) return bad("The final price has not been set yet");
         // The rule is shown next to the button; without the tick there is no approval.
         if (b.accept_terms !== true) return bad("Please tick the box to accept that a confirmed order cannot be cancelled or refunded");
@@ -122,27 +125,42 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         const now = new Date().toISOString();
         // An advance staff agreed with the customer (30%, 50%, any amount, none) stays; else the settings %.
         const total = orderTotal(order);
+        // Staff sent another price while this page was open: show it first.
+        if (b.total !== undefined && Math.abs(Number(b.total) - total) > 0.001) return stale();
         const advance = order.advance_amount !== null ? Math.min(order.advance_amount, total) : advanceFor(total, pricing);
         const moved = await moveOrder(order, "approved", customer, {
           reason: null,
-          note: "Design confirmed; accepted no cancellation or refund after confirming",
+          note: `${order.status === "price_sent" ? "Price" : "Design and price"} confirmed (৳${total}); accepted no cancellation or refund after confirming`,
           patch: { approved_at: now, terms_accepted_at: now, advance_amount: advance },
         });
         if (!moved) return stale();
-        await notifyCustomOrder(order, "custom_approved", { amount: formatMoney(advance, resolveLocale(order.locale)) });
-        if (advance === 0) await queueIfAdvanceCovered(order.id, customer, "No advance");
+        // No advance: straight to the queue, so there is no payment to ask for.
+        if (advance === 0 && (await queueIfAdvanceCovered(order.id, customer, "No advance"))) {
+          await notifyCustomOrder(order, "custom_stage", { stage: stageLabel("queued", order.locale) });
+        } else await notifyCustomOrder(order, "custom_approved", { amount: formatMoney(advance, resolveLocale(order.locale)) });
+        break;
+      }
+
+      case "approve_design": {
+        if (order.status !== "mockup_sent" || isBeforeApproval(order)) return stale();
+        if (b.accept_design !== true) return bad("Please tick the box to say the design, names, numbers and sizes are right");
+        // A newer mockup came while this page was open: it has to be looked at first.
+        const { data: last } = await db.from("custom_order_mockups").select("version").eq("custom_order_id", order.id).order("version", { ascending: false }).limit(1);
+        const version = last?.[0]?.version ?? 0;
+        if (Number(b.version) !== version) return stale();
+        if (!(await moveOrder(order, "printing", customer, { reason: null, note: `Design confirmed (mockup v${version})` }))) return stale();
         break;
       }
 
       case "cancel": {
-        // After confirming, printing has started: no cancellation (roadmap 3.4).
-        if (!BEFORE_APPROVAL.includes(order.status)) return bad("A confirmed order cannot be cancelled", 409);
+        // Once the price is confirmed: no cancellation (roadmap 3.4).
+        if (!isBeforeApproval(order)) return bad("A confirmed order cannot be cancelled", 409);
         if (!(await moveOrder(order, "cancelled", customer, { reason: body || "Cancelled by the customer" }))) return stale();
         break;
       }
 
       case "pay": {
-        if (["rejected", "cancelled"].includes(order.status) || BEFORE_APPROVAL.includes(order.status)) return bad("Nothing is due on this order yet", 409);
+        if (["rejected", "cancelled"].includes(order.status) || isBeforeApproval(order)) return bad("Nothing is due on this order yet", 409);
         const due = dueFor(order, await paidTotal(order.id));
         if (!(due.payable > 0)) return bad("Nothing is due on this order", 409);
         const started = await startCustomPayment(order);

@@ -20,7 +20,7 @@ export async function GET(request: Request) {
 
     let query = db
       .from("custom_orders")
-      .select("id, order_number, customer_name, customer_phone, source, sport, quantity, fabric_name, needed_by, is_rush, estimated_price, final_price, advance_amount, delivery_charge, status, revision_count, assigned_to, due_date, created_at, updated_at, design")
+      .select("id, order_number, customer_name, customer_phone, source, sport, quantity, fabric_name, needed_by, is_rush, estimated_price, final_price, advance_amount, delivery_charge, status, approved_at, revision_count, assigned_to, due_date, created_at, updated_at, design")
       .order("created_at", { ascending: false })
       .limit(300);
     const closed = ["delivered", "rejected", "cancelled"];

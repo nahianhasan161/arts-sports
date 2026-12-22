@@ -73,6 +73,7 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
   admin `/admin/online/custom-orders` (board) + `/admin/online/custom-jersey` (prices); SQL `20261113100000_custom_jersey.sql`.
   Staff "Edit page" on /custom-jersey: `AdminEditBar.tsx` toggles in-place edit mode (`lib/custom-jersey/edit-mode.ts`; pencil/+ on design + fabric
   cards, editors in `components/admin/custom-jersey/InlineEditors.tsx`); "All designs & prices" opens `PageEditor.tsx` (designs + `CustomJerseySetup`).
+  Steps (owner, 2026-12-22): price sent → customer confirms → advance → queue → mockup → printing → cutting → sewing. Price confirmed or not = `isBeforeApproval()`, staff moves = `staffMoves()` (`types.ts`); SQL `20261222110000` (see tracker for live state).
   Its payments are in `custom_order_payments`, not `payments`. Customer access = `access_token` in the URL, no login.
   Fabric close-ups: `lib/custom-jersey/fabric-pictures.ts` (uploaded picture first, else `public/fabrics/` by name; drawn ones are marked `drawn`), zoom dialog `FabricViewer.tsx`, files made by `scripts/draw-fabrics.mjs`.
   Design catalogue: admin `/admin/{online,offline}/designs` (`components/admin/designs/DesignCatalog.tsx`, API `api/admin/custom-jersey/designs`);

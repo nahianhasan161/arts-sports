@@ -9,7 +9,7 @@ import { useConfirm } from "@/components/ui/confirm";
 import { AllCheck, BulkBar, RowCheck, bulkBtn, downloadCsv, send, useBulkRunner, useIds, useSelection } from "@/components/admin/bulk/Bulk";
 import { OrderDrawer } from "@/components/admin/custom-orders/OrderDrawer";
 import { BOARD_COLUMNS, STATUS_LABEL, taka } from "@/components/admin/custom-orders/labels";
-import { isOverdue, type CustomOrderStatus } from "@/lib/custom-jersey/types";
+import { isBeforeApproval, isOverdue, MOCKUP_STAGE, type CustomOrderStatus } from "@/lib/custom-jersey/types";
 
 interface Row {
   id: string;
@@ -27,6 +27,7 @@ interface Row {
   advance_amount: number | null;
   delivery_charge: number;
   status: CustomOrderStatus;
+  approved_at: string | null;
   revision_count: number;
   assigned_to: string | null;
   due_date: string | null;
@@ -155,6 +156,7 @@ export default function CustomOrdersAdminPage() {
           <span className="block truncate">{r.customer_name}</span>
           <span className="block text-text-muted capitalize">{r.quantity} pcs · {r.sport} · {r.fabric_name ?? "—"}</span>
           {BOARD_COLUMNS.some((c) => c.statuses.length > 1 && c.statuses.includes(r.status)) && <span className="block text-text-muted italic">{STATUS_LABEL[r.status]}</span>}
+          {MOCKUP_STAGE.includes(r.status) && isBeforeApproval(r) && <span className="block font-semibold text-amber-700 dark:text-amber-400">Price not confirmed yet</span>}
         </button>
         <span className={`flex items-center gap-1 tabular-nums ${overdue ? "text-badge-discount font-bold" : "text-text-muted"}`}>
           <CalendarClock className="w-3.5 h-3.5" /> {r.due_date ?? r.needed_by ?? "no date"}
@@ -166,6 +168,11 @@ export default function CustomOrdersAdminPage() {
           <span className="tabular-nums text-text-muted">
             Paid {taka(r.paid_total)} of {taka(r.final_price + r.delivery_charge)}
           </span>
+        )}
+        {r.status === "queued" && (
+          <button onClick={() => setOpenId(r.id)} className="mt-1 inline-flex items-center justify-center gap-1 text-[11px] font-bold uppercase rounded border border-border-light py-1 hover:bg-surface-subtle">
+            Send mockup <ArrowRight className="w-3 h-3" />
+          </button>
         )}
         {next && (
           <button onClick={() => advance(r, next)} className="mt-1 inline-flex items-center justify-center gap-1 text-[11px] font-bold uppercase rounded border border-border-light py-1 hover:bg-surface-subtle">

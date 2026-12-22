@@ -31,7 +31,7 @@ goods and custom jerseys separately.
 2. Online store and offline shop run on one system: one stock, one customer list (by phone), one catalogue.
 3. Buying price comes from supplier purchases automatically. Staff don't type it in, except for opening stock.
 4. Every piece can be labelled, scanned and traced: which purchase/lot it came from, what it cost, whether it was sold.
-5. Custom jersey orders move through a tracked flow (design → mockup → approval → production → delivery)
+5. Custom jersey orders move through a tracked flow (design → final price → advance → mockup → print → cut → sew → delivery)
    with their real making cost and profit/loss shown on their own.
 6. Staff (1–3 people) work with permission-limited accounts; cost and profit only for those allowed.
 7. Admin screens are simple: the owner should be able to do each job without help.
@@ -93,10 +93,11 @@ goods and custom jerseys separately.
 1. **Design in**: one of our catalogue designs, or the customer's own reference picture.
 2. **Fabric is chosen with the order**: orders are taken per fabric ("we'll make it in this fabric").
    Each fabric has its own selling price.
-3. **Mockup** (মকআপ): our designer makes it (partly with AI, so rarely right the first time).
-   Customer asks for changes → new mockup → repeat until they **approve**.
-4. **Advance** (অগ্রিম): set per order. Usually 30% or 50%, sometimes another amount, sometimes none
-   ("pay after you like the mockup"). Never hard-code one rule.
+3. **Final price + advance** (অগ্রিম): staff send the price, the customer confirms it, then pays the advance
+   (owner, 2026-12-22: before the mockup). Set per order: usually 30% or 50%, sometimes another amount,
+   sometimes none ("pay after you like the mockup"). Never hard-code one rule.
+4. **Mockup** (মকআপ), after the queue: our designer makes it (partly with AI, so rarely right the first time).
+   Customer asks for changes → new mockup → repeat until they **approve**; printing starts then.
 5. **Choices that change the price** (per design in the order):
    - Sleeve: short / long (long costs extra) · Collar: polo (collar) / T-shirt (no collar)
    - Pant: none / shorts / trousers
@@ -150,7 +151,7 @@ on their own, apart from ready-made goods.
 
 **Custom jersey**
 1. Customer fills `/custom-jersey` (or staff at the counter): fabric, design, options, roster.
-2. Gets a link `/custom-jersey/order/[token]` (no login) to see the estimate, mockups and pay the advance.
+2. Gets a link `/custom-jersey/order/[token]` (no login) to confirm the price, pay the advance and approve the mockup.
 3. Admin moves the order on the board `/admin/online/custom-orders`; production batches record the making cost.
 
 **Shop (offline)**

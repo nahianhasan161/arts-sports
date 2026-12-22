@@ -28,7 +28,7 @@ function badge(s: CustomOrderStatus) {
  * Custom jersey orders in the register's "Orders" layout: the list on the left
  * (search, status filter), the chosen order on the right with its status steps,
  * payment pad and hand-over. The counter moves production steps (queue … ready);
- * review, mockup and reject stay on the online board.
+ * review, price, mockup and reject stay on the online board.
  */
 export function CustomOrdersView() {
   const { t } = useT();

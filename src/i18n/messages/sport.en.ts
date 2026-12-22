@@ -54,7 +54,7 @@ export const sportEn = {
     eyebrow: "Custom jersey",
     point1: "From 1 piece",
     point2: "Your names, numbers and logo",
-    point3: "See the mockup before you pay",
+    point3: "See the mockup before we print",
     cta: "Start your jersey",
     gallery: "See designs",
   },

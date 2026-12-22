@@ -7,7 +7,7 @@ import { formatMoney, resolveLocale } from "@/i18n";
 import { advanceFor, estimate, parseAdvance, parseChoice, parseLogoType, resolveChoice } from "@/lib/custom-jersey/pricing";
 import { isDesignPath } from "@/lib/custom-jersey/files";
 import { cleanRosterRow } from "@/lib/custom-jersey/roster";
-import { COUNTER_STEPS, SPORTS, STATUSES, orderTotal, type Collar, type OrderItem, type RosterRow, type Sleeve, type UploadedFile } from "@/lib/custom-jersey/types";
+import { COUNTER_STEPS, isBeforeApproval, SPORTS, STATUSES, orderTotal, type Collar, type OrderItem, type RosterRow, type Sleeve, type UploadedFile } from "@/lib/custom-jersey/types";
 import { estimateOrder, MAX_ITEMS } from "@/lib/custom-jersey/items";
 import { bad, failed } from "@/lib/pos/http";
 import type { CounterOrder } from "@/components/admin/pos/CustomTab";
@@ -17,7 +17,7 @@ import { POINTS_NOT_SET_UP, explainPointsError, maxRedeemable, pointsNotSetUp, p
 /** Latest orders per page when the search box is empty. */
 const PAGE = 12;
 const PAY_METHODS = ["cash", "card", "bkash", "nagad"];
-const NOT_PAYABLE = ["submitted", "in_review", "changes_needed", "mockup_sent", "revision_requested", "rejected", "cancelled"];
+const notPayable = (o: Parameters<typeof isBeforeApproval>[0]) => isBeforeApproval(o) || o.status === "rejected" || o.status === "cancelled";
 
 /**
  * Custom jersey orders at the counter (roadmap 4.3).
@@ -38,7 +38,7 @@ export async function GET(request: Request) {
     const q = (params.get("q") ?? "").trim().slice(0, 200);
     const db = getServiceSupabase(actor);
 
-    const columns = "id, order_number, access_token, customer_name, customer_phone, quantity, fabric_name, sport, final_price, estimated_price, advance_amount, delivery_charge, status, due_date, needed_by, created_at";
+    const columns = "id, order_number, access_token, customer_name, customer_phone, quantity, fabric_name, sport, final_price, estimated_price, advance_amount, delivery_charge, status, approved_at, due_date, needed_by, created_at";
     const offset = Math.max(0, Math.floor(Number(params.get("offset")) || 0));
     const latest = !q && !id;
     let query = db.from("custom_orders").select(columns).order("created_at", { ascending: false });
@@ -103,7 +103,7 @@ export async function GET(request: Request) {
       const pts = pointsOf.get(o.id);
       const due = dueFor({ ...o, final_price: o.final_price === null ? null : Number(o.final_price), delivery_charge: Number(o.delivery_charge), advance_amount: o.advance_amount === null ? null : Number(o.advance_amount), points_discount: pts?.off ?? 0 }, paid);
       const { access_token, ...rest } = o;
-      const canPay = !NOT_PAYABLE.includes(o.status) && o.final_price !== null;
+      const canPay = !notPayable(o) && o.final_price !== null;
       // Points can't take the total below what is already paid.
       const room = Math.max(0, Number(o.final_price ?? 0) + Number(o.delivery_charge) - paid + (pts?.off ?? 0));
       const pointsMax = pts && loyalty && canPay ? Math.min(maxRedeemable(Number(o.final_price ?? 0), pts.balance + pts.used, loyalty), Math.floor(room / (loyalty.point_value || 1))) : 0;
@@ -142,7 +142,7 @@ export async function POST(request: Request) {
     const due = dueFor(order, paid);
 
     if (b.action === "payment") {
-      if (NOT_PAYABLE.includes(order.status) || order.final_price === null) return bad("Money is taken only after the customer has confirmed the design");
+      if (notPayable(order) || order.final_price === null) return bad("Money is taken only after the customer has confirmed the price");
       const amount = Number(b.amount);
       const method = String(b.method ?? "");
       if (!Number.isFinite(amount) || amount <= 0) return bad("Enter the amount");
@@ -206,8 +206,8 @@ const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slic
  *   confirm "now"    design and price agreed at the counter: the order is approved
  *                    straight away at the agreed price, and the advance can be taken
  *                    in the same step (paying it moves the order to the queue).
- *   confirm "later"  the designer still has to make a mockup: the order goes to the
- *                    board as "submitted" and the customer confirms on their link.
+ *   confirm "later"  the final price comes later: the order goes to the board as
+ *                    "submitted" and the customer confirms the price on their link.
  *
  * The estimate is always worked out here from the price table; staff may agree a
  * different final price (a counter discount), which is what the customer pays.

@@ -38,12 +38,13 @@ export const STATUSES = [
   "submitted",
   "in_review",
   "changes_needed",
-  "mockup_sent",
-  "revision_requested",
+  "price_sent",
   "approved",
   "queued",
-  "cutting",
+  "mockup_sent",
+  "revision_requested",
   "printing",
+  "cutting",
   "sewing",
   "qc",
   "ready",
@@ -53,30 +54,45 @@ export const STATUSES = [
 ] as const;
 export type CustomOrderStatus = (typeof STATUSES)[number];
 
-/** Production steps in order; the customer page shows these as a progress line. */
-export const PRODUCTION_STEPS: CustomOrderStatus[] = ["queued", "cutting", "printing", "sewing", "qc", "ready", "delivered"];
+/** Production steps in order (mockup, print, then cut); the customer page shows these as a progress line. */
+export const PRODUCTION_STEPS: CustomOrderStatus[] = ["queued", "mockup_sent", "printing", "cutting", "sewing", "qc", "ready", "delivered"];
 
-/** Before the customer confirms the mockup. Cancelling is only possible here. */
-export const BEFORE_APPROVAL: CustomOrderStatus[] = ["submitted", "in_review", "changes_needed", "mockup_sent", "revision_requested"];
+const BEFORE_PRICE_OK: CustomOrderStatus[] = ["submitted", "in_review", "changes_needed", "price_sent"];
+
+/** The mockup is with the customer, or being changed for them. */
+export const MOCKUP_STAGE: CustomOrderStatus[] = ["mockup_sent", "revision_requested"];
+
+/**
+ * Before the customer confirms the price. Cancelling is only possible here, and no money is taken.
+ * The mockup comes after the advance (owner, 2026-12-22). Orders from before that got their mockup
+ * first: at the mockup stage with no approved_at, their price is not confirmed yet.
+ */
+export function isBeforeApproval(o: { status: CustomOrderStatus; approved_at: string | null }): boolean {
+  return BEFORE_PRICE_OK.includes(o.status) || (MOCKUP_STAGE.includes(o.status) && !o.approved_at);
+}
 
 export const CLOSED: CustomOrderStatus[] = ["delivered", "rejected", "cancelled"];
 
 /**
  * What staff may move an order to from each status. Customer moves
- * (approve, ask for a revision, resubmit, cancel) and the automatic
- * approved -> queued on payment are not in this table.
+ * (confirm the price or the design, ask for a revision, resubmit, cancel) and the
+ * automatic approved -> queued on payment are not in this table. price_sent and
+ * mockup_sent are reached by sending a price / a mockup, not by a plain move.
+ * Read it through staffMoves().
  */
-export const STAFF_TRANSITIONS: Record<CustomOrderStatus, CustomOrderStatus[]> = {
-  submitted: ["in_review", "changes_needed", "rejected", "mockup_sent"],
-  in_review: ["changes_needed", "rejected", "mockup_sent"],
+const STAFF_TRANSITIONS: Record<CustomOrderStatus, CustomOrderStatus[]> = {
+  submitted: ["in_review", "changes_needed", "rejected"],
+  in_review: ["changes_needed", "rejected"],
   changes_needed: ["in_review", "rejected"],
-  mockup_sent: ["mockup_sent", "rejected"],
-  revision_requested: ["mockup_sent", "rejected"],
+  price_sent: ["changes_needed", "rejected"],
   approved: [],
-  queued: ["cutting"],
-  cutting: ["printing", "queued"],
-  printing: ["sewing", "cutting"],
-  sewing: ["qc", "printing"],
+  // Straight to printing = the customer said the design is OK (in the shop, by phone, a repeat order).
+  queued: ["printing"],
+  mockup_sent: ["printing", "queued"],
+  revision_requested: ["printing", "queued"],
+  printing: ["cutting", "queued"],
+  cutting: ["sewing", "printing"],
+  sewing: ["qc", "cutting"],
   qc: ["ready", "sewing"],
   ready: ["delivered", "qc"],
   delivered: [],
@@ -84,8 +100,19 @@ export const STAFF_TRANSITIONS: Record<CustomOrderStatus, CustomOrderStatus[]> =
   cancelled: [],
 };
 
-/** Production steps the shop counter may move an order between (review, mockup and reject stay on the online board). */
-export const COUNTER_STEPS = ["queued", "cutting", "printing", "sewing", "qc", "ready"] as const satisfies readonly CustomOrderStatus[];
+export function staffMoves(o: { status: CustomOrderStatus; approved_at: string | null }): CustomOrderStatus[] {
+  if (MOCKUP_STAGE.includes(o.status) && isBeforeApproval(o)) return ["rejected"];
+  return STAFF_TRANSITIONS[o.status];
+}
+
+/** Final price can be sent (or sent again) to the customer. */
+export const canSendPrice = (o: { status: CustomOrderStatus; approved_at: string | null }) => isBeforeApproval(o) && o.status !== "changes_needed";
+
+/** A mockup can be sent: from the queue on, until printing starts. */
+export const canSendMockup = (o: { status: CustomOrderStatus }) => o.status === "queued" || MOCKUP_STAGE.includes(o.status);
+
+/** Production steps the shop counter may move an order between (review, price, mockup and reject stay on the online board). */
+export const COUNTER_STEPS = ["queued", "printing", "cutting", "sewing", "qc", "ready"] as const satisfies readonly CustomOrderStatus[];
 
 /** Price groups of the fabrics, cheapest first. Names and one-line texts: i18n `customJersey.fabric.cat`. */
 export const FABRIC_CATEGORIES = ["basic", "premium", "exclusive"] as const;
@@ -388,9 +415,9 @@ export function orderTotal(o: Pick<CustomOrderDetail, "final_price" | "delivery_
   return Math.max(0, Number(o.final_price ?? 0) + Number(o.delivery_charge ?? 0) - Number(o.points_discount ?? 0));
 }
 
-export function isOverdue(o: Pick<CustomOrderDetail, "due_date" | "status">, today = new Date()): boolean {
+export function isOverdue(o: Pick<CustomOrderDetail, "due_date" | "status" | "approved_at">, today = new Date()): boolean {
   if (!o.due_date) return false;
-  if (!["queued", "cutting", "printing", "sewing", "qc"].includes(o.status)) return false;
+  if (isBeforeApproval(o) || ["approved", "ready", ...CLOSED].includes(o.status)) return false;
   return o.due_date < today.toISOString().slice(0, 10);
 }
 

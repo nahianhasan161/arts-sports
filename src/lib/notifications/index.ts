@@ -27,6 +27,7 @@ export type Template =
   | "custom_submitted"
   | "custom_changes_needed"
   | "custom_rejected"
+  | "custom_price_ready"
   | "custom_mockup_ready"
   | "custom_approved"
   | "custom_advance_received"
