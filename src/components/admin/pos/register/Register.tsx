@@ -32,7 +32,7 @@ import { labelRef } from "@/lib/pos/label-code";
 interface Held {
   id: string;
   label: string;
-  payload: { lines: CartLine[]; phone: string; name: string; address?: string; billDiscount: string; extraCharge?: string; coupon: string };
+  payload: { lines: CartLine[]; phone: string; name: string; address?: string; billDiscount: string; billPct?: string; extraCharge?: string; coupon: string };
 }
 
 /** Before the session info arrives (or before the points migration): no points. */
@@ -110,6 +110,7 @@ interface Draft {
   coupon: string;
   couponOff: { code: string; amount: number } | null;
   billDiscount: string;
+  billPct: string;
   extraCharge: string;
   note: string;
   heldId: string | null;
@@ -189,8 +190,14 @@ export function Register() {
   const [billDiscount, setBillDiscount] = useState("");
   // Money taken on top of the goods' price, when the agreed total is higher.
   const [extraCharge, setExtraCharge] = useState("");
-  // The "taking from customer" box: `agreeing` = the pad types into it; `agreedText` = what was typed.
-  const [agreeing, setAgreeing] = useState(false);
+  // Bill discount as a % of the goods (whole taka); "" = off. It follows the goods when items change.
+  const [billPct, setBillPct] = useState("");
+  // Which box under the total the pad types into: "pct" (% off) or "agreed" ("taking from customer").
+  const [box, setBox] = useState<"pct" | "agreed" | null>(null);
+  const agreeing = box !== null;
+  // The pad's first digit in the % box starts a new number; later ones add to it.
+  const [pctTyped, setPctTyped] = useState(false);
+  // `agreedText` = what was typed in the "taking from customer" box.
   const [agreedText, setAgreedText] = useState<string | null>(null);
   // Loyalty points the customer spends on this bill (0 = none).
   const [pointsUse, setPointsUse] = useState(0);
@@ -323,7 +330,7 @@ export function Register() {
     setSelected(key);
     setMode("qty");
     setTyped(null);
-    setAgreeing(false);
+    setBox(null);
     if (scan) setScanToast({ id: Date.now(), name, qty: (current?.quantity ?? 0) + 1 });
     const lots = ref?.kind === "lot" ? [ref.no] : [];
     const units = ref?.kind === "unit" ? [ref.no] : [];
@@ -597,15 +604,16 @@ export function Register() {
     const lineDiscounts = lines.reduce((s, l) => s + lineDiscount(l), 0);
     const couponAmount = couponOff?.amount ?? 0;
     const afterLines = Math.max(0, subtotal - lineDiscounts - couponAmount);
-    const bill = Math.min(Math.max(0, Number(billDiscount) || 0), afterLines);
-    const extra = lines.length ? Math.max(0, Number(extraCharge) || 0) : 0;
+    const pct = Math.min(100, Math.max(0, Number(billPct) || 0));
+    const bill = billPct !== "" ? Math.min(Math.round((afterLines * pct) / 100), afterLines) : Math.min(Math.max(0, Number(billDiscount) || 0), afterLines);
+    const extra = lines.length && billPct === "" ? Math.max(0, Number(extraCharge) || 0) : 0;
     const beforePoints = Math.round((afterLines - bill + extra) * 100) / 100;
     // Points come off last and don't count against the discount limit (pos_create_sale).
     const pointsMax = known ? maxRedeemable(beforePoints, known.points_balance ?? 0, loyalty) : 0;
     const points = pointsUse > 0 && pointsUse <= pointsMax ? pointsUse : 0;
     const pointsOff = Math.min(pointsValue(points, loyalty), beforePoints);
-    return { subtotal, manual: lineDiscounts + bill, goods: afterLines, extra, agreed: bill > 0 || extra > 0, beforePoints, points, pointsMax, pointsOff, total: Math.round((beforePoints - pointsOff) * 100) / 100, pieces: lines.reduce((s, l) => s + l.quantity, 0) };
-  }, [lines, couponOff, billDiscount, extraCharge, known, pointsUse, loyalty]);
+    return { subtotal, manual: lineDiscounts + bill, bill, goods: afterLines, extra, agreed: bill > 0 || extra > 0, beforePoints, points, pointsMax, pointsOff, total: Math.round((beforePoints - pointsOff) * 100) / 100, pieces: lines.reduce((s, l) => s + l.quantity, 0) };
+  }, [lines, couponOff, billDiscount, billPct, extraCharge, known, pointsUse, loyalty]);
   const overLimit = !canManage && totals.manual > (totals.subtotal * maxDiscount) / 100 + 0.001;
 
   // Stock: the newest count on this device (refreshed after each sale), else what it was when added.
@@ -616,6 +624,11 @@ export function Register() {
   // Paisa: the bill discount that makes the total a whole taka.
   const paisa = Math.round((totals.total - Math.floor(totals.total)) * 100) / 100;
   const roundOff = () => {
+    // A % discount becomes a fixed one here: the paisa is added to it.
+    if (billPct !== "") {
+      setBillPct("");
+      return setBillDiscount(String(Math.round((totals.bill + paisa) * 100) / 100));
+    }
     if (totals.extra >= paisa) return setExtraCharge(String(Math.round((totals.extra - paisa) * 100) / 100));
     setBillDiscount(String(Math.round(((Number(billDiscount) || 0) + paisa) * 100) / 100));
   };
@@ -628,8 +641,16 @@ export function Register() {
   function setAgreed(text: string) {
     const split = text === "" ? { discount: 0, extra: 0 } : agreedSplit(totals.goods, Number(text) || 0);
     setAgreedText(text);
+    setBillPct("");
     setBillDiscount(split.discount ? String(split.discount) : "");
     setExtraCharge(split.extra ? String(split.extra) : "");
+  }
+  // % off the whole bill: replaces a typed "taking from customer" amount or extra charge.
+  function setPct(text: string) {
+    setBillPct(text !== "" && Number(text) > 100 ? "100" : text);
+    setBillDiscount("");
+    setExtraCharge("");
+    setAgreedText(null);
   }
 
   function reset() {
@@ -644,8 +665,9 @@ export function Register() {
     setCoupon("");
     setCouponOff(null);
     setBillDiscount("");
+    setBillPct("");
     setExtraCharge("");
-    setAgreeing(false);
+    setBox(null);
     setAgreedText(null);
     setPointsUse(0);
     setNote("");
@@ -682,6 +704,10 @@ export function Register() {
 
   function press(key: PadKey) {
     // The first digit starts a new amount; backspace works on the amount already there.
+    if (box === "pct") {
+      setPctTyped(true);
+      return setPct(cleanAmount(applyKey(pctTyped || key === "back" ? billPct : "", key)));
+    }
     if (agreeing) return setAgreed(cleanAmount(applyKey(typedAgreed || key === "back" ? agreedShown : "", key)));
     const line = lines.find((l) => l.key === selected);
     if (!line) return;
@@ -705,7 +731,7 @@ export function Register() {
     setTyped({ key: line.key, mode, text });
   }
 
-  const snapshot = (): Draft => ({ no: orderNo, lines, selected, phone, name, address, coupon, couponOff, billDiscount, extraCharge, note, heldId });
+  const snapshot = (): Draft => ({ no: orderNo, lines, selected, phone, name, address, coupon, couponOff, billDiscount, billPct, extraCharge, note, heldId });
 
   function load(d: Draft) {
     reset();
@@ -717,6 +743,7 @@ export function Register() {
     setCoupon(d.coupon);
     setCouponOff(d.couponOff);
     setBillDiscount(d.billDiscount);
+    setBillPct(d.billPct ?? "");
     setExtraCharge(d.extraCharge);
     setNote(d.note);
     setHeldId(d.heldId);
@@ -828,7 +855,7 @@ export function Register() {
 
   async function hold() {
     if (!lines.length) return;
-    const res = await api("/api/admin/pos/held", { label: name || phone || "", payload: { lines, phone, name, address, billDiscount, extraCharge, coupon } });
+    const res = await api("/api/admin/pos/held", { label: name || phone || "", payload: { lines, phone, name, address, billDiscount, billPct, extraCharge, coupon } });
     if (!res.ok) return setError(res.error);
     if (heldId) await api(`/api/admin/pos/held?id=${heldId}`, undefined, "DELETE");
     reset();
@@ -842,6 +869,7 @@ export function Register() {
     setName(h.payload.name ?? "");
     setAddress(h.payload.address ?? "");
     setBillDiscount(h.payload.billDiscount ?? "");
+    setBillPct(h.payload.billPct ?? "");
     setExtraCharge(h.payload.extraCharge ?? "");
     setCoupon(h.payload.coupon ?? "");
     setHeldId(h.id);
@@ -938,7 +966,7 @@ export function Register() {
       customer_name: name,
       customer_address: address,
       coupon_code: couponOff ? couponOff.code : "",
-      bill_discount: Number(billDiscount) || 0,
+      bill_discount: totals.bill,
       extra_charge: totals.extra,
       points: totals.points,
       note,
@@ -1313,11 +1341,11 @@ export function Register() {
                       onSelect={() => {
                         setSelected(l.key);
                         setTyped(null);
-                        setAgreeing(false);
+                        setBox(null);
                       }}
                       onQty={(n) => {
                         setTyped(null);
-                        setAgreeing(false);
+                        setBox(null);
                         setSelected(l.key);
                         if (n < 1) return void askRemove(l);
                         setLine(l.key, { quantity: n });
@@ -1347,6 +1375,45 @@ export function Register() {
                 )}
                 {lines.length > 0 && (
                   <div className="mt-2 flex items-center gap-2 text-sm">
+                    <label htmlFor="pos-pct" className="flex-1 min-w-0 font-semibold text-on-surface">
+                      {t("shop.register.billPct")}
+                      {totals.bill > 0 && billPct !== "" && <span className="ml-1 text-xs font-normal text-text-muted tabular-nums">−{taka(totals.bill)}</span>}
+                    </label>
+                    <div className={`flex items-center h-10 w-36 rounded-md border bg-surface-card ${box === "pct" ? "border-primary ring-1 ring-primary" : billPct !== "" ? "border-primary" : "border-border-light"}`}>
+                      <input
+                        id="pos-pct"
+                        type="text"
+                        inputMode="decimal"
+                        autoComplete="off"
+                        value={billPct}
+                        placeholder="0"
+                        onFocus={(e) => {
+                          setBox("pct");
+                          setPctTyped(false);
+                          e.currentTarget.select();
+                        }}
+                        onChange={(e) => {
+                          setPctTyped(true);
+                          setPct(cleanAmount(e.target.value));
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key !== "Enter" && e.key !== "Escape") return;
+                          e.currentTarget.blur();
+                          setBox(null);
+                        }}
+                        className="w-full min-w-0 h-full bg-transparent px-1.5 text-right text-base font-bold tabular-nums text-on-surface placeholder:font-normal placeholder:text-text-muted focus:outline-none"
+                      />
+                      <span className="pr-2 text-text-muted">%</span>
+                      {billPct !== "" && (
+                        <button type="button" onClick={() => setPct("")} className="h-full px-2 text-text-muted hover:text-badge-discount" aria-label={t("shop.common.remove")}>
+                          <X className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+                {lines.length > 0 && (
+                  <div className="mt-2 flex items-center gap-2 text-sm">
                     <label htmlFor="pos-agreed" className="flex-1 min-w-0 font-semibold text-on-surface">{t("shop.register.agreed")}</label>
                     <div className={`flex items-center h-10 w-36 rounded-md border bg-surface-card ${agreeing ? "border-primary ring-1 ring-primary" : totals.agreed ? "border-primary" : "border-border-light"}`}>
                       <span className="pl-2 text-text-muted">৳</span>
@@ -1358,7 +1425,7 @@ export function Register() {
                         value={agreedShown}
                         placeholder={String(totals.beforePoints)}
                         onFocus={(e) => {
-                          setAgreeing(true);
+                          setBox("agreed");
                           setAgreedText(null);
                           e.currentTarget.select();
                         }}
@@ -1366,7 +1433,7 @@ export function Register() {
                         onKeyDown={(e) => {
                           if (e.key !== "Enter" && e.key !== "Escape") return;
                           e.currentTarget.blur();
-                          setAgreeing(false);
+                          setBox(null);
                         }}
                         className="w-full min-w-0 h-full bg-transparent px-1.5 text-right text-base font-bold tabular-nums text-on-surface placeholder:font-normal placeholder:text-text-muted focus:outline-none"
                       />
@@ -1401,19 +1468,19 @@ export function Register() {
                 <button type="button" onClick={() => void hold()} disabled={!lines.length} className="ml-auto h-10 w-11 rounded-md border border-border-light bg-surface-subtle text-on-surface hover:bg-surface-container disabled:opacity-40 flex items-center justify-center" title={t("shop.pos.hold")} aria-label={t("shop.pos.hold")}>
                   <Upload className="w-4 h-4" />
                 </button>
-                <button type="button" onClick={() => setPopup("more")} className={`h-10 w-11 rounded-md border flex items-center justify-center ${couponOff || Number(billDiscount) > 0 ? "border-primary bg-primary/10" : "border-border-light bg-surface-subtle hover:bg-surface-container"} text-on-surface`} title={t("shop.register.more")} aria-label={t("shop.register.more")}>
+                <button type="button" onClick={() => setPopup("more")} className={`h-10 w-11 rounded-md border flex items-center justify-center ${couponOff || totals.bill > 0 ? "border-primary bg-primary/10" : "border-border-light bg-surface-subtle hover:bg-surface-container"} text-on-surface`} title={t("shop.register.more")} aria-label={t("shop.register.more")}>
                   <EllipsisVertical className="w-4 h-4" />
                 </button>
               </div>
 
               <OrderPad
                 onKey={press}
-                onSign={() => (agreeing ? setAgreed("") : selectedLine && removeLine(selectedLine.key))}
+                onSign={() => (box === "pct" ? setPct("") : agreeing ? setAgreed("") : selectedLine && removeLine(selectedLine.key))}
                 mode={agreeing ? null : mode}
                 setMode={(m) => {
                   setMode(m);
                   setTyped(null);
-                  setAgreeing(false);
+                  setBox(null);
                 }}
                 disabled={agreeing ? !lines.length : !selectedLine}
                 labels={{ qty: t("shop.common.qty"), price: t("shop.register.price"), sign: agreeing ? t("shop.common.remove") : t("shop.register.removeLine") }}
@@ -1727,7 +1794,12 @@ export function Register() {
             <label className="text-sm font-semibold flex flex-col gap-1">
               {t("shop.pos.billDiscount")}
               <span className="flex gap-2">
-                <input value={billDiscount} onChange={(e) => setBillDiscount(e.target.value)} className={`${field} font-normal flex-1`} inputMode="decimal" />
+                <input
+                  value={billPct !== "" ? String(totals.bill) : billDiscount}
+                  onChange={(e) => {
+                    setBillPct("");
+                    setBillDiscount(e.target.value);
+                  }} className={`${field} font-normal flex-1`} inputMode="decimal" />
                 {paisa > 0 && (
                   <button type="button" className={btnGhost} onClick={roundOff} title={t("shop.register.roundOffHint")}>
                     <Coins className="w-4 h-4" /> {t("shop.register.roundOff", { amount: taka(paisa) })}

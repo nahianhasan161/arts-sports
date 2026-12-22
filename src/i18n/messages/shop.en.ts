@@ -138,6 +138,7 @@ export const shopEn = {
     overStock: "Not enough stock, lower the pieces first: {items}",
     onlyLeft: "only {n} in stock",
     removeAsk: "Remove this item from the bill?",
+    billPct: "Discount on total %",
     agreed: "Taking from customer",
     roundOff: "Drop paisa −{amount}",
     roundOffHint: "Adds the paisa to the bill discount so the total is a whole taka",

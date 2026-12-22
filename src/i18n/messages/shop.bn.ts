@@ -139,6 +139,7 @@ export const shopBn: Widen<typeof shopEn> = {
     overStock: "স্টকে এত নেই, আগে পিস কমান: {items}",
     onlyLeft: "স্টকে আছে মাত্র {n}টি",
     removeAsk: "এই পণ্যটি বিল থেকে মুছবেন?",
+    billPct: "মোটের উপর ছাড় %",
     agreed: "কাস্টমার থেকে রাখছি",
     roundOff: "পয়সা বাদ −{amount}",
     roundOffHint: "পয়সাটুকু বিল ছাড়ে যোগ হবে, মোট টাকা পূর্ণ সংখ্যা হবে",
