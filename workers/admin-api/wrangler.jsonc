@@ -15,7 +15,11 @@
   // Product photos, media library and design uploads go to R2 through this binding
   // instead of the S3 API (src/lib/media/r2-binding.ts). Used only when MEDIA_BUCKET
   // equals the env's R2_BUCKET. Bindings and vars are not inherited by env.dev.
-  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "arts" }],
+  // BACKUPS: private, encrypted database backups (docs/backup.md). Live site only.
+  "r2_buckets": [
+    { "binding": "MEDIA", "bucket_name": "arts" },
+    { "binding": "BACKUPS", "bucket_name": "artssports-backups" }
+  ],
   "vars": { "MEDIA_BUCKET": "arts" },
   // Workers AI (AI writer, alt text, print-file tools), same as the site Worker.
   "ai": { "binding": "AI" },
