@@ -2,7 +2,7 @@
 # ("Back up now"). What it does: scripts/backup-db.sh. How to restore and the
 # one-time setup: docs/backup.md.
 #
-# The encrypted file goes to the private R2 bucket artssports-backups:
+# The file goes to the private R2 bucket artssports-backups:
 #   daily/    deleted after 30 days by the bucket's own lifecycle rule
 #   monthly/  the last backup of each month, kept
 # This repository is public: no artifacts, nothing about the data in the log.
@@ -29,30 +29,32 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check secrets
+      # SUPABASE_ACCESS_TOKEN is taken out of the site's env file; nothing else
+      # from it reaches the script. BACKUP_PASSPHRASE is optional: when the
+      # secret exists, the file is encrypted with it.
+      - name: Dump and restore test
         env:
-          A: ${{ secrets.BACKUP_DB_PASSWORD }}
-          B: ${{ secrets.BACKUP_PASSPHRASE }}
-        run: |
-          [ -n "$A" ] && [ -n "$B" ] || { echo "::error::Set BACKUP_DB_PASSWORD and BACKUP_PASSPHRASE (docs/backup.md)"; exit 1; }
-
-      - name: Dump, restore test, encrypt
-        env:
-          BACKUP_DB_PASSWORD: ${{ secrets.BACKUP_DB_PASSWORD }}
+          APP_ENV: ${{ secrets.APP_ENV }}
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
-        run: bash scripts/backup-db.sh "$RUNNER_TEMP/backup.enc"
+        run: |
+          token=$(printf '%s\n' "$APP_ENV" | tr -d '\r' | sed -nE "s/^[[:space:]]*(export[[:space:]]+)?SUPABASE_ACCESS_TOKEN[[:space:]]*=[[:space:]]*[\"']?([A-Za-z0-9_]+).*/\2/p" | tail -1)
+          unset APP_ENV
+          [ -n "$token" ] || { echo "::error::SUPABASE_ACCESS_TOKEN is not in APP_ENV (docs/backup.md)"; exit 1; }
+          echo "::add-mask::$token"
+          SUPABASE_ACCESS_TOKEN="$token" bash scripts/backup-db.sh "$RUNNER_TEMP/backup"
 
       - name: Store
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          EXT: ${{ secrets.BACKUP_PASSPHRASE != '' && 'dump.enc' || 'dump' }}
         run: |
           export TZ=Asia/Dhaka
           day=$(date +%Y-%m-%d_%H%M); month=$(date +%Y-%m)
-          for key in "daily/$day.dump.enc" "monthly/$month.dump.enc"; do
-            npx --yes wrangler@4.158.0 r2 object put "artssports-backups/$key" --file "$RUNNER_TEMP/backup.enc" --content-type application/octet-stream --remote
+          for key in "daily/$day.$EXT" "monthly/$month.$EXT"; do
+            npx --yes wrangler@4.158.0 r2 object put "artssports-backups/$key" --file "$RUNNER_TEMP/backup" --content-type application/octet-stream --remote
           done
 
       - name: Remove files
         if: always()
-        run: rm -f "$RUNNER_TEMP/backup.enc"
+        run: rm -f "$RUNNER_TEMP/backup"

@@ -5,7 +5,7 @@ import { api } from "@/components/admin/pos/api";
 
 export type BackupFile = { key: string; size: number; at: string };
 type Run = { status: string; conclusion: string | null; created_at: string; url: string };
-type Data = { ready: boolean; files: BackupFile[]; runs: Run[]; late: boolean };
+type Data = { ready: boolean; files: BackupFile[]; runs: Run[]; owner: boolean; late: boolean };
 
 /** One a night: a day and a half without a new file means a night was missed. */
 const LATE_MS = 36 * 3600_000;

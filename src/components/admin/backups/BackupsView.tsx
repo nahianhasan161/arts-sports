@@ -7,7 +7,7 @@ import { api, btnGhost, btnPrimary, card } from "@/components/admin/pos/api";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBackups, type BackupFile } from "./use-backups";
 
-/** Admin → Backup. The files are encrypted; opening and restoring one: docs/backup.md. */
+/** Admin → Backup. Downloads are for the owner only. Opening and restoring a file: docs/backup.md. */
 export function BackupsView() {
   const { t, locale } = useT();
   const { data, error, load } = useBackups();
@@ -55,10 +55,12 @@ export function BackupsView() {
               <span>
                 {when(f.at)} <span className="text-text-muted">· {size(f.size)}</span>
               </span>
-              <a href={`/api/admin/backups?file=${encodeURIComponent(f.key)}`} download className={btnGhost}>
-                <Download className="h-4 w-4" />
-                {t("admin.backups.download")}
-              </a>
+              {data.owner && (
+                <a href={`/api/admin/backups?file=${encodeURIComponent(f.key)}`} download className={btnGhost}>
+                  <Download className="h-4 w-4" />
+                  {t("admin.backups.download")}
+                </a>
+              )}
             </li>
           ))}
         </ul>
@@ -93,7 +95,7 @@ export function BackupsView() {
       </section>
       {list(t("admin.backups.daily"), t("admin.backups.dailyNote"), data.files.filter((f) => f.key.startsWith("daily/")))}
       {list(t("admin.backups.monthly"), t("admin.backups.monthlyNote"), data.files.filter((f) => f.key.startsWith("monthly/")))}
-      <p className="text-xs text-text-muted">{t("admin.backups.locked")}</p>
+      <p className="text-xs text-text-muted">{t(data.owner ? "admin.backups.care" : "admin.backups.ownerOnly")}</p>
     </div>
   );
 }

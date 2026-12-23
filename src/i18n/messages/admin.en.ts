@@ -357,7 +357,8 @@ export const adminEn = {
     dailyNote: "Deleted by themselves after 30 days.",
     monthly: "Monthly backups",
     monthlyNote: "The last one of each month, kept.",
-    locked: "The files are locked. Opening one needs the backup password; without it no backup can be opened.",
+    care: "A file holds every customer's name, phone and sales, and has no password. Do not send it to anyone.",
+    ownerOnly: "Only the owner can download.",
     notHere: "Backups are not switched on for this site.",
   },
   usage: {
