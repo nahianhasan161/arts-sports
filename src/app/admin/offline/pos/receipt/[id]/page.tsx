@@ -120,7 +120,7 @@ export default function ReceiptPage() {
           ))}
         </dl>
       </div>
-      {waiting && <p className="mt-1 border border-black px-1.5 py-0.5 font-semibold">{t("shop.due.waiting")}{sale.note ? `: ${sale.note}` : ""}</p>}
+      {waiting && <p className="mt-1 border border-black px-1.5 py-0.5 font-semibold">{t(data.to_bring?.length ? "shop.due.preorder" : "shop.due.waiting")}{sale.note ? `: ${sale.note}` : ""}</p>}
       <Lines className="text-center mt-2" text={rs.footer || t("shop.receipt.thanks")} />
     </div>
   );
@@ -219,7 +219,7 @@ export default function ReceiptPage() {
         </dl>
       </div>
 
-      {waiting && <p className="mt-3 border border-black px-2 py-1 font-semibold">{t("shop.due.waiting")}{sale.note ? `: ${sale.note}` : ""}</p>}
+      {waiting && <p className="mt-3 border border-black px-2 py-1 font-semibold">{t(data.to_bring?.length ? "shop.due.preorder" : "shop.due.waiting")}{sale.note ? `: ${sale.note}` : ""}</p>}
       <div className="grid grid-cols-2 gap-16 mt-14">
         <p className="border-t border-black pt-1 text-center">{t("shop.invoice.customerSign")}</p>
         <p className="border-t border-black pt-1 text-center">{t("shop.invoice.shopSign")}</p>

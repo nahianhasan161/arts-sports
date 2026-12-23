@@ -8,7 +8,7 @@ export interface PosVariant {
   sku: string | null;
   barcode: string | null;
   available: number;
-  /** Not for sale here: what a supplier has and in how many days it can come. */
+  /** Not in the shop: what a supplier has and in how many days it can come (sold as a pre-order). */
   bring?: SupplierHas;
 }
 
@@ -140,6 +140,8 @@ export interface SaleDetail {
     line_total: number;
     returned_quantity: number;
   }[];
+  /** Pre-ordered pieces of this bill still at a supplier (20261224100000). */
+  to_bring?: { sale_item_id: string; quantity: number }[];
   payments: { id: string; type: "charge" | "refund"; method: string; amount: number; reference: string | null; created_at: string }[];
   returns: {
     id: string;

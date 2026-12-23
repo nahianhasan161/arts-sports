@@ -301,6 +301,7 @@ export function OrdersView({ canManage, dueOf = "", onCopy }: { canManage: boole
                 <DueBox
                   key={`${detail.sale.id}:${detail.sale.due_amount}:${detail.sale.pickup_status}`}
                   sale={detail.sale}
+                  detail={detail}
                   onDone={(text) => {
                     setMsg({ ok: true, text });
                     void open(detail.sale.id);

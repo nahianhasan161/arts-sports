@@ -35,8 +35,11 @@ export async function supplierStockOf(db: SupabaseClient, variantIds: string[]):
 /** "Bring this from that supplier", one row per supplier of an order line. */
 export interface OrderSupply {
   id: string;
-  order_id: string;
-  order_item_id: string;
+  /** Website order; null on a pre-order made at the register. */
+  order_id: string | null;
+  order_item_id: string | null;
+  /** The register's bill (20261224100000), only on the "open" list. */
+  pos_sale_id?: string | null;
   variant_id: string | null;
   supplier_id: string | null;
   supplier: string;
@@ -50,13 +53,17 @@ export interface OrderSupply {
 /** The supplier lines of these orders, or every open one. Empty before the SQL. */
 export async function orderSupply(db: SupabaseClient, by: { orderIds: string[] } | "open"): Promise<OrderSupply[]> {
   if (by !== "open" && !by.orderIds.length) return [];
-  let query = db
-    .from("order_supply")
-    .select("id, order_id, order_item_id, variant_id, supplier_id, quantity, unit_cost, status, created_at, suppliers(name, lead_days)")
-    .order("created_at")
-    .limit(1000);
-  query = by === "open" ? query.eq("status", "to_bring") : query.in("order_id", by.orderIds);
-  const { data, error } = await query;
+  const read = (more: string) => {
+    const query = db
+      .from("order_supply")
+      .select(`id, order_id, order_item_id, variant_id, supplier_id, quantity, unit_cost, status, created_at, suppliers(name, lead_days)${more}`)
+      .order("created_at")
+      .limit(1000);
+    return by === "open" ? query.eq("status", "to_bring") : query.in("order_id", by.orderIds);
+  };
+  let { data, error } = await read(by === "open" ? ", pos_sale_id" : "");
+  // Before 20261224100000: website orders only.
+  if (error && /pos_sale_id/.test(error.message)) ({ data, error } = await read(""));
   if (error) {
     if (/order_supply/.test(error.message) && /does not exist|schema cache|Could not find/i.test(error.message)) return [];
     throw new Error(error.message);

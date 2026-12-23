@@ -133,6 +133,7 @@ export function BillRecord({ id }: { id: string }) {
             <DueBox
               key={`${s.due_amount}:${s.pickup_status}`}
               sale={s}
+              detail={detail}
               onDone={(text) => {
                 setNotice(text);
                 void load();

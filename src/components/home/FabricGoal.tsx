@@ -1,18 +1,20 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Ball } from "@/components/football/Ball";
 import { formatMoney, localized } from "@/i18n";
 import { useT } from "@/i18n/client";
+import { fabricPicture } from "@/lib/custom-jersey/fabric-pictures";
 import { lowestPrice } from "@/lib/custom-jersey/pricing";
 import type { Fabric } from "@/lib/custom-jersey/types";
 import "./fabric-goal.css";
 
 /**
- * The fabrics of the order form as jerseys hung on the crossbar of a goal: each
- * shirt is drawn in the weave of its fabric (or filled with the shop's photo of
- * it), with the name and the price where a player's name and number go, and the
- * description on the label below. Looks and motion: fabric-goal.css.
+ * Every fabric of the order form as a jersey hung on the crossbar of a goal: each
+ * shirt has the weave of its fabric (or the shop's photo of it), with the name and
+ * the price where a player's name and number go, and the price group with a short
+ * description on the label below. The close-ups load when the goal comes near the
+ * screen; until then a simple drawn weave stands in. Looks and motion: fabric-goal.css.
  */
 
 const SHIRT = "M70 8L40 18Q24 23 17 40L2 88Q1 92 5 94L33 104Q37 105 38 101L43 84V204Q43 210 49 210.500Q100 216 151 210.500Q157 210 157 204V84L162 101Q163 105 167 104L195 94Q199 92 198 88L183 40Q176 23 160 18L130 8Q100 22 70 8Z";
@@ -79,7 +81,8 @@ function Cloth({ weave, id }: { weave: Weave; id: string }) {
   }
 }
 
-function Shirt({ fabric, id, colour }: { fabric: Fabric; id: string; colour: string }) {
+function Shirt({ fabric, id, colour, near }: { fabric: Fabric; id: string; colour: string; near: boolean }) {
+  const picture = near ? fabricPicture(fabric) : null;
   return (
     <svg viewBox="0 0 200 216" className="as-fg-shirt" aria-hidden focusable="false">
       <defs>
@@ -95,6 +98,9 @@ function Shirt({ fabric, id, colour }: { fabric: Fabric; id: string; colour: str
             <image href={fabric.image_url} width="200" height="216" preserveAspectRatio="xMidYMid slice" />
             <path d="M43 50h114v96H43z" fill="rgb(8 14 20 / 0.82)" />
           </>
+        ) : picture ? (
+          // White cloth, multiplied onto the shirt's colour.
+          <image href={picture.thumb} width="200" height="216" preserveAspectRatio="xMidYMid slice" className="as-fg-weave" />
         ) : (
           <path d={SHIRT} fill={`url(#${id}-w)`} />
         )}
@@ -166,20 +172,29 @@ export function FabricGoal({ fabrics }: { fabrics: Fabric[] }) {
   const { t, locale } = useT();
   const num = (n: number) => new Intl.NumberFormat(locale === "bn" ? "bn-BD" : "en-IN").format(n);
   const cols = columns(fabrics.length);
+  const box = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    if (!box.current) return;
+    const seen = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && setNear(true), { rootMargin: "600px" });
+    seen.observe(box.current);
+    return () => seen.disconnect();
+  }, []);
   const layout = { "--cols": cols, "--rows": Math.ceil(fabrics.length / cols), "--rows-sm": Math.ceil(fabrics.length / 2) } as CSSProperties;
   return (
-    <div className="as-fg">
+    <div className="as-fg" ref={box}>
       <ul style={layout}>
         {fabrics.map((f, i) => {
           const row = f as unknown as Record<string, unknown>;
           const name = localized(row, "name", locale);
+          const own = localized(row, "description", locale);
           const low = lowestPrice(f);
           const price = formatMoney(f.price_per_piece, locale);
           return (
             <li key={f.id}>
               <div className="as-fg-kit">
                 <Hanger />
-                <Shirt fabric={f} id={`fg${i}`} colour={COLOURS[i % COLOURS.length]} />
+                <Shirt fabric={f} id={`fg${i}`} colour={COLOURS[i % COLOURS.length]} near={near} />
                 <div className="as-fg-back">
                   <h3 data-long={name.length > 15 || undefined}>{name}</h3>
                   <p data-long={price.length > 5 || undefined}>{price}</p>
@@ -187,7 +202,12 @@ export function FabricGoal({ fabrics }: { fabrics: Fabric[] }) {
                   {low.from > 1 && <small>{t("home.fabric.unitQty", { n: num(low.from), price: formatMoney(low.price, locale) })}</small>}
                 </div>
               </div>
-              <p className="as-fg-label">{localized(row, "description", locale) || (f.category ? t(`customJersey.fabric.cat.${f.category}.text`) : "")}</p>
+              {(own || f.category) && (
+                <p className="as-fg-label">
+                  {f.category && <b>{t(`customJersey.fabric.cat.${f.category}.name`)}</b>}
+                  <span>{own || (f.category && t(`customJersey.fabric.cat.${f.category}.text`))}</span>
+                </p>
+              )}
             </li>
           );
         })}

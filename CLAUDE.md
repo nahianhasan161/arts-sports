@@ -159,7 +159,7 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
   toggle `api/admin/products/[productId]/track-units`. SQL `20261129100000_stock_lots_units.sql` (applied live 2026-11-29). Plain products (no colour/size) and online orders are not lot-tracked.
 - Supplier stock on the website (2026-12-10, SQL `20261210100000_supplier_stock_online.sql`, applied live 2026-12-10): `stock` = ours, `online_stock`/`online_sizes` = ours
   free + suppliers' (triggers). Storefront reads must use `lib/services/online-stock.ts`; admin shows the two apart (`lib/pos/supplier-stock.ts`). Order lines that
-  wait for a supplier = `order_supply`, handled in Stock → "To bring" (`components/admin/inventory/ToBring.tsx`, API `api/admin/stock/to-bring`).
+  wait for a supplier = `order_supply` (website orders, and the register's pre-orders via `pos_sale_id`, SQL `20261224100000`), handled in Stock → "To bring" (`components/admin/inventory/ToBring.tsx`, API `api/admin/stock/to-bring`).
   Supplier's Google Sheet: `components/admin/inventory/SupplierSheet.tsx` (link rows / add products) + automatic check every 6 h
   (`lib/pos/supplier-sheet-sync.ts`, cron of the shop API Worker, last result in `supplier_sheet_checks`).
 - Jersey kits = sub-categories of Jersey (`home`, `away`, `3rd-kit`); sleeve = catalogue term type `sleeve` (`half`/`full`), shop filter `?sleeve=`. A new `/shop` key goes in

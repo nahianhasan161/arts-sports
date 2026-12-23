@@ -58,10 +58,9 @@ export default async function HomePage() {
     categoryHref("jersey"),
     categoryHref("t-shirt"),
   ]);
-  // The first two fabrics of every price group; before the groups exist, the ones the shop has described.
-  const grouped = FABRIC_CATEGORIES.flatMap((c) => fabrics.filter((f) => f.category === c).slice(0, 2));
-  const shown = grouped.length > 0 ? grouped : fabrics.filter((f) => f.description_bn || f.description_en);
-
+  // Every fabric of the order form, by price group (owner, 2026-12-24: with two per group shoppers thought the others were missing).
+  const grouped = FABRIC_CATEGORIES.flatMap((c) => fabrics.filter((f) => f.category === c));
+  const shown = [...grouped, ...fabrics.filter((f) => !grouped.includes(f))];
 
   return (
     <div className="flex flex-col w-full pb-24">

@@ -27,6 +27,7 @@
 .as-fg li:last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; width: 50%; }
 .as-fg-kit { position: relative; container-type: inline-size; width: 100%; max-width: 250px; margin: 0 auto; transform-origin: 50% -22px; }
 .as-fg-shirt { display: block; width: 100%; aspect-ratio: 200 / 216; overflow: visible; filter: drop-shadow(0 8px 7px rgb(0 0 0 / 0.4)); }
+.as-fg-weave { mix-blend-mode: multiply; }
 .as-fg-hanger { position: absolute; left: 50%; top: -35px; width: 84px; height: 46px; margin-left: -42px; overflow: visible; }
 
 /* Name and number on the back of the shirt. */
@@ -40,6 +41,7 @@
 /* The sewn-in label. */
 .as-fg-label { position: relative; flex: 1; width: calc(100% - 12px); max-width: 220px; margin: 12px auto 0; padding: 14px 10px 10px; border-radius: 3px; background: #fbf8ef; color: #2b2a24; box-shadow: 0 5px 10px -4px rgb(0 0 0 / 0.5); font-size: 0.8125rem; line-height: 1.45; text-align: center; text-wrap: pretty; overflow-wrap: anywhere; }
 .as-fg-label::before { content: ""; position: absolute; inset: 5px 8px auto; border-top: 2px dashed #b5162b; }
+.as-fg-label b { display: block; color: #a01327; }
 
 /* Goal line and grass, with the training gear on it. */
 .as-fg-gear { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; height: 64px; padding: 0 28px 18px; overflow: hidden; background: linear-gradient(#fff, #fff) 0 22px / 100% 4px no-repeat, repeating-linear-gradient(90deg, #17783f 0 48px, #136a36 48px 96px); }
@@ -56,6 +58,10 @@
   .as-fg-gear { padding-inline: 48px; }
 }
 @media (max-width: 639px) {
+  /* Twelve shirts, two in a row: the price group is enough on the label. */
+  .as-fg li { padding-bottom: 14px; }
+  .as-fg-label { flex: none; margin-top: 8px; padding: 11px 6px 6px; }
+  .as-fg-label b + span { display: none; }
   .as-fg-gear { padding-inline: 18px; }
   .as-fg-gear svg:nth-child(2) { display: none; }
 }

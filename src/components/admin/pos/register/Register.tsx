@@ -11,12 +11,13 @@ import { ScrollRow } from "@/components/ui/ScrollRow";
 import { useT } from "@/i18n/client";
 import { useConfirm } from "@/components/ui/confirm";
 import PageSkeleton, { SkeletonRows, SkeletonTiles } from "@/components/ui/PageSkeleton";
-import { agreedSplit, lineDiscount, payNow, taka, type CartLine, type PayRow, type PosProduct, type PosVariant, type SaleDetail } from "@/lib/pos/types";
+import { agreedSplit, lineDiscount, payNow, taka, type CartLine, type PayRow, type PosProduct, type PosVariant, type SaleDetail, type SupplierHas } from "@/lib/pos/types";
 import { OFFLINE, REGISTER } from "@/components/admin/nav";
 import { LanguageToggle } from "@/components/layout/Preferences";
 import { api, btnGhost, btnPrimary, dateTime, field } from "../api";
 import { CameraScan } from "../CameraScan";
 import { DayTab, LastCloseButton, type SessionInfo } from "../DayTab";
+import { CategoryTile, categoryPictures } from "./CategoryTile";
 import { CustomRegister } from "./CustomRegister";
 import { useUrlState } from "@/lib/url-state";
 import { Dialog, OrderPad, SwipeRow, applyKey, cleanAmount, type OrderMode, type PadKey } from "./parts";
@@ -67,6 +68,8 @@ interface Done {
   change_due: number;
   due_amount?: number;
   pickup_status?: string;
+  /** Has pieces a supplier must bring first. */
+  preorder?: boolean;
   points_used?: number;
   points_earned?: number;
   points_balance?: number | null;
@@ -122,7 +125,7 @@ interface Draft {
   heldId: string | null;
 }
 
-/** "Can bring in 1 day", next to "Supplier Stock". Information for staff; the register sells only what is in the shop. */
+/** "Can bring in 1 day", next to "Supplier Stock". Such a piece is sold as a pre-order: advance now, handed over later. */
 const bringText = (t: ReturnType<typeof useT>["t"], days: number) => (days > 0 ? t("shop.register.bring", { d: days }) : t("shop.register.bringToday"));
 
 /**
@@ -313,6 +316,7 @@ export function Register() {
   const products = localAll ? localAll.slice(0, localView.count || 60) : serverProducts;
   const hasMore = localAll ? localAll.length > (localView.count || 60) : serverHasMore;
   const categories = catalog ? catalog.categories : serverCategories;
+  const catPictures = useMemo(() => categoryPictures(categories, index), [categories, index]);
   const catsHasMore = catalog ? false : serverCatsHasMore;
 
   /**
@@ -326,8 +330,9 @@ export function Register() {
     setError(null);
     setCouponOff(null);
     setPicking(null);
-    // Nothing on the shelf: not for sale (scans land here too). Ask for the newest count.
-    if (v.available <= 0) {
+    // Nothing on the shelf: only a pre-order of a supplier's piece, picked by hand. A scanned
+    // piece is in the shop, so there the count is wrong. Ask for the newest count.
+    if (v.available <= 0 && (scan || !v.bring || p.track_units)) {
       setError(`${name}: ${v.bring ? `${t("shop.register.supplierStock", { n: v.bring.n })} (${bringText(t, v.bring.days)})` : t("shop.register.soldOut")}`);
       void loadStock(showroomId);
       return;
@@ -636,8 +641,14 @@ export function Register() {
   // Stock: the newest count on this device (refreshed after each sale), else what it was when added.
   const liveStock = useMemo(() => (index ? new Map<string, number>(index.all.flatMap((p) => p.variants.map((v): [string, number] => [`${p.product_id}:${v.variant_id ?? ""}`, v.available]))) : null), [index]);
   const stockOf = (l: CartLine) => liveStock?.get(l.key) ?? l.available;
-  const overStock = lines.filter((l) => l.quantity > stockOf(l));
-  const stockBlock = overStock.length ? t("shop.register.overStock", { items: overStock.map((l) => `${l.title}${l.label ? ` (${l.label})` : ""}: ${stockOf(l)}`).join(", ") }) : null;
+  // Pre-order: what the shelf does not have comes from a supplier. Pieces with their own number must be here to be scanned.
+  const liveBring = useMemo(() => new Map((index?.all ?? []).flatMap((p) => p.variants.flatMap((v): [string, SupplierHas][] => (v.bring ? [[`${p.product_id}:${v.variant_id ?? ""}`, v.bring]] : [])))), [index]);
+  const bringOf = (l: CartLine) => (l.track ? undefined : liveBring.get(l.key));
+  const overStock = lines.filter((l) => l.quantity > stockOf(l) + (bringOf(l)?.n ?? 0));
+  const preorder = lines.some((l) => l.quantity > stockOf(l));
+  // Pre-ordered goods are always collected later.
+  const collectLater = later || preorder;
+  const stockBlock = overStock.length ? t("shop.register.overStock", { items: overStock.map((l) => `${l.title}${l.label ? ` (${l.label})` : ""}: ${stockOf(l) + (bringOf(l)?.n ?? 0)}`).join(", ") }) : null;
   // Paisa: the bill discount that makes the total a whole taka.
   const paisa = Math.round((totals.total - Math.floor(totals.total)) * 100) / 100;
   const roundOff = () => {
@@ -993,7 +1004,7 @@ export function Register() {
     if (overLimit) return setError(t("shop.pos.discountLimit", { percent: maxDiscount }));
     if (pay.over) return setPayFolded(false); // PayBox already says why
     // A due or kept goods must have a name on it.
-    if ((pay.due > 0 || later) && !phone.trim() && !name.trim()) {
+    if ((pay.due > 0 || collectLater) && !phone.trim() && !name.trim()) {
       setCustError(t(pay.due > 0 ? "shop.register.dueNeedsCustomer" : "shop.register.laterNeedsCustomer"));
       return setPopup("customer");
     }
@@ -1007,7 +1018,8 @@ export function Register() {
       items: lines.map((l) => ({ product_id: l.product_id, variant_id: l.variant_id, quantity: l.quantity, discount: lineDiscount(l), label: l.label, lot_nos: l.lot_nos, unit_nos: l.unit_nos })),
       payments: pays.map((p, i) => ({ method: p.method, amount: pay.amounts[i], reference: p.reference })),
       allow_due: pay.due > 0,
-      pickup_later: later,
+      pickup_later: collectLater,
+      allow_supplier: preorder,
       customer_phone: phone,
       customer_name: name,
       customer_address: address,
@@ -1020,7 +1032,7 @@ export function Register() {
     });
     setBusy(false);
     if (!res.ok) return setError(res.error);
-    setDone(res.data);
+    setDone({ ...res.data, preorder });
     void loadHeld();
     // Stock on the cards has changed.
     void loadStock(showroomId);
@@ -1320,6 +1332,7 @@ export function Register() {
                       key={l.key}
                       line={l}
                       stock={stockOf(l)}
+                      bring={bringOf(l)}
                       active={l.key === selected && !inBox}
                       open={swiped === l.key}
                       setOpen={(on) => setSwiped(on ? l.key : null)}
@@ -1481,8 +1494,8 @@ export function Register() {
                 <button type="button" onClick={() => setPopup("note")} className={`h-10 px-3 rounded-md border text-sm ${note ? "border-primary bg-primary/10 font-semibold" : "border-border-light bg-surface-subtle hover:bg-surface-container"} text-on-surface`}>
                   {t("shop.common.note")}
                 </button>
-                <button type="button" onClick={() => setLater(!later)} aria-pressed={later} title={t("shop.register.laterHint")} className={`h-10 px-3 rounded-md border text-sm truncate flex items-center gap-1.5 ${later ? "border-accent-gold bg-accent-gold/20 font-semibold" : "border-border-light bg-surface-subtle hover:bg-surface-container"} text-on-surface`}>
-                  {later && <Check className="w-4 h-4 flex-shrink-0" />} {t("shop.register.later")}
+                <button type="button" onClick={() => !preorder && setLater(!later)} aria-pressed={collectLater} title={t(preorder ? "shop.register.preorderHint" : "shop.register.laterHint")} className={`h-10 px-3 rounded-md border text-sm truncate flex items-center gap-1.5 ${collectLater ? "border-accent-gold bg-accent-gold/20 font-semibold" : "border-border-light bg-surface-subtle hover:bg-surface-container"} text-on-surface`}>
+                  {collectLater && <Check className="w-4 h-4 flex-shrink-0" />} {t("shop.register.later")}
                 </button>
                 <button type="button" onClick={() => setPadFolded(!padFolded)} aria-pressed={!padFolded} title={t(padFolded ? "shop.register.showPad" : "shop.register.hidePad")} aria-label={t(padFolded ? "shop.register.showPad" : "shop.register.hidePad")} className={`ml-auto flex-shrink-0 h-10 w-11 rounded-md border flex items-center justify-center text-on-surface ${padFolded ? "border-border-light bg-surface-subtle hover:bg-surface-container" : "border-primary bg-primary/10"}`}>
                   <Grid3x3 className="w-4 h-4" />
@@ -1529,21 +1542,15 @@ export function Register() {
               {!q && categories.length > 0 && (
                 <ScrollRow ref={catScroll} className="mb-3">
                   {[{ id: "", name: t("shop.register.all") }, ...categories].map((c) => (
-                    <button key={c.id} type="button" onClick={() => setCategory(c.id)} className={`relative shrink-0 snap-start min-w-[10rem] h-16 px-4 rounded-md text-sm font-medium text-on-surface transition overflow-hidden flex items-center gap-2 ${category === c.id ? "bg-accent-gold/70 ring-2 ring-accent-gold" : "bg-accent-gold/30 hover:bg-accent-gold/45"}`}>
-                      {"image" in c && c.image ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={thumbUrl(c.image)} onError={(e) => { const img = e.currentTarget; if (img.dataset.fallback || !c.image) return; img.dataset.fallback = "1"; img.src = c.image; }} alt="" loading="lazy" className="w-12 h-12 rounded object-cover flex-shrink-0" />
-                      ) : null}
-                      <span className="flex-1 text-center">{c.name}</span>
-                    </button>
+                    <CategoryTile key={c.id} name={c.name} active={category === c.id} onClick={() => setCategory(c.id)} picture={catPictures.get(c.id)} />
                   ))}
                   {canAdd && !catsHasMore && !loadingCats && (
-                    <button type="button" onClick={() => openAdd("category")} className="shrink-0 snap-start min-w-[6rem] h-16 rounded-md border-2 border-dashed border-accent-gold/60 text-accent-gold hover:bg-accent-gold/10 flex items-center justify-center" title={t("shop.register.saveCategory")} aria-label={t("shop.register.saveCategory")}>
+                    <button type="button" onClick={() => openAdd("category")} className="shrink-0 snap-start w-[6.75rem] h-[7.25rem] rounded-xl border-2 border-dashed border-accent-gold/60 text-accent-gold hover:bg-accent-gold/10 flex items-center justify-center" title={t("shop.register.saveCategory")} aria-label={t("shop.register.saveCategory")}>
                       <Plus className="w-6 h-6" />
                     </button>
                   )}
-                  {loadingCats && Array.from({ length: 3 }).map((_, i) => <span key={`cs${i}`} aria-hidden className="shrink-0 min-w-[10rem] h-16 rounded-md bg-surface-subtle animate-pulse" />)}
-                  {catsHasMore && <span ref={catEnd} className="shrink-0 w-px h-16" />}
+                  {loadingCats && Array.from({ length: 3 }).map((_, i) => <span key={`cs${i}`} aria-hidden className="shrink-0 w-[6.75rem] h-[7.25rem] rounded-xl bg-surface-subtle animate-pulse" />)}
+                  {catsHasMore && <span ref={catEnd} className="shrink-0 w-px h-[7.25rem]" />}
                 </ScrollRow>
               )}
               {products === null ? (
@@ -1650,7 +1657,7 @@ export function Register() {
           </p>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {picking.variants.map((v) => (
-              <button key={v.variant_id ?? "one"} type="button" disabled={v.available <= 0} onClick={() => addLine(picking, v)} title={v.sku ?? v.barcode ?? undefined} className={`rounded-xl border p-3 text-left ${v.available > 0 ? "border-border-light hover:border-accent-gold" : `border-border-light cursor-not-allowed ${v.bring ? "" : "opacity-50"}`}`}>
+              <button key={v.variant_id ?? "one"} type="button" disabled={v.available <= 0 && (!v.bring || picking.track_units)} onClick={() => addLine(picking, v)} title={v.sku ?? v.barcode ?? undefined} className={`rounded-xl border p-3 text-left ${v.available > 0 || (v.bring && !picking.track_units) ? "border-border-light hover:border-accent-gold" : `border-border-light cursor-not-allowed ${v.bring ? "" : "opacity-50"}`}`}>
                 <span className="block text-sm font-bold text-on-surface">{v.label || t("shop.common.add")}</span>
                 {v.available > 0 && <span className="block text-xs font-semibold text-green-700 dark:text-green-400">{t("shop.register.ready", { n: v.available })}</span>}
                 {v.available <= 0 && !v.bring && <span className="block text-xs text-badge-discount">{t("shop.register.soldOut")}</span>}
@@ -1746,7 +1753,7 @@ export function Register() {
             <p className="text-4xl font-bold tabular-nums">{taka(done.total)}</p>
             {done.change_due > 0 && <p className="text-lg font-semibold text-badge-discount">{t("shop.pos.changeToGive", { amount: taka(done.change_due) })}</p>}
             {(done.due_amount ?? 0) > 0 && <p className="text-lg font-semibold text-badge-discount">{t("shop.register.dueLeft", { amount: taka(done.due_amount) })}</p>}
-            {done.pickup_status === "waiting" && <p className="text-sm font-semibold text-on-surface">{t("shop.due.waiting")}</p>}
+            {done.pickup_status === "waiting" && <p className="text-sm font-semibold text-on-surface">{t(done.preorder ? "shop.due.preorder" : "shop.due.waiting")}</p>}
             {((done.due_amount ?? 0) > 0 || done.pickup_status === "waiting") && <p className="text-xs text-text-muted">{t("shop.due.findHint")}</p>}
             {(done.points_earned ?? 0) + (done.points_used ?? 0) > 0 && (
               <p className="text-sm text-text-muted">
@@ -2022,9 +2029,11 @@ export function Register() {
  * asks first) and + / − (one piece more / less). A line with more pieces
  * than the shop has is red, and Payment stays closed until it is fixed.
  */
-function BillLine({ line: l, stock, active, open, setOpen, onSelect, onQty, onRemove }: {
+function BillLine({ line: l, stock, bring, active, open, setOpen, onSelect, onQty, onRemove }: {
   line: CartLine;
   stock: number;
+  /** What a supplier has: pieces the shelf lacks are pre-ordered. */
+  bring?: SupplierHas;
   active: boolean;
   open: boolean;
   setOpen: (on: boolean) => void;
@@ -2034,7 +2043,8 @@ function BillLine({ line: l, stock, active, open, setOpen, onSelect, onQty, onRe
 }) {
   const { t } = useT();
   const off = lineDiscount(l);
-  const over = l.quantity > stock;
+  const over = l.quantity > stock + (bring?.n ?? 0);
+  const fromSupplier = over ? 0 : Math.max(0, l.quantity - stock);
   const cost = useCostPeek(l);
 
   return (
@@ -2057,7 +2067,7 @@ function BillLine({ line: l, stock, active, open, setOpen, onSelect, onQty, onRe
           <b className="whitespace-nowrap tabular-nums text-on-surface">{taka(Math.max(0, l.price * l.quantity - off))}</b>
         </span>
         {cost.detail}
-        {(l.label || off > 0 || over || l.lot_nos?.length || l.unit_nos?.length) && (
+        {(l.label || off > 0 || over || fromSupplier > 0 || l.lot_nos?.length || l.unit_nos?.length) && (
           <span className="block text-xs text-text-muted mt-0.5 pl-6">
             {l.label}
             {!!l.unit_nos?.length && (
@@ -2072,7 +2082,8 @@ function BillLine({ line: l, stock, active, open, setOpen, onSelect, onQty, onRe
                 {l.pct != null ? `${l.pct}% ` : ""}−{taka(off)} ({t("shop.register.price")} {taka(l.price)})
               </span>
             )}
-            {over && <span className="text-badge-discount font-semibold"> · {stock > 0 ? t("shop.register.onlyLeft", { n: stock }) : t("shop.register.soldOut")}</span>}
+            {over && <span className="text-badge-discount font-semibold"> · {stock + (bring?.n ?? 0) > 0 ? t("shop.register.onlyLeft", { n: stock + (bring?.n ?? 0) }) : t("shop.register.soldOut")}</span>}
+            {fromSupplier > 0 && bring && <span className="text-sky-700 dark:text-sky-400 font-semibold">{l.label && " · "}{t("shop.register.preorderLine", { n: fromSupplier })} · {bringText(t, bring.days)}</span>}
           </span>
         )}
         </span>

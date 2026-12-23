@@ -119,6 +119,11 @@ export function ProductDetailClient({ product, discountPercent, category, subCat
       ? sizeFor(startColor)
       : product.sizes.find((s) => s.stock > 0)?.size || product.sizes[0]?.size || "";
   });
+  // The fresh product (LiveProduct) may bring colours or sizes the saved page did
+  // not have, or drop the picked one: then pick again from what there is now.
+  const lostColor = product.colors.length > 0 && !product.colors.some((c) => c.name === selectedColor);
+  if (lostColor) setSelectedColor(startColor);
+  if (product.sizes.length > 0 && !product.sizes.some((s) => s.size === selectedSize)) setSelectedSize(sizeFor(lostColor ? startColor : selectedColor));
   // Pictures/videos per colour (set in the admin): the picked colour's own
   // media first, then media no colour has. Without any, every colour sees all.
   // Photos, with the videos after the main photo: the first picture still

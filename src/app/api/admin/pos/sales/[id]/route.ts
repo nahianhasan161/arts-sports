@@ -21,12 +21,14 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     if (error) return bad(explainPosError(error.message), 500);
     if (!sale) return bad("Sale not found", 404);
 
-    const [items, payments, returns, showroom, session] = await Promise.all([
+    const [items, payments, returns, showroom, session, supply] = await Promise.all([
       db.from("pos_sale_items").select("*").eq("sale_id", sale.id).order("id"),
       db.from("pos_payments").select("id, type, method, amount, reference, created_at").eq("sale_id", sale.id).order("created_at"),
       db.from("pos_returns").select("*").eq("sale_id", sale.id).order("created_at"),
       db.from("showrooms").select("name, address").eq("id", sale.showroom_id).maybeSingle(),
       sale.session_id ? db.from("pos_sessions").select("id, opened_at, closed_at, status, opened_by").eq("id", sale.session_id).maybeSingle() : Promise.resolve({ data: null }),
+      // Pre-orders come with 20261224100000; before it this only errors, and nothing is listed.
+      sale.pickup_status === "waiting" ? db.from("order_supply").select("pos_sale_item_id, quantity").eq("pos_sale_id", sale.id).eq("status", "to_bring") : Promise.resolve({ data: null }),
     ]);
     const returnRows = (returns.data ?? []) as { created_by?: string | null }[];
     const names = await staffNames(db, [sale.sold_by, session.data?.opened_by, ...returnRows.map((r) => r.created_by)]);
@@ -34,6 +36,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       sale: { ...sale, staff: sale.sold_by ? names.get(sale.sold_by) ?? "Staff" : "" },
       items: items.data ?? [],
       payments: payments.data ?? [],
+      to_bring: ((supply.data ?? []) as { pos_sale_item_id: string; quantity: number }[]).map((s) => ({ sale_item_id: s.pos_sale_item_id, quantity: Number(s.quantity) })),
       // Who took each return back (the bill's history).
       returns: returnRows.map((r) => ({ ...r, staff: r.created_by ? names.get(r.created_by) ?? "Staff" : "" })),
       showroom: showroom.data ?? null,

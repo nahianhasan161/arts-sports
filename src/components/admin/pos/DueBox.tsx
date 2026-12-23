@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { PackageCheck } from "lucide-react";
+import { PackageCheck, Truck } from "lucide-react";
 import { useT } from "@/i18n/client";
 import { PAY_METHODS, payNow, taka, type PayMethod, type SaleDetail } from "@/lib/pos/types";
 import { api } from "./api";
@@ -15,18 +15,23 @@ export const isOpenBill = (s: { status: string; due_amount?: number; pickup_stat
  * customer (reserved, racket being strung). Shown on the register's Orders
  * screen and on the bill page.
  */
-export function DueBox({ sale, onDone }: { sale: SaleDetail["sale"]; onDone: (message: string) => void }) {
+export function DueBox({ sale, detail, onDone }: { sale: SaleDetail["sale"]; detail?: Pick<SaleDetail, "items" | "to_bring">; onDone: (message: string) => void }) {
   const { t } = useT();
   const due = Number(sale.due_amount ?? 0);
   const waiting = sale.pickup_status === "waiting";
   const [method, setMethod] = useState<PayMethod>("cash");
   const [amount, setAmount] = useState("");
   const [reference, setReference] = useState("");
-  const [hand, setHand] = useState(true);
+  // Goods still at the supplier are not in hand: the tick is then for staff to set.
+  const [hand, setHand] = useState(!detail?.to_bring?.length);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (!isOpenBill(sale)) return null;
 
+  const bring = (detail?.to_bring ?? []).map((b) => {
+    const item = detail?.items.find((i) => i.id === b.sale_item_id);
+    return `${item?.title ?? ""}${item?.variant_label ? ` (${item.variant_label})` : ""} × ${b.quantity}`;
+  });
   const pay = payNow(due, [{ method, amount, reference }]);
   const handing = waiting && hand;
   const nothing = pay.paid <= 0 && !handing;
@@ -55,7 +60,7 @@ export function DueBox({ sale, onDone }: { sale: SaleDetail["sale"]; onDone: (me
   return (
     <div className="rounded-lg border border-accent-gold bg-accent-gold/10 p-3 flex flex-col gap-2 text-sm">
       <p className="flex items-baseline justify-between gap-2 font-bold text-on-surface">
-        <span>{due > 0 ? t("shop.due.left") : t("shop.due.waiting")}</span>
+        <span>{due > 0 ? t("shop.due.left") : t(bring.length ? "shop.due.waitingShort" : "shop.due.waiting")}</span>
         {due > 0 && <span className="text-lg tabular-nums text-badge-discount">{taka(due)}</span>}
       </p>
       {due > 0 && (
@@ -72,6 +77,15 @@ export function DueBox({ sale, onDone }: { sale: SaleDetail["sale"]; onDone: (me
             {method !== "cash" && <input value={reference} onChange={(e) => setReference(e.target.value.slice(0, 60))} placeholder={t("shop.pos.reference")} aria-label={t("shop.pos.reference")} className="flex-1 min-w-0 h-10 rounded-md border border-border-light bg-surface-card px-2 text-sm text-on-surface placeholder:text-text-muted focus:outline-none focus:border-primary" />}
           </div>
         </>
+      )}
+      {bring.length > 0 && (
+        <p className="flex items-start gap-1.5 text-xs text-on-surface">
+          <Truck className="w-4 h-4 flex-shrink-0 text-sky-700 dark:text-sky-400" />
+          <span>
+            <b>{t("shop.due.toBring", { items: bring.join(", ") })}</b>
+            <span className="block text-text-muted">{t("shop.due.toBringHint")}</span>
+          </span>
+        </p>
       )}
       {waiting && (
         <label className="flex items-center gap-2 text-on-surface">

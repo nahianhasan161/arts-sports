@@ -47,6 +47,7 @@ const MESSAGES: Record<string, string> = {
   payment_already_void: "That payment was already undone",
 };
 
+export const PREORDER_NOT_SET_UP = "Pre-orders are not set up yet: the migration 20261224100000_pos_preorder.sql has not been applied.";
 export const DUE_NOT_SET_UP = "Due and collect-later bills are not set up yet: the migration 20261223100000_pos_due_pickup.sql has not been applied.";
 
 /** Turns a database error into a line a cashier can act on. */

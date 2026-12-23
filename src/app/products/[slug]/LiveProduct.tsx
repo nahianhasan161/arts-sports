@@ -7,7 +7,7 @@ import { roundPercent } from "@/lib/pricing";
 import { ProductDetailClient, type ProductDetailClientProps } from "./ProductDetailClient";
 
 /**
- * The product page's buy box with live price, stock and pictures.
+ * The product page's buy box with live price, stock, colours, sizes and pictures.
  *
  * The page itself is a file saved at deploy (served by the guard Worker, so
  * shoppers never wake the Next.js Worker), so its price and stock are as old
@@ -16,7 +16,7 @@ import { ProductDetailClient, type ProductDetailClientProps } from "./ProductDet
  * sale therefore shows as "out of stock" here at once. Checkout re-checks
  * price and stock on the server either way. Pictures come along too: one that
  * was rotated or replaced has a new address, and the saved page still names
- * the old file.
+ * the old file. A colour or size added after the last publish shows here too.
  */
 export function LiveProduct(props: ProductDetailClientProps) {
   const { product } = props;
@@ -41,6 +41,8 @@ export function LiveProduct(props: ProductDetailClientProps) {
             discount_percent: fresh.discount_percent,
             stock: fresh.stock,
             sizes: sortSizes(fresh.sizes ?? [], (x) => x.size),
+            colors: fresh.colors ?? [],
+            default_variant: fresh.default_variant,
             // Both or neither: colours point at pictures by file name.
             ...(fresh.images?.length ? { images: fresh.images, color_images: fresh.color_images } : {}),
           },

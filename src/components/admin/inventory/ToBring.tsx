@@ -9,7 +9,9 @@ import { Thumb } from "@/components/admin/list/ViewBits";
 
 interface Line {
   id: string;
+  /** Order number, or the bill number of a pre-order from the register. */
   order_id: string;
+  shop: boolean;
   supplier_id: string | null;
   supplier: string;
   lead_days: number | null;
@@ -24,7 +26,7 @@ interface Line {
   ordered_at: string;
 }
 
-/** Website orders that wait for a supplier, one card per supplier (SQL 20261210100000). */
+/** Website orders and the register's pre-orders that wait for a supplier, one card per supplier (SQL 20261210100000). */
 export function ToBring({ showroomId, onChanged }: { showroomId: string; onChanged: (message: string) => void }) {
   const { t } = useT();
   const confirm = useConfirm();
@@ -98,6 +100,7 @@ export function ToBring({ showroomId, onChanged }: { showroomId: string; onChang
                     {l.title} <span className="text-text-muted">{l.label}</span> <b className="tabular-nums">× {l.quantity}</b>
                   </p>
                   <p className="text-xs text-text-muted">
+                    {l.shop && <b className="text-sky-700 dark:text-sky-400">{t("shop.toBring.shop")} </b>}
                     {l.order_id} · {l.customer} · {l.phone} · {dateTime(l.ordered_at)}
                   </p>
                   {(l.confirmation === "awaiting_payment" || l.confirmation === "needs_call" || l.confirmation === "rejected") && (
@@ -117,9 +120,12 @@ export function ToBring({ showroomId, onChanged }: { showroomId: string; onChang
                   <button className={btnGhost} disabled={busy} onClick={() => act("from_stock", [l])}>
                     <Check className="w-4 h-4" /> {t("shop.toBring.from_stock")}
                   </button>
-                  <button className={btnGhost} disabled={busy} onClick={() => act("drop", [l])} title={t("shop.toBring.drop")} aria-label={t("shop.toBring.drop")}>
-                    <X className="w-4 h-4" />
-                  </button>
+                  {/* A pre-order is cancelled by refunding its bill, so the advance goes back too. */}
+                  {!l.shop && (
+                    <button className={btnGhost} disabled={busy} onClick={() => act("drop", [l])} title={t("shop.toBring.drop")} aria-label={t("shop.toBring.drop")}>
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
               </li>
             ))}

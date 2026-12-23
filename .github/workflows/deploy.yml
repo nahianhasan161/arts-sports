@@ -205,6 +205,7 @@ jobs:
 
       # What visitors really get: the live sign-in page and every JS file it
       # loads (curl -f: a 404 fails instead of being checked as "clean").
+      # Retries: a new file can be missing at one edge for some seconds after the deploy.
       - name: Check live sign-in JS
         if: github.ref_name == 'main'
         run: |
@@ -214,7 +215,7 @@ jobs:
           bad=0; n=0
           for f in $(grep -oE '/_next/static/[^"]+\.js' page.html | sort -u); do
             n=$((n+1))
-            curl -fsS "$base$f" -o chunk.js || { echo "::error::$f could not be loaded"; bad=1; continue; }
+            curl -fsS --retry 6 --retry-delay 5 --retry-all-errors "$base$f" -o chunk.js || { echo "::error::$f could not be loaded"; bad=1; continue; }
             if grep -qE '\.env\.NEXT_PUBLIC_SUPABASE_(URL|PUBLISHABLE_KEY)' chunk.js; then
               echo "::error::live $f still reads NEXT_PUBLIC_SUPABASE_* at runtime (Google sign-in broken)"; bad=1
             fi

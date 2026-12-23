@@ -3,7 +3,7 @@ import { labelNos, rpcLots } from "@/lib/pos/lots";
 import { requirePermission } from "@/lib/auth/permissions";
 import { getServiceSupabase } from "@/lib/supabase/service";
 import { normalizeBdPhone } from "@/lib/phone";
-import { DUE_NOT_SET_UP, POS_METHODS, explainPosError, staffNames } from "@/lib/pos/server";
+import { DUE_NOT_SET_UP, POS_METHODS, PREORDER_NOT_SET_UP, explainPosError, staffNames } from "@/lib/pos/server";
 import { bad, failed } from "@/lib/pos/http";
 
 /**
@@ -150,6 +150,13 @@ export async function POST(request: Request) {
       if (missing) return bad(DUE_NOT_SET_UP);
     }
 
+    // Pieces the shelf does not have, sold as a pre-order from a supplier (20261224100000).
+    const allowSupplier = b.allow_supplier === true;
+    if (allowSupplier) {
+      const { error: missing } = await db.from("order_supply").select("pos_sale_id").limit(0);
+      if (missing) return bad(PREORDER_NOT_SET_UP);
+    }
+
     const { data: anyDiscount } = await supabase.rpc("has_permission", { p_code: "pos.manage" });
 
     const { data, error } = await rpcLots<{ sale_id?: string }>(db, "pos_create_sale_lots", "pos_create_sale", {
@@ -164,6 +171,7 @@ export async function POST(request: Request) {
         extra_charge: extraCharge,
         allow_due: allowDue,
         pickup_later: pickupLater,
+        allow_supplier: allowSupplier,
         any_discount: anyDiscount === true,
         // Loyalty points to spend (checked and valued by pos_create_sale, 20261129120000).
         points: Math.max(0, Math.floor(Number(b.points) || 0)),
