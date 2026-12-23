@@ -22,7 +22,6 @@ concurrency:
 
 jobs:
   backup:
-    if: github.ref_name == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: production

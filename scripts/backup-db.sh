@@ -22,6 +22,9 @@ REF=khebwqdhucrdfpfadxry
 work=$(mktemp -d)
 trap 'docker rm -f backup-test >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 fail() { echo "::error::$1"; exit 1; }
+# Postgres' own error lines without anything that could be data: quoted text,
+# brackets and long numbers go, DETAIL / COPY lines are never printed.
+safe() { grep -E '^(pg_restore|psql|ERROR|Error)' "$1" | sed -E 's/"[^"]*"/".."/g; s/\([^)]*\)/(..)/g; s/[0-9]{5,}/N/g' | cut -c1-200 | head -6 | tr '\n' '|' || true; }
 
 pass=${BACKUP_PASSPHRASE:-}
 [ -z "$pass" ] || [ "${#pass}" -ge 12 ] || fail "BACKUP_PASSPHRASE must be at least 12 characters"
@@ -65,7 +68,7 @@ SQL
 docker exec -i backup-test sh -c 'cat >/tmp/shop.dump' <"$work/shop.dump"
 docker exec backup-test sh -c "pg_restore -l /tmp/shop.dump | grep -v ' SCHEMA - public ' >/tmp/list"
 docker exec backup-test pg_restore --exit-on-error -L /tmp/list -U postgres -d postgres /tmp/shop.dump 2>"$work/restore.log" ||
-  fail "The dump could not be restored, at: $(grep -oE 'TOC entry [0-9]+; [0-9]+ [0-9]+ [A-Z ]+ [a-z_0-9]+' "$work/restore.log" | head -3 | tr '\n' ',')"
+  fail "The dump could not be restored: $(safe "$work/restore.log")"
 [ "$(sql -c "SELECT (SELECT count(*) > 0 FROM products) AND (SELECT count(*) > 0 FROM auth.users) AND (SELECT count(*) > 0 FROM pos_sales)")" = t ] ||
   fail "The restored copy has no products, logins or sales"
 echo "Restore test passed"
