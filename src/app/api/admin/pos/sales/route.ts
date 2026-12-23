@@ -3,12 +3,13 @@ import { labelNos, rpcLots } from "@/lib/pos/lots";
 import { requirePermission } from "@/lib/auth/permissions";
 import { getServiceSupabase } from "@/lib/supabase/service";
 import { normalizeBdPhone } from "@/lib/phone";
-import { POS_METHODS, explainPosError, staffNames } from "@/lib/pos/server";
+import { DUE_NOT_SET_UP, POS_METHODS, explainPosError, staffNames } from "@/lib/pos/server";
 import { bad, failed } from "@/lib/pos/http";
 
 /**
  * GET  /api/admin/pos/sales?q=<receipt no or phone>&from=&to=&status=&staff=   recent shop sales
- *      (a cashier sees their own; pos.manage sees everyone's)
+ *      status=due: bills with money still due or goods to collect
+ *      (a cashier sees their own, but every open due bill; pos.manage sees everyone's)
  * POST /api/admin/pos/sales                            ring up a sale
  */
 export async function GET(request: Request) {
@@ -22,24 +23,33 @@ export async function GET(request: Request) {
     const to = isoOrNull(sp.get("to"));
     const status = sp.get("status") ?? "";
     const staff = sp.get("staff") ?? "";
-    const { data: canManage } = await supabase.rpc("has_permission", { p_code: "pos.manage" });
+    const [{ data: canManage }, { error: noDue }] = await Promise.all([
+      supabase.rpc("has_permission", { p_code: "pos.manage" }),
+      // The due columns come with 20261223100000; before it the list works without them.
+      db.from("pos_sales").select("due_amount, pickup_status").limit(0),
+    ]);
 
     const limit = from || status || staff ? 300 : 60;
+    const columns = "id, receipt_no, customer_name, customer_phone, subtotal, discount_total, coupon_discount, total, refunded_total, status, sold_by, created_at";
+    const openOnly = status === "due";
+    if (noDue && openOnly) return NextResponse.json({ sales: [], has_more: false, can_manage: canManage === true });
     let query = db
       .from("pos_sales")
-      .select("id, receipt_no, customer_name, customer_phone, subtotal, discount_total, coupon_discount, total, refunded_total, status, sold_by, created_at")
+      .select((noDue ? columns : `${columns}, due_amount, pickup_status`) as typeof columns)
       .order("created_at", { ascending: false })
       .limit(limit);
     if (from) query = query.gte("created_at", from);
     if (to) query = query.lt("created_at", to);
     if (["completed", "partially_refunded", "refunded"].includes(status)) query = query.eq("status", status);
+    if (openOnly) query = query.neq("status", "refunded").or("due_amount.gt.0,pickup_status.eq.waiting");
     if (q) {
       const phone = normalizeBdPhone(q);
       const safe = q.replace(/[%,()]/g, "");
       // A scanned receipt QR is a link ending in the sale id.
       const id = safe.match(/[0-9a-f]{8}-[0-9a-f-]{27}$/i)?.[0];
-      query = id ? query.eq("id", id) : phone ? query.eq("customer_phone", phone) : query.ilike("receipt_no", `%${safe}%`);
-    } else if (canManage !== true) {
+      query = id ? query.eq("id", id) : phone ? query.eq("customer_phone", phone) : openOnly ? query.or(`receipt_no.ilike."%${safe.replace(/["\\]/g, "")}%",customer_name.ilike."%${safe.replace(/["\\]/g, "")}%"`) : query.ilike("receipt_no", `%${safe}%`);
+    } else if (canManage !== true && !openOnly) {
+      // Any cashier may take the rest of a bill another one rang up, so open dues are not filtered.
       query = query.eq("sold_by", user.id);
     } else if (/^[0-9a-f-]{36}$/i.test(staff)) {
       query = query.eq("sold_by", staff);
@@ -131,6 +141,15 @@ export async function POST(request: Request) {
       if (missing) return bad("Extra charge is not set up yet: the migration 20261222100000_pos_extra_charge.sql has not been applied.");
     }
 
+    // Pay a part now, or collect the goods later (20261223100000). The bill page sends allow_due
+    // only when the cashier saw the due, so a short payment by mistake is still refused.
+    const allowDue = b.allow_due === true;
+    const pickupLater = b.pickup_later === true;
+    if (allowDue || pickupLater) {
+      const { error: missing } = await db.from("pos_sales").select("due_amount").limit(0);
+      if (missing) return bad(DUE_NOT_SET_UP);
+    }
+
     const { data: anyDiscount } = await supabase.rpc("has_permission", { p_code: "pos.manage" });
 
     const { data, error } = await rpcLots<{ sale_id?: string }>(db, "pos_create_sale_lots", "pos_create_sale", {
@@ -143,6 +162,8 @@ export async function POST(request: Request) {
         coupon_code: typeof b.coupon_code === "string" ? b.coupon_code.trim().slice(0, 40) : "",
         bill_discount: Math.max(0, Number(b.bill_discount) || 0),
         extra_charge: extraCharge,
+        allow_due: allowDue,
+        pickup_later: pickupLater,
         any_discount: anyDiscount === true,
         // Loyalty points to spend (checked and valued by pos_create_sale, 20261129120000).
         points: Math.max(0, Math.floor(Number(b.points) || 0)),

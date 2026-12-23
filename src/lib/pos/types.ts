@@ -67,6 +67,33 @@ export function agreedSplit(goods: number, agreed: number): { discount: number; 
   return { discount: Math.max(0, diff), extra: Math.max(0, -diff) };
 }
 
+/** One way the customer pays now. An empty amount = whatever is left of the bill. */
+export interface PayRow {
+  method: PayMethod;
+  amount: string;
+  reference: string;
+}
+
+/**
+ * The payment rows under the bill, in taka: what each row takes, what stays
+ * due and what cash goes back. Only cash can be more than the bill
+ * (`over` = another method is too high; the sale function refuses it too).
+ */
+export function payNow(total: number, rows: PayRow[]): { amounts: number[]; paid: number; due: number; change: number; over: boolean } {
+  const cents = (n: number) => Math.round(n * 100) / 100;
+  let left = cents(total - rows.reduce((s, r) => s + (r.amount === "" ? 0 : Number(r.amount) || 0), 0));
+  const amounts = rows.map((r) => {
+    if (r.amount !== "") return Number(r.amount) || 0;
+    const rest = Math.max(0, left);
+    left = 0;
+    return rest;
+  });
+  const paid = cents(amounts.reduce((s, n) => s + n, 0));
+  const cash = rows.reduce((s, r, i) => s + (r.method === "cash" ? amounts[i] : 0), 0);
+  const change = Math.max(0, cents(paid - total));
+  return { amounts, paid, due: Math.max(0, cents(total - paid)), change, over: change > cash + 0.001 };
+}
+
 export interface SaleDetail {
   sale: {
     id: string;
@@ -85,6 +112,10 @@ export interface SaleDetail {
     points_earned?: number;
     /** Taken on top of the goods' price (20261222100000); missing before it. */
     extra_charge?: number;
+    /** Still to be paid, and goods left to collect later (20261223100000); missing before it. */
+    due_amount?: number;
+    pickup_status?: "taken" | "waiting";
+    picked_up_at?: string | null;
     total: number;
     cash_tendered: number;
     change_due: number;
@@ -118,6 +149,8 @@ export interface SaleDetail {
     created_at: string;
     /** Value of the goods taken back, before a part refund (20261128110000). */
     full_amount?: number | null;
+    /** The part of it that was never paid: it came off the due, no money moved. */
+    due_cancelled?: number;
     restocked?: boolean;
     items?: { sale_item_id: string; quantity: number }[];
     /** Who took it back. */

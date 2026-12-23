@@ -6,6 +6,7 @@ import { useT } from "@/i18n/client";
 import { taka, type SaleDetail } from "@/lib/pos/types";
 import { REGISTER } from "@/components/admin/nav";
 import { api, dateTime } from "../api";
+import { DueBox, isOpenBill } from "../DueBox";
 import { Numpad, applyKey, type PadKey } from "./parts";
 import { SkeletonRows } from "@/components/ui/PageSkeleton";
 import { DateRangeInputs, PeriodSelect, dateRange, periodRange, type Period } from "@/components/admin/filters/period";
@@ -19,16 +20,18 @@ interface Row {
   refunded_total?: number;
   status: string;
   created_at: string;
+  due_amount?: number;
+  pickup_status?: "taken" | "waiting";
 }
 
 const METHODS = ["cash", "card", "bkash", "nagad", "other"] as const;
-const STATUSES = ["all", "completed", "partially_refunded", "refunded"] as const;
+const STATUSES = ["all", "due", "completed", "partially_refunded", "refunded"] as const;
 
 /** The register's "Orders" screen: past bills on the left, the chosen bill and a refund pad on the right. */
-export function OrdersView({ canManage, onCopy }: { canManage: boolean; onCopy: (id: string) => void }) {
+export function OrdersView({ canManage, dueOf = "", onCopy }: { canManage: boolean; /** Open on this customer's unpaid / uncollected bills. */ dueOf?: string; onCopy: (id: string) => void }) {
   const { t } = useT();
-  const [q, setQ] = useState("");
-  const [status, setStatus] = useState<(typeof STATUSES)[number]>("all");
+  const [q, setQ] = useState(dueOf);
+  const [status, setStatus] = useState<(typeof STATUSES)[number]>(dueOf ? "due" : "all");
   const [period, setPeriod] = useState<Period | "custom">("all");
   const [days, setDays] = useState({ from: "", to: "" });
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -103,23 +106,29 @@ export function OrdersView({ canManage, onCopy }: { canManage: boolean; onCopy: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [salesUrl]);
 
-  const shown = useMemo(() => (rows ?? []).filter((r) => status === "all" || r.status === status), [rows, status]);
+  const shown = useMemo(() => (rows ?? []).filter((r) => status === "all" || (status === "due" ? isOpenBill(r) : r.status === status)), [rows, status]);
   const shownTotal = useMemo(() => shown.reduce((sum, r) => sum + Number(r.total || 0) - Number(r.refunded_total || 0), 0), [shown]);
+
+  const shownDue = useMemo(() => shown.reduce((sum, r) => sum + (r.status === "refunded" ? 0 : Number(r.due_amount || 0)), 0), [shown]);
 
   const left = (i: SaleDetail["items"][number]) => i.quantity - (i.returned_quantity ?? 0);
   const unit = (i: SaleDetail["items"][number]) => (i.quantity ? Number(i.line_total) / i.quantity : 0);
-  // Same sum as pos_return_sale: each line's price less its share of the bill discount, capped at what is left.
+  // Same sum as pos_return_sale: each line's price less its share of the bill discount, capped at what is left,
+  // less what was never paid (that comes off the due).
   const fullRefund = useMemo(() => {
     if (!detail) return 0;
     const lines = detail.items.reduce((sum, i) => sum + Number(i.line_total || 0), 0);
     const factor = lines > 0 ? Number(detail.sale.total) / lines : 0;
     const sum = detail.items.reduce((acc, i) => acc + Math.round(unit(i) * (qty[i.id] ?? 0) * factor * 100) / 100, 0);
-    return Math.max(0, Math.min(sum, Number(detail.sale.total) - Number(detail.sale.refunded_total || 0)));
+    return Math.max(0, Math.min(sum, Number(detail.sale.total) - Number(detail.sale.refunded_total || 0)) - Number(detail.sale.due_amount || 0));
   }, [detail, qty]);
   const picked = Object.values(qty).some((n) => n > 0);
   const asked = amount.trim() === "" ? null : Number(amount);
   const amountBad = asked !== null && (!Number.isFinite(asked) || asked < 0 || asked > fullRefund + 0.001);
   const refundTotal = asked === null || amountBad ? fullRefund : asked;
+
+  // An unpaid / uncollected bill shows the "take the rest" box; tapping an item switches to the return pad.
+  const collecting = Boolean(detail && isOpenBill(detail.sale) && !active && !picked);
 
   function press(key: PadKey) {
     if (!detail || !active) return;
@@ -134,8 +143,14 @@ export function OrdersView({ canManage, onCopy }: { canManage: boolean; onCopy: 
     if (!detail) return;
     const item = detail.items.find((i) => i.id === id);
     if (!item || left(item) <= 0) return;
-    setActive(id);
     setBuffer("");
+    setMsg(null);
+    // A second tap lets the item go again.
+    if (active === id) {
+      setActive(null);
+      return setQty((cur) => ({ ...cur, [id]: 0 }));
+    }
+    setActive(id);
     // First tap takes the whole remaining quantity, like the tills people know.
     setQty((cur) => (cur[id] ? cur : { ...cur, [id]: left(item) }));
   }
@@ -145,10 +160,9 @@ export function OrdersView({ canManage, onCopy }: { canManage: boolean; onCopy: 
     const items = Object.entries(qty)
       .filter(([, n]) => n > 0)
       .map(([sale_item_id, quantity]) => ({ sale_item_id, quantity }));
-    if (!items.length) return;
+    if (!items.length || amountBad) return;
     setBusy(true);
     setMsg(null);
-    if (amountBad) return;
     const body: Record<string, unknown> = { items, refund_method: method, restock: true, reason: reason.trim() };
     if (asked !== null && asked < fullRefund) body.refund_amount = asked;
     const res = await api<{ refund_amount?: number }>(`/api/admin/pos/sales/${selected}`, body);
@@ -178,6 +192,9 @@ export function OrdersView({ canManage, onCopy }: { canManage: boolean; onCopy: 
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("shop.register.searchOrders")} autoFocus className="w-full h-10 rounded-md bg-surface-card border border-border-light pl-9 pr-3 text-sm text-on-surface placeholder:text-text-muted focus:outline-none focus:border-primary" />
           </div>
+          <button type="button" aria-pressed={status === "due"} onClick={() => setStatus(status === "due" ? "all" : "due")} className={`h-10 px-3 rounded-md border text-sm font-semibold whitespace-nowrap ${status === "due" ? "border-accent-gold bg-accent-gold/20 text-on-surface" : "border-border-light bg-surface-card text-on-surface-variant hover:bg-surface-subtle"}`}>
+            {t("shop.due.filter")}
+          </button>
           <PeriodSelect custom value={period} onChange={setPeriod} className="h-10 rounded-md bg-surface-card border border-border-light px-2 text-sm text-on-surface" />
           {period === "custom" && (
             <DateRangeInputs from={days.from} to={days.to} onChange={(from, to) => setDays({ from, to })} className="h-10 rounded-md bg-surface-card border border-border-light px-2 text-sm text-on-surface" />
@@ -185,13 +202,14 @@ export function OrdersView({ canManage, onCopy }: { canManage: boolean; onCopy: 
           <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className="h-10 rounded-md bg-surface-card border border-border-light px-2 text-sm text-on-surface">
             {STATUSES.map((s) => (
               <option key={s} value={s}>
-                {s === "all" ? t("shop.register.allOrders") : t(`shop.sales.status.${s}`)}
+                {s === "all" ? t("shop.register.allOrders") : s === "due" ? t("shop.due.filter") : t(`shop.sales.status.${s}`)}
               </option>
             ))}
           </select>
           <span className="hidden sm:flex flex-col justify-center text-xs text-text-muted tabular-nums px-1 text-right leading-tight">
             <span>{shown.length}</span>
             <span className="font-semibold text-on-surface">{taka(shownTotal)}</span>
+            {shownDue > 0 && <span className="font-semibold text-badge-discount">{t("shop.due.amount", { amount: taka(shownDue) })}</span>}
           </span>
         </form>
         <div className="flex-1 overflow-y-auto">
@@ -210,8 +228,11 @@ export function OrdersView({ canManage, onCopy }: { canManage: boolean; onCopy: 
                       <span className="block text-xs text-text-muted truncate">{r.customer_name || r.customer_phone || t("shop.sales.walkIn")}</span>
                     </span>
                     <span className="text-sm font-semibold tabular-nums text-on-surface text-right">{taka(r.total)}</span>
-                    <span className="text-right">
-                      <span className={`inline-block rounded px-2 py-0.5 text-xs font-semibold ${badge(r.status)}`}>{t(`shop.sales.status.${r.status as (typeof STATUSES)[1]}`)}</span>
+                    <span className="text-right flex flex-col items-end gap-0.5">
+                      {isOpenBill(r) && (
+                        <span className="inline-block rounded px-2 py-0.5 text-xs font-semibold bg-badge-discount/15 text-badge-discount">{Number(r.due_amount ?? 0) > 0 ? t("shop.due.amount", { amount: taka(r.due_amount) }) : t("shop.due.waitingShort")}</span>
+                      )}
+                      {!(isOpenBill(r) && r.status === "completed") && <span className={`inline-block rounded px-2 py-0.5 text-xs font-semibold ${badge(r.status)}`}>{t(`shop.sales.status.${r.status as "completed"}`)}</span>}
                     </span>
                   </button>
                   {/* Shortcut: put this bill's items into a new bill without opening it. */}
@@ -275,6 +296,20 @@ export function OrdersView({ canManage, onCopy }: { canManage: boolean; onCopy: 
               </p>
             </div>
 
+            {collecting && (
+              <div className="px-2 pb-2">
+                <DueBox
+                  key={`${detail.sale.id}:${detail.sale.due_amount}:${detail.sale.pickup_status}`}
+                  sale={detail.sale}
+                  onDone={(text) => {
+                    setMsg({ ok: true, text });
+                    void open(detail.sale.id);
+                    void load(q);
+                  }}
+                />
+              </div>
+            )}
+
             <div className="px-2 pb-2 grid grid-cols-3 gap-1.5">
               <button type="button" className={action} onClick={() => onCopy(detail.sale.id)}>
                 <Copy className="w-4 h-4" /> {t("shop.register.copyToBill")}
@@ -288,7 +323,7 @@ export function OrdersView({ canManage, onCopy }: { canManage: boolean; onCopy: 
               </a>
             </div>
 
-            {canManage && (
+            {canManage && !collecting && (
               <div className="px-2 pb-2 flex flex-col gap-2">
                 <Numpad onKey={press} disabled={!active} />
                 <select value={method} onChange={(e) => setMethod(e.target.value as typeof method)} className="h-10 rounded-md bg-surface-card border border-border-light px-2 text-sm text-on-surface">
@@ -323,13 +358,13 @@ export function OrdersView({ canManage, onCopy }: { canManage: boolean; onCopy: 
                     )}
                   </div>
                 )}
-                {msg && <p className={`text-sm ${msg.ok ? "text-green-700 dark:text-green-400" : "text-badge-discount"}`}>{msg.text}</p>}
+                {msg && <p role="status" className={`text-sm ${msg.ok ? "text-green-700 dark:text-green-400" : "text-badge-discount"}`}>{msg.text}</p>}
                 <button type="button" disabled={busy || !picked || amountBad} onClick={() => void refund()} className="h-14 rounded-md bg-primary text-primary-foreground text-lg font-semibold disabled:opacity-40">
                   {t("shop.sales.refund")} {refundTotal > 0 ? taka(refundTotal) : ""}
                 </button>
               </div>
             )}
-            {!canManage && msg && <p className="px-3 pb-2 text-sm text-badge-discount">{msg.text}</p>}
+            {(!canManage || collecting) && msg && <p role="status" className={`px-3 pb-2 text-sm ${msg.ok ? "text-green-700 dark:text-green-400" : "text-badge-discount"}`}>{msg.text}</p>}
           </>
         )}
       </aside>

@@ -49,6 +49,10 @@ export default function ReceiptPage() {
   const { sale, items, payments } = data;
   const qr = `${window.location.origin}/admin/offline/orders?receipt=${sale.id}`;
   const charges = payments.filter((p) => p.type === "charge");
+  const paid = charges.reduce((sum, p) => sum + Number(p.amount), 0);
+  // Goods taken back cancel the due, so it is kept on the bill (20261223100000).
+  const due = Number(sale.due_amount ?? 0);
+  const waiting = sale.pickup_status === "waiting" && sale.status !== "refunded";
 
   const copy = (title: string) => (
     <div className={`text-black ${thermal ? "text-[11px] leading-snug" : "text-[12px]"}`}>
@@ -105,7 +109,7 @@ export default function ReceiptPage() {
             [t("shop.common.total"), taka(sale.total), true],
             ...charges.map((p) => [`${t("shop.sales.paidBy")} ${t(`shop.method.${p.method as PayMethod}`)}`, taka(p.method === "cash" ? Number(p.amount) + Number(sale.change_due) : p.amount), false]),
             ...(Number(sale.change_due) > 0 ? [[t("shop.receipt.change"), taka(sale.change_due), false]] : []),
-            [t("shop.receipt.due"), taka(0), false],
+            [t("shop.receipt.due"), taka(due), due > 0],
             ...(Number(sale.refunded_total) > 0 ? [[t("shop.sales.refund"), `−${taka(sale.refunded_total)}`, false]] : []),
             ...(Number(sale.points_earned ?? 0) > 0 ? [[t("shop.points.receiptEarned"), String(sale.points_earned), false]] : []),
           ].map(([label, value, strong], n) => (
@@ -116,11 +120,11 @@ export default function ReceiptPage() {
           ))}
         </dl>
       </div>
+      {waiting && <p className="mt-1 border border-black px-1.5 py-0.5 font-semibold">{t("shop.due.waiting")}{sale.note ? `: ${sale.note}` : ""}</p>}
       <Lines className="text-center mt-2" text={rs.footer || t("shop.receipt.thanks")} />
     </div>
   );
 
-  const paid = charges.reduce((sum, p) => sum + Number(p.amount), 0);
   const invoice = (
     <div className="text-black text-[12px]">
       <div className="flex justify-between items-start gap-4 border-b-2 border-black pb-3">
@@ -134,7 +138,7 @@ export default function ReceiptPage() {
             {t("shop.invoice.date")}: {dateTime(sale.created_at)}
           </p>
           <p>
-            {t("shop.invoice.status")}: <b>{Number(sale.refunded_total) > 0 ? t(`shop.sales.status.${sale.status as "refunded"}`) : t("shop.invoice.paid")}</b>
+            {t("shop.invoice.status")}: <b>{Number(sale.refunded_total) > 0 ? t(`shop.sales.status.${sale.status as "refunded"}`) : due > 0 ? t("shop.receipt.due") : t("shop.invoice.paid")}</b>
           </p>
         </div>
       </div>
@@ -203,7 +207,7 @@ export default function ReceiptPage() {
             [t("shop.invoice.grandTotal"), taka(sale.total), true],
             [t("shop.invoice.paidAmount"), taka(paid), false],
             ...(Number(sale.change_due) > 0 ? [[t("shop.receipt.change"), taka(sale.change_due), false]] : []),
-            [t("shop.receipt.due"), taka(Math.max(0, Number(sale.total) - paid)), false],
+            [t("shop.receipt.due"), taka(due), due > 0],
             ...(Number(sale.refunded_total) > 0 ? [[t("shop.sales.refund"), `−${taka(sale.refunded_total)}`, false]] : []),
             ...(Number(sale.points_earned ?? 0) > 0 ? [[t("shop.points.receiptEarned"), String(sale.points_earned), false]] : []),
           ].map(([label, value, strong], n) => (
@@ -215,6 +219,7 @@ export default function ReceiptPage() {
         </dl>
       </div>
 
+      {waiting && <p className="mt-3 border border-black px-2 py-1 font-semibold">{t("shop.due.waiting")}{sale.note ? `: ${sale.note}` : ""}</p>}
       <div className="grid grid-cols-2 gap-16 mt-14">
         <p className="border-t border-black pt-1 text-center">{t("shop.invoice.customerSign")}</p>
         <p className="border-t border-black pt-1 text-center">{t("shop.invoice.shopSign")}</p>

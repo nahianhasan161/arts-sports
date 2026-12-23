@@ -15,6 +15,12 @@ export function applyKey(buffer: string, key: PadKey): string {
   return `${buffer === "0" ? "" : buffer}${key}`.slice(0, 9);
 }
 
+/** An amount as typed: Bangla digits become 0-9, one decimal point, at most 2 places. */
+export function cleanAmount(raw: string): string {
+  const text = raw.replace(/[০-৯]/g, (d) => String(d.charCodeAt(0) - 0x09e6)).replace(/[^\d.]/g, "");
+  return /^\d{0,7}(\.\d{0,2})?/.exec(text)?.[0] ?? "";
+}
+
 const KEYS: PadKey[] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "back"];
 
 /** A touch number pad. `side` is an extra column on the right (Qty / Disc, or quick amounts). */
@@ -70,7 +76,7 @@ export type OrderMode = "qty" | "disc" | "price" | "total" | "extra";
 
 /** The register's 4×4 pad: digits, the three modes on the right, +/-, "." and backspace. `mode` null = the pad types somewhere else. */
 export function OrderPad({ onKey, onSign, mode, setMode, disabled, labels, noDisc }: { noDisc?: boolean; onKey: (key: PadKey) => void; onSign: () => void; mode: OrderMode | null; setMode: (m: OrderMode) => void; disabled?: boolean; labels: { qty: string; price: string; sign: string; total?: string; extra?: string } }) {
-  const cell = "h-[52px] border-r border-b border-border-light text-lg text-on-surface flex items-center justify-center disabled:opacity-40 transition-colors";
+  const cell = "h-[52px] [@media(max-height:820px)]:h-10 border-r border-b border-border-light text-lg text-on-surface flex items-center justify-center disabled:opacity-40 transition-colors";
   const digit = `${cell} bg-surface-subtle hover:bg-surface-container active:bg-surface-container`;
   const modeBtn = (m: OrderMode, label: string) => (
     <button type="button" onClick={() => setMode(m)} className={`${cell} ${mode === m ? "bg-primary/10 ring-2 ring-inset ring-primary font-semibold" : "bg-surface-subtle hover:bg-surface-container"}`}>

@@ -89,6 +89,7 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
   APIs `api/admin/{pos,inventory,customers}`; SQL `20261114100000_pos_stock_crm.sql` (needs `20261113100000` first).
   Shop sales are in `pos_sales`/`pos_sale_items`/`pos_payments`, not `orders`. Stock changes go through `stock_apply()`.
   Register catalogue is cached on the device: `lib/pos/catalog-store.ts` (IndexedDB) + `lib/pos/catalog.ts`, APIs `api/admin/pos/{catalog,stock}`.
+  Due + collect later (`20261223100000_pos_due_pickup.sql`): `pos_sales.due_amount` / `pickup_status`, `DueBox.tsx`, API `pos/sales/[id]/collect` → SQL `pos_sale_collect`; text `shop.due.*`.
   POS catalogue is kept on the device: `lib/pos/catalog-store.ts` (+ `catalog.ts`, APIs `pos/catalog`, `pos/stock`); screens search it locally.
   Text for these screens: `i18n/messages/shop.{en,bn}.ts`. Staff accounts enter `/admin`; the menus filter by permission.
 - Supplier purchases: pages `/admin/{online,offline}/purchases` (POS-style buy screen) and `/suppliers`, `/suppliers/[id]`
@@ -131,7 +132,7 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
   `SearchFacets`, `DateRangeButton`, `DataTable`, `EmptyState`, `Record.tsx` (record page parts + `Timeline`), `CommandPalette` (Ctrl+K). New shop pages use these, not their own h1.
   Shop menus = `OFFLINE_MENUS` in `nav.ts`. Bills: `components/admin/pos/bills/` (list + `/admin/offline/orders/[id]` record page).
 - Offline app: `/admin/offline` = Odoo-style app grid (one tile per page the person may open, `app/admin/offline/page.tsx`); `/admin/offline/dashboard` = shop summary (shop cards, `api/admin/store/overview`; owner sees `TodaySummary`), `/admin/offline/pos` = full-screen register
-  (`components/admin/pos/register/`: bill + numpad, product grid, payment screen; text `shop.register.*`), `orders` (bills/returns),
+  (`components/admin/pos/register/`: bill + numpad, payment on the bill (`PayBox`, no payment page), product grid; text `shop.register.*`), `orders` (bills/returns),
   `custom-jersey`, `cash` (drawer), `branches` (= `showrooms` table); receipts at `/admin/offline/pos/{receipt,custom-receipt}/[id]`.
   Online dashboard: `/admin/online` (`api/admin/overview`); guide text in `components/admin/help/guide.ts`.
 - Demo data: `supabase/demo/{seed,seed-extra,seed-accessories,seed-realistic,remove}.sql`, run with

@@ -10,6 +10,7 @@ import { PAY_METHODS, taka, type PayMethod } from "@/lib/pos/types";
 import { readUrlParam, writeUrlParams } from "@/lib/url-state";
 import { api } from "@/components/admin/pos/api";
 import { dateRange, periodDays } from "@/components/admin/filters/period";
+import { isOpenBill } from "@/components/admin/pos/DueBox";
 import { PageBar } from "@/components/admin/shell/ControlPanel";
 import { SearchFacets } from "@/components/admin/shell/SearchFacets";
 import { DateRangeButton, useDayLabel } from "@/components/admin/shell/DateRangeButton";
@@ -24,7 +25,7 @@ type GroupKey = (typeof GROUPS)[number] | "";
 
 interface Filters {
   range: { from: string; to: string };
-  status: SaleStatus | "";
+  status: SaleStatus | "due" | "";
   method: PayMethod | "";
   staff: string;
   group: GroupKey;
@@ -34,14 +35,15 @@ interface Filters {
 function initialFilters(q: string): Filters {
   const from = readUrlParam("from");
   const to = readUrlParam("to");
-  const status = readUrlParam("status") as SaleStatus | null;
+  const status = readUrlParam("status") as SaleStatus | "due" | null;
   const method = readUrlParam("method") ?? "";
   const group = readUrlParam("group");
   // A scanned receipt or a typed search should find the bill whatever day it was sold.
-  const range = from === "all" || q ? { from: "", to: "" } : from || to ? { from: from ?? "", to: to ?? "" } : periodDays("today");
+  // Unpaid bills are looked for on every day too, unless dates were picked.
+  const range = from === "all" || q || (status === "due" && !from && !to) ? { from: "", to: "" } : from || to ? { from: from ?? "", to: to ?? "" } : periodDays("today");
   return {
     range,
-    status: status && (SALE_STATUSES as readonly string[]).includes(status) ? status : "",
+    status: status && (status === "due" || (SALE_STATUSES as readonly string[]).includes(status)) ? status : "",
     method: (PAY_METHODS as readonly string[]).includes(method) ? (method as PayMethod) : "",
     staff: readUrlParam("staff") ?? "",
     group: group === "none" ? "" : (GROUPS as readonly string[]).includes(group ?? "") ? (group as GroupKey) : "day",
@@ -152,13 +154,15 @@ function BillsListBody() {
     let gross = 0;
     let returns = 0;
     let pieces = 0;
+    let due = 0;
     for (const r of shown) {
       gross += Number(r.total || 0);
       returns += Number(r.refunded_total || 0);
       pieces += Number(r.item_count || 0);
+      if (r.status !== "refunded") due += Number(r.due_amount || 0);
       for (const [m, a] of Object.entries(r.paid ?? {})) byMethod[m] = (byMethod[m] ?? 0) + a;
     }
-    return { gross, returns, net: gross - returns, pieces, byMethod };
+    return { gross, returns, net: gross - returns, pieces, due, byMethod };
   }, [shown]);
   const methodsUsed = PAY_METHODS.filter((m) => (summary.byMethod[m] ?? 0) > 0);
   const staffList = Object.entries(staffSeen).sort((a, b) => a[1].localeCompare(b[1]));
@@ -233,7 +237,12 @@ function BillsListBody() {
       formatSum: (n) => (n ? <span className="text-badge-discount">−{taka(n)}</span> : taka(0)),
     },
     { key: "net", header: t("shop.bills.col.net"), align: "right", cell: (r) => <b>{taka(Number(r.total || 0) - Number(r.refunded_total || 0))}</b>, sum: (r) => Number(r.total || 0) - Number(r.refunded_total || 0), formatSum: taka },
-    { key: "status", header: t("shop.bills.col.status"), hideBelow: "sm", cell: (r) => <StatusPill tone={statusTone(r.status)}>{t(`shop.sales.status.${r.status}`)}</StatusPill> },
+    { key: "status", header: t("shop.bills.col.status"), hideBelow: "sm", cell: (r) => (
+        <span className="flex flex-wrap gap-1">
+          <StatusPill tone={statusTone(r.status)}>{t(`shop.sales.status.${r.status}`)}</StatusPill>
+          {isOpenBill(r) && <StatusPill tone="bad">{Number(r.due_amount ?? 0) > 0 ? t("shop.due.amount", { amount: taka(r.due_amount) }) : t("shop.due.waitingShort")}</StatusPill>}
+        </span>
+      ) },
   ];
 
   function clearAll() {
@@ -262,7 +271,7 @@ function BillsListBody() {
             placeholder={t("shop.sales.searchPlaceholder")}
             autoFocus
             filters={[
-              { id: "status", label: t("shop.bills.filter.status"), value: f.status, onChange: (v) => set("status", v as SaleStatus | ""), options: SALE_STATUSES.map((s) => ({ value: s, label: t(`shop.sales.status.${s}`) })) },
+              { id: "status", label: t("shop.bills.filter.status"), value: f.status, onChange: (v) => setF((cur) => ({ ...cur, status: v as Filters["status"], range: v === "due" ? { from: "", to: "" } : cur.range })), options: [{ value: "due", label: t("shop.due.filter") }, ...SALE_STATUSES.map((s) => ({ value: s as string, label: t(`shop.sales.status.${s}`) }))] },
               { id: "method", label: t("shop.bills.filter.method"), value: f.method, onChange: (v) => set("method", v as PayMethod | ""), options: PAY_METHODS.map((m) => ({ value: m, label: t(`shop.method.${m}`) })) },
               ...(canManage && staffList.length
                 ? [{ id: "staff", label: t("shop.bills.filter.staff"), value: f.staff, onChange: (v: string) => set("staff", v), options: staffList.map(([id, name]) => ({ value: id, label: name })) }]
@@ -289,7 +298,7 @@ function BillsListBody() {
             value={summary.returns ? `−${taka(summary.returns)}` : taka(0)}
             tone={summary.returns ? "bad" : undefined}
           />
-          <Kpi label={t("shop.sales.summary.net")} value={taka(summary.net)} strong />
+          <Kpi label={t("shop.sales.summary.net")} value={taka(summary.net)} sub={summary.due > 0 ? t("shop.due.amount", { amount: taka(summary.due) }) : undefined} strong />
         </div>
         {methodsUsed.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 text-xs">

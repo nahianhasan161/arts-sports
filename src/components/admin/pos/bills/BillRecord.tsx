@@ -13,6 +13,7 @@ import {
   ActionBar, Field, FieldGrid, Notebook, RecordLayout, RecordPager, Sheet, SheetTitle, SmartButton, SmartButtons, StatusBar, StatusPill, Timeline, Totals,
   kitPrimary, kitSecondary, type TimelineEntry,
 } from "@/components/admin/shell/Record";
+import { DueBox, isOpenBill } from "@/components/admin/pos/DueBox";
 import { BILLS, readBillList } from "./bill-utils";
 
 type Item = SaleDetail["items"][number];
@@ -75,6 +76,7 @@ export function BillRecord({ id }: { id: string }) {
   const paid = detail.payments.filter((p) => p.type === "charge").reduce((a, p) => a + Number(p.amount || 0), 0);
   const refunded = detail.payments.filter((p) => p.type === "refund").reduce((a, p) => a + Number(p.amount || 0), 0);
   const pieces = detail.items.reduce((a, i) => a + i.quantity, 0);
+  const due = s.status === "refunded" ? 0 : Number(s.due_amount ?? 0);
   const canReturn = canManage && s.status !== "refunded";
 
   async function copyLink() {
@@ -126,16 +128,29 @@ export function BillRecord({ id }: { id: string }) {
             <Check className="w-4 h-4" /> {notice}
           </p>
         )}
+        {isOpenBill(s) && (
+          <div className="max-w-md">
+            <DueBox
+              key={`${s.due_amount}:${s.pickup_status}`}
+              sale={s}
+              onDone={(text) => {
+                setNotice(text);
+                void load();
+              }}
+            />
+          </div>
+        )}
         {!canManage && s.status !== "refunded" && <p className="text-xs text-text-muted">{t("shop.sales.needManager")}</p>}
 
         <SmartButtons>
           {s.customer_phone && <SmartButton icon={UserRound} label={t("shop.bills.customerBills")} value={s.customer_name || s.customer_phone} href={`${BILLS}?q=${s.customer_phone}&from=all`} />}
           <SmartButton icon={ShoppingCart} label={t("shop.bills.pieces")} value={pieces} />
           <SmartButton icon={Wallet} label={t("shop.bills.paidTab")} value={taka(paid)} />
+          {due > 0 && <SmartButton icon={Wallet} label={t("shop.receipt.due")} value={taka(due)} tone="bad" />}
           {refunded > 0 && <SmartButton icon={RotateCcw} label={t("shop.bills.returnsTab")} value={`−${taka(refunded)}`} tone="bad" />}
         </SmartButtons>
 
-        <Sheet ribbon={s.status === "completed" ? t("shop.bills.ribbonPaid") : t(`shop.sales.status.${s.status as "refunded"}`)} ribbonTone={s.status === "completed" ? "good" : s.status === "refunded" ? "bad" : "warn"}>
+        <Sheet ribbon={due > 0 ? t("shop.receipt.due") : s.status === "completed" ? t("shop.bills.ribbonPaid") : t(`shop.sales.status.${s.status as "refunded"}`)} ribbonTone={due > 0 ? "warn" : s.status === "completed" ? "good" : s.status === "refunded" ? "bad" : "warn"}>
           <SheetTitle kind={t("shop.bills.kind")} title={s.receipt_no} />
           <FieldGrid>
             <Field label={t("shop.bills.f.date")}>{dateTime(s.created_at)}</Field>
@@ -187,6 +202,8 @@ export function BillRecord({ id }: { id: string }) {
               { label: t("shop.common.total"), value: taka(s.total), strong: true },
               { label: t("shop.bills.tendered"), value: taka(s.cash_tendered), tone: "muted", hidden: !Number(s.cash_tendered) },
               { label: t("shop.bills.change"), value: taka(s.change_due), tone: "muted", hidden: !Number(s.change_due) },
+              { label: t("shop.bills.paidTab"), value: taka(paid), hidden: due <= 0 },
+              { label: t("shop.receipt.due"), value: taka(due), strong: true, tone: "bad", hidden: due <= 0 },
               { label: t("shop.sales.summary.returns"), value: `−${taka(s.refunded_total)}`, tone: "bad", hidden: !Number(s.refunded_total) },
               { label: t("shop.sales.net"), value: taka(net), strong: true, hidden: !Number(s.refunded_total) },
             ]}
@@ -286,8 +303,9 @@ function Returns({ detail }: { detail: SaleDetail }) {
             </b>
           </div>
           {r.items?.length ? <p className="mt-1">{r.items.map((i) => `${i.quantity}× ${title(i.sale_item_id)}`).join(", ")}</p> : null}
-          {r.full_amount != null && Number(r.full_amount) > Number(r.refund_amount) && (
-            <p className="text-xs text-text-muted">{t("shop.sales.kept", { full: taka(r.full_amount), kept: taka(Number(r.full_amount) - Number(r.refund_amount)) })}</p>
+          {Number(r.due_cancelled ?? 0) > 0 && <p className="text-xs text-text-muted">{t("shop.due.cancelled", { amount: taka(r.due_cancelled) })}</p>}
+          {r.full_amount != null && Number(r.full_amount) - Number(r.due_cancelled ?? 0) > Number(r.refund_amount) && (
+            <p className="text-xs text-text-muted">{t("shop.sales.kept", { full: taka(r.full_amount), kept: taka(Number(r.full_amount) - Number(r.due_cancelled ?? 0) - Number(r.refund_amount)) })}</p>
           )}
           {r.reason && <p className="text-xs text-text-muted">{t("shop.bills.reasonLine", { reason: r.reason })}</p>}
           {r.restocked === false && <p className="text-xs text-amber-700 dark:text-amber-400">{t("shop.bills.notRestocked")}</p>}
@@ -330,6 +348,7 @@ function BillHistory({ detail }: { detail: SaleDetail }) {
         lines: [p.reference ? `${t("shop.bills.h.ref")}: ${p.reference}` : null],
       });
     }
+    if (s.picked_up_at) out.push({ id: "picked", at: s.picked_up_at, icon: ShoppingCart, tone: "good", title: t("shop.due.handed"), lines: [] });
     const title = (id: string) => detail.items.find((i) => i.id === id)?.title ?? "—";
     for (const r of detail.returns) {
       out.push({
@@ -370,12 +389,13 @@ function ReturnDialog({ detail, onClose, onDone }: { detail: SaleDetail; onClose
 
   const left = (i: Item) => i.quantity - (i.returned_quantity ?? 0);
   const unit = (i: Item) => (i.quantity ? Number(i.line_total) / i.quantity : 0);
-  // Same sum as pos_return_sale (and the register): each line's price less its share of the bill discount.
+  // Same sum as pos_return_sale (and the register): each line's price less its share of the bill discount,
+  // less what was never paid (that comes off the due).
   const full = useMemo(() => {
     const lines = detail.items.reduce((sum, i) => sum + Number(i.line_total || 0), 0);
     const factor = lines > 0 ? Number(detail.sale.total) / lines : 0;
     const sum = detail.items.reduce((acc, i) => acc + Math.round(unit(i) * (qty[i.id] ?? 0) * factor * 100) / 100, 0);
-    return Math.max(0, Math.min(sum, Number(detail.sale.total) - Number(detail.sale.refunded_total || 0)));
+    return Math.max(0, Math.min(sum, Number(detail.sale.total) - Number(detail.sale.refunded_total || 0)) - Number(detail.sale.due_amount || 0));
   }, [detail, qty]);
   const picked = Object.values(qty).some((n) => n > 0);
   const asked = amount.trim() === "" ? null : Number(amount);

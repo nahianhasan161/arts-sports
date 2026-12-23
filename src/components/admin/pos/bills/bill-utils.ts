@@ -21,6 +21,9 @@ export interface SaleRow {
   /** Money taken for this bill, by method (refunds not included). */
   paid?: Record<string, number>;
   item_count?: number;
+  /** Still to be paid, and goods left to collect (20261223100000). */
+  due_amount?: number;
+  pickup_status?: "taken" | "waiting";
 }
 
 const DHAKA = 6 * 3_600_000;
@@ -66,7 +69,7 @@ export function exportBillsCsv(rows: SaleRow[], range: { from: string; to: strin
     const s = v == null ? "" : String(v);
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  const head = ["Receipt", "Date", "Time", "Customer", "Phone", "Staff", "Pieces", "Total", "Returned", "Net", "Status", ...PAY_METHODS];
+  const head = ["Receipt", "Date", "Time", "Customer", "Phone", "Staff", "Pieces", "Total", "Returned", "Net", "Due", "Status", ...PAY_METHODS];
   const lines = rows.map((r) => [
     r.receipt_no,
     dayOf(r.created_at),
@@ -78,6 +81,7 @@ export function exportBillsCsv(rows: SaleRow[], range: { from: string; to: strin
     r.total,
     r.refunded_total,
     Number(r.total || 0) - Number(r.refunded_total || 0),
+    Number(r.due_amount || 0) || "",
     r.status,
     ...PAY_METHODS.map((m) => r.paid?.[m] ?? ""),
   ]);

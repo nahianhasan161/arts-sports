@@ -31,6 +31,8 @@ const MESSAGES: Record<string, string> = {
   invalid_return_quantity: "More is being returned than was bought",
   invalid_refund_amount: "The amount to give back cannot be more than the items' full value",
   no_items: "Choose at least one item",
+  due_needs_customer: "Add the customer's name or mobile first: the due is kept under it",
+  nothing_due: "Nothing is due on this bill any more. Reload the page.",
   showroom_not_found: "No shop is set up. Add a showroom first.",
   invalid_reason: "Choose a reason",
   invalid_transfer: "Choose two different places and a quantity",
@@ -45,6 +47,8 @@ const MESSAGES: Record<string, string> = {
   payment_already_void: "That payment was already undone",
 };
 
+export const DUE_NOT_SET_UP = "Due and collect-later bills are not set up yet: the migration 20261223100000_pos_due_pickup.sql has not been applied.";
+
 /** Turns a database error into a line a cashier can act on. */
 export function explainPosError(message: string): string {
   if (/stock_receipt_items_variant_id_fkey/.test(message)) {
@@ -58,6 +62,9 @@ export function explainPosError(message: string): string {
   }
   if (/does not exist|schema cache|Could not find/i.test(message) && /order_supply|supplier_stock_open|online_stock|stock_sheet/.test(message)) {
     return "Selling supplier stock is not set up yet: the migration 20261210100000_supplier_stock_online.sql has not been applied.";
+  }
+  if (/does not exist|schema cache|Could not find/i.test(message) && /due_amount|pickup_status|due_cancelled|pos_sale_collect/.test(message)) {
+    return DUE_NOT_SET_UP;
   }
   if (/does not exist|schema cache|Could not find/i.test(message) && /stock_lot|stock_unit|track_units|_lots\b|lots|unit_ids/.test(message)) {
     return "Lot tracking is not set up yet: the migration 20261129100000_stock_lots_units.sql has not been applied.";

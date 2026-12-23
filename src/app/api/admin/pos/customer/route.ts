@@ -56,6 +56,12 @@ async function suggest(raw: string): Promise<Suggestion[]> {
   return rows.map((r) => ({ ...r, last_purchase_at: last.get(r.id) ?? null }));
 }
 
+/** What a customer still owes on shop bills; 0 before 20261223100000. */
+async function dueOf(db: ReturnType<typeof getServiceSupabase>, customerId: string): Promise<number> {
+  const { data } = await db.from("pos_sales").select("due_amount").eq("customer_id", customerId).gt("due_amount", 0).limit(500);
+  return (data ?? []).reduce((s, r) => s + Number(r.due_amount || 0), 0);
+}
+
 /** GET /api/admin/pos/customer?q=text — suggestions (recent buyers when empty). */
 /** GET /api/admin/pos/customer?phone=01XXXXXXXXX — who this is, if they have bought before. */
 export async function GET(request: Request) {
@@ -73,8 +79,11 @@ export async function GET(request: Request) {
       .maybeSingle();
     if (error) return bad(explainPosError(error.message), 500);
     if (!customer) return NextResponse.json({ customer: null });
-    const { data: stats } = await db.from("customer_stats").select("total_spent, online_orders, shop_sales, custom_orders, last_purchase_at").eq("customer_id", customer.id).maybeSingle();
-    return NextResponse.json({ customer: { ...customer, stats: stats ?? null } });
+    const [{ data: stats }, due] = await Promise.all([
+      db.from("customer_stats").select("total_spent, online_orders, shop_sales, custom_orders, last_purchase_at").eq("customer_id", customer.id).maybeSingle(),
+      dueOf(db, customer.id),
+    ]);
+    return NextResponse.json({ customer: { ...customer, stats: stats ?? null, due } });
   } catch (error) {
     return failed(error);
   }
@@ -102,8 +111,11 @@ export async function POST(request: Request) {
       if (addrError) return bad(explainPosError(addrError.message), 500);
     }
     const { data: customer } = await db.from("customers").select("*").eq("id", id as string).maybeSingle();
-    const { data: stats } = await db.from("customer_stats").select("total_spent, online_orders, shop_sales, custom_orders, last_purchase_at").eq("customer_id", id as string).maybeSingle();
-    return NextResponse.json({ customer: customer ? { ...customer, stats: stats ?? null } : null });
+    const [{ data: stats }, due] = await Promise.all([
+      db.from("customer_stats").select("total_spent, online_orders, shop_sales, custom_orders, last_purchase_at").eq("customer_id", id as string).maybeSingle(),
+      dueOf(db, id as string),
+    ]);
+    return NextResponse.json({ customer: customer ? { ...customer, stats: stats ?? null, due } : null });
   } catch (error) {
     return failed(error);
   }
