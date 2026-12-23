@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTheme } from "@/lib/theme";
 import { useAdminAccess } from "@/components/admin/access";
-import { ArrowLeft, Camera, Coins, EllipsisVertical, MapPin, Phone, History, Menu, PauseCircle, Plus, Printer, ScanLine, Search, Shirt, Ticket, Trash2, Upload, X, ShoppingCart, LayoutGrid, LifeBuoy, Monitor, Moon, Sun, Download, Banknote, RotateCw, ChevronLeft, KeyRound, UserRound, Eye, EyeOff, Pencil, Check, ChevronDown, Store, FolderPlus, PackagePlus, Truck } from "lucide-react";
+import { ArrowLeft, Camera, Coins, EllipsisVertical, MapPin, Phone, History, Menu, PauseCircle, Plus, Printer, ScanLine, Search, Shirt, Ticket, Trash2, Upload, X, ShoppingCart, LayoutGrid, LifeBuoy, Monitor, Moon, Sun, Download, Banknote, RotateCw, ChevronLeft, Grid3x3, KeyRound, UserRound, Eye, EyeOff, Pencil, Check, ChevronDown, Store, FolderPlus, PackagePlus, Truck } from "lucide-react";
 import { ScrollRow } from "@/components/ui/ScrollRow";
 import { useT } from "@/i18n/client";
 import { useConfirm } from "@/components/ui/confirm";
@@ -20,7 +20,8 @@ import { DayTab, LastCloseButton, type SessionInfo } from "../DayTab";
 import { CustomRegister } from "./CustomRegister";
 import { useUrlState } from "@/lib/url-state";
 import { Dialog, OrderPad, SwipeRow, applyKey, cleanAmount, type OrderMode, type PadKey } from "./parts";
-import { ONE_CASH, PayBox } from "./PayBox";
+import { ONE_CASH, PayBox, PaySummary } from "./PayBox";
+import { useFold } from "./use-fold";
 import { ModeSwitch } from "../ModeSwitch";
 import { DEFAULT_LOYALTY_RULES, maxRedeemable, pointsValue, type LoyaltyRules } from "@/lib/loyalty";
 import { OrdersView } from "./OrdersView";
@@ -202,6 +203,9 @@ export function Register() {
   // or "pay0" / "pay1" (what the customer gives now, one per way of paying).
   const [box, setBox] = useState<"pct" | "agreed" | "pay0" | "pay1" | null>(null);
   const inBox = box !== null;
+  // Folded away to leave more room for the items (owner, 2026-12-24).
+  const [payFolded, setPayFolded] = useFold("pay");
+  const [padFolded, setPadFolded] = useFold("pad");
   const agreeing = box === "agreed";
   const payRow = box === "pay0" ? 0 : box === "pay1" ? 1 : null;
   // The pad's first digit in the % or a payment box starts a new number; later ones add to it.
@@ -987,7 +991,7 @@ export function Register() {
       return setError(stockBlock);
     }
     if (overLimit) return setError(t("shop.pos.discountLimit", { percent: maxDiscount }));
-    if (pay.over) return; // PayBox already says why
+    if (pay.over) return setPayFolded(false); // PayBox already says why
     // A due or kept goods must have a name on it.
     if ((pay.due > 0 || later) && !phone.trim() && !name.trim()) {
       setCustError(t(pay.due > 0 ? "shop.register.dueNeedsCustomer" : "shop.register.laterNeedsCustomer"));
@@ -1345,16 +1349,29 @@ export function Register() {
                 {totals.manual > 0 && <p className={`flex justify-between text-xs ${overLimit ? "text-badge-discount font-semibold" : "text-text-muted"}`}><span>{t("shop.pos.discount")}</span><span className="tabular-nums">−{taka(totals.manual)}</span></p>}
                 {totals.extra > 0 && <p className="flex justify-between text-xs text-text-muted"><span>{t("shop.pos.extraCharge")}</span><span className="tabular-nums">+{taka(totals.extra)}</span></p>}
                 {totals.points > 0 && <p className="flex justify-between text-xs text-text-muted"><span>{t("shop.points.receiptUsed", { points: totals.points })}</span><span className="tabular-nums">−{taka(totals.pointsOff)}</span></p>}
-                <p className="flex justify-between items-baseline text-on-surface">
-                  <span className="font-bold">{t("shop.register.total")} <span className="text-xs font-normal text-text-muted">· {t("shop.register.pieces", { n: totals.pieces })}</span></span>
+                <button
+                  type="button"
+                  aria-expanded={!payFolded}
+                  title={t(payFolded ? "shop.register.unfoldPay" : "shop.register.foldPay")}
+                  onClick={() => {
+                    setPayFolded(!payFolded);
+                    setBox(null); // the pad must not type into a hidden box
+                  }}
+                  className="w-full flex items-center gap-2 text-left text-on-surface rounded-md hover:bg-surface-subtle"
+                >
+                  <span className="flex-1 min-w-0 font-bold">{t("shop.register.total")} <span className="text-xs font-normal text-text-muted">· {t("shop.register.pieces", { n: totals.pieces })}</span></span>
                   <span className="text-lg font-bold tabular-nums">{taka(totals.total)}</span>
-                </p>
+                  <span className="h-7 w-9 flex-shrink-0 rounded-md border border-border-light bg-surface-subtle flex items-center justify-center">
+                    <ChevronDown className={`w-4 h-4 transition-transform ${payFolded ? "rotate-180" : ""}`} />
+                  </span>
+                </button>
+                {payFolded && lines.length > 0 && <PaySummary total={totals.total} rows={pays} />}
                 {paisa > 0 && (
                   <button type="button" onClick={roundOff} className="mt-1 ml-auto flex items-center gap-1 rounded-md border border-dashed border-accent-gold/70 px-2 py-1 text-xs font-semibold text-on-surface hover:bg-accent-gold/10" title={t("shop.register.roundOffHint")}>
                     <Coins className="w-3.5 h-3.5 text-accent-gold" /> {t("shop.register.roundOff", { amount: taka(paisa) })}
                   </button>
                 )}
-                {lines.length > 0 && (
+                {lines.length > 0 && !payFolded && (
                   <div className="mt-2 grid gap-2 [@media(max-height:820px)]:mt-1 [@media(max-height:820px)]:grid-cols-2">
                   <div className="flex items-center gap-2 text-sm [@media(max-height:820px)]:flex-col [@media(max-height:820px)]:items-stretch [@media(max-height:820px)]:gap-0.5 [@media(max-height:820px)]:text-xs">
                     <label htmlFor="pos-pct" className="flex-1 min-w-0 font-semibold text-on-surface">
@@ -1426,12 +1443,12 @@ export function Register() {
                   </div>
                   </div>
                 )}
-                {lines.length > 0 && known && loyalty.enabled && (totals.points > 0 || totals.pointsMax > 0) && (
+                {lines.length > 0 && !payFolded && known && loyalty.enabled && (totals.points > 0 || totals.pointsMax > 0) && (
                   <button type="button" onClick={() => setPointsUse(totals.points > 0 ? 0 : totals.pointsMax)} aria-pressed={totals.points > 0} className="mt-2 w-full h-8 rounded-md border border-dashed border-accent-gold/70 px-2 flex items-center justify-center gap-1 text-xs font-semibold text-on-surface hover:bg-accent-gold/10">
                     <Coins className="w-3.5 h-3.5 text-accent-gold" /> {totals.points > 0 ? t("shop.points.useNone") : t("shop.points.useMax", { points: totals.pointsMax, amount: taka(pointsValue(totals.pointsMax, loyalty)) })}
                   </button>
                 )}
-                {lines.length > 0 && (
+                {lines.length > 0 && !payFolded && (
                   <PayBox
                     total={totals.total}
                     rows={pays}
@@ -1467,7 +1484,10 @@ export function Register() {
                 <button type="button" onClick={() => setLater(!later)} aria-pressed={later} title={t("shop.register.laterHint")} className={`h-10 px-3 rounded-md border text-sm truncate flex items-center gap-1.5 ${later ? "border-accent-gold bg-accent-gold/20 font-semibold" : "border-border-light bg-surface-subtle hover:bg-surface-container"} text-on-surface`}>
                   {later && <Check className="w-4 h-4 flex-shrink-0" />} {t("shop.register.later")}
                 </button>
-                <button type="button" onClick={() => void hold()} disabled={!lines.length} className="ml-auto h-10 w-11 rounded-md border border-border-light bg-surface-subtle text-on-surface hover:bg-surface-container disabled:opacity-40 flex items-center justify-center" title={t("shop.pos.hold")} aria-label={t("shop.pos.hold")}>
+                <button type="button" onClick={() => setPadFolded(!padFolded)} aria-pressed={!padFolded} title={t(padFolded ? "shop.register.showPad" : "shop.register.hidePad")} aria-label={t(padFolded ? "shop.register.showPad" : "shop.register.hidePad")} className={`ml-auto flex-shrink-0 h-10 w-11 rounded-md border flex items-center justify-center text-on-surface ${padFolded ? "border-border-light bg-surface-subtle hover:bg-surface-container" : "border-primary bg-primary/10"}`}>
+                  <Grid3x3 className="w-4 h-4" />
+                </button>
+                <button type="button" onClick={() => void hold()} disabled={!lines.length} className="flex-shrink-0 h-10 w-11 rounded-md border border-border-light bg-surface-subtle text-on-surface hover:bg-surface-container disabled:opacity-40 flex items-center justify-center" title={t("shop.pos.hold")} aria-label={t("shop.pos.hold")}>
                   <Upload className="w-4 h-4" />
                 </button>
                 <button type="button" onClick={() => setPopup("more")} className={`h-10 w-11 rounded-md border flex items-center justify-center ${couponOff || totals.bill > 0 ? "border-primary bg-primary/10" : "border-border-light bg-surface-subtle hover:bg-surface-container"} text-on-surface`} title={t("shop.register.more")} aria-label={t("shop.register.more")}>
@@ -1475,7 +1495,7 @@ export function Register() {
                 </button>
               </div>
 
-              <OrderPad
+              {!padFolded && <OrderPad
                 onKey={press}
                 onSign={() => (box === "pct" ? setPct("") : payRow !== null ? setPays(pays.map((p, i) => (i === payRow ? { ...p, amount: "" } : p))) : agreeing ? setAgreed("") : selectedLine && removeLine(selectedLine.key))}
                 mode={inBox ? null : mode}
@@ -1486,7 +1506,7 @@ export function Register() {
                 }}
                 disabled={inBox ? !lines.length : !selectedLine}
                 labels={{ qty: t("shop.common.qty"), price: t("shop.register.price"), sign: inBox ? t("shop.common.remove") : t("shop.register.removeLine") }}
-              />
+              />}
 
               <button type="button" onClick={finish} disabled={!lines.length || !sessionOpen || busy} className="h-16 [@media(max-height:820px)]:h-12 rounded-md bg-primary text-primary-foreground text-base font-semibold hover:opacity-90 disabled:opacity-50">
                 {busy ? t("shop.common.saving") : !lines.length ? t("shop.register.finish") : pay.due > 0 ? t("shop.register.finishDue", { paid: taka(pay.paid), due: taka(pay.due) }) : t("shop.register.finishAmount", { amount: taka(totals.total) })}

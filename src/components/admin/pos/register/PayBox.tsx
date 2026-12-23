@@ -110,11 +110,30 @@ export function PayBox({
           </div>
         </div>
       ))}
-      {(over || due > 0 || change > 0) && (
-        <p role="status" className={`text-right font-bold tabular-nums ${over || due > 0 ? "text-badge-discount" : "text-emerald-600 dark:text-emerald-400"}`}>
-          {over ? t("shop.register.overNoCash") : due > 0 ? t("shop.register.dueLeft", { amount: taka(due) }) : t("shop.pos.changeToGive", { amount: taka(change) })}
-        </p>
-      )}
+      <PayStatus due={due} change={change} over={over} />
+    </div>
+  );
+}
+
+/** What stays due, goes back as change, or is wrong. Nothing when the bill is paid exactly. */
+function PayStatus({ due, change, over }: { due: number; change: number; over: boolean }) {
+  const { t } = useT();
+  if (!over && due <= 0 && change <= 0) return null;
+  return (
+    <p role="status" className={`text-right font-bold tabular-nums ${over || due > 0 ? "text-badge-discount" : "text-emerald-600 dark:text-emerald-400"}`}>
+      {over ? t("shop.register.overNoCash") : due > 0 ? t("shop.register.dueLeft", { amount: taka(due) }) : t("shop.pos.changeToGive", { amount: taka(change) })}
+    </p>
+  );
+}
+
+/** The payment in one line, for when the payment part is folded away. */
+export function PaySummary({ total, rows }: { total: number; rows: PayRow[] }) {
+  const { t } = useT();
+  const { amounts, due, change, over } = payNow(total, rows);
+  return (
+    <div className="text-xs">
+      <p className="text-on-surface-variant tabular-nums">{rows.map((r, i) => `${t(`shop.method.${r.method}`)} ${taka(amounts[i])}`).join(" + ")}</p>
+      <PayStatus due={due} change={change} over={over} />
     </div>
   );
 }

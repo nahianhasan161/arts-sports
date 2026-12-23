@@ -35,6 +35,7 @@ export const POS_GUIDE: Topic[] = [
       { bn: "বিলের নিচে চারটি বোতাম: “কাস্টমার”, “কুপন ও ছাড়”, “রেখে দিন”, “কাস্টম জার্সি”।", en: "Under the bill, four buttons: “Customer”, “Coupon & discount”, “Hold”, “Custom jersey”." },
       { bn: "তার নিচে নম্বর প্যাড (০–৯), পাশে “পরিমাণ” ও “ছাড় ৳” বোতাম এবং পুরো বিল মোছার ডাস্টবিন বোতাম।", en: "Below that, the number pad (0–9) with “Qty” and “Disc ৳” beside it, and a bin button that clears the whole bill." },
       { bn: "মোট টাকার নিচে: “মোটের উপর ছাড় %”, “কাস্টমার থেকে রাখছি”, তারপর টাকা নেওয়ার জায়গা (ক্যাশ, কার্ড, bKash, Nagad) ও “কাস্টমার এখন দিচ্ছেন” ঘর। সবার নিচের বড় বোতামে বিক্রি শেষ হয়, আলাদা কোনো পেমেন্ট পেজ নেই।", en: "Under the total: “Discount on total %”, “Taking from customer”, then the payment part (cash, card, bKash, Nagad) with the “Customer pays now” box. The big button at the bottom finishes the sale; there is no separate payment page." },
+      { bn: "বিলের পণ্য বড় করে দেখতে চাইলে “মোট” লাইনে চাপুন, টাকার অংশ গুটিয়ে যাবে। প্যাডের ছবির ছোট বোতামে নম্বর প্যাড লুকানো যায়। আবার চাপলে ফিরে আসবে।", en: "To see more of the bill press the “Total” line: the payment part folds away. The small keypad button hides the number pad. Press again to bring them back." },
       { bn: "মোবাইল বা ছোট ট্যাবে পর্দার নিচে “পণ্য” ও “বিল” দুটি বোতাম থাকে — চেপে এক পাশ থেকে অন্য পাশে যান।", en: "On a phone or small tablet there are “Products” and “Bill” buttons at the bottom to switch between the two sides." },
     ],
     href: "/admin/offline/pos",
