@@ -322,6 +322,18 @@ export const adminEn = {
       deleteConfirm: "Delete “{name}”?",
     },
   },
+  onlineDiscount: {
+    title: "Website discount",
+    on: "{n}% on",
+    off: "Off",
+    none: "None",
+    desc: "The shop price stays the same; every product on the website shows and charges this % less. Not for custom jerseys. A product's own discount or promotion is taken off first.",
+    example: "For example {shop} in the shop, {site} on the website.",
+    save: "Save",
+    range: "Enter a number from 0 to 90.",
+    belowCost: "With this discount {n} products sell below their buying price.",
+    done: "Saved. The new prices work on the site now. Press “Publish site” so Google and shared links show them too.",
+  },
   publish: {
     title: "Publish site",
     desc: "Shoppers see the website from a copy saved when it was last published. Press this after you add or edit products, prices, pictures or pages; the new copy is live in about 3 minutes. Stock and price on product pages update by themselves.",

@@ -67,6 +67,7 @@ export async function POST(request: NextRequest) {
     const { data, error } = await supabase.rpc("validate_coupon", {
       p_code: code,
       p_items: items,
+      p_online: true,
     });
 
     if (error) {

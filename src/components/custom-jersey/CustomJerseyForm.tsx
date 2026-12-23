@@ -58,6 +58,8 @@ import { DesignPreview, type PreviewItem } from "./DesignPreview";
 import { RosterEditor } from "./RosterEditor";
 import { SizeChartButton } from "./SizeChart";
 import { BOYS_CHART_SIZES } from "@/lib/custom-jersey/size-chart";
+import { MAX_ROSTER } from "@/lib/custom-jersey/roster";
+import { SizePicker, sizedPieces, sizeRows, sizeText, trimSizes, type SizeCounts } from "./SizePicker";
 import { FabricViewer } from "./FabricViewer";
 import { PriceLadder, ladderAt, type LadderStep } from "./PriceLadder";
 import { useStoreContact } from "@/components/contact/StoreContact";
@@ -263,7 +265,14 @@ export function CustomJerseyForm() {
   // Logo type staff marked "talk to us first": its name while the contact box is open.
   const [askFirst, setAskFirst] = useState<string | null>(null);
   const [collarUploading, setCollarUploading] = useState(false);
-  const [quantity, setQuantity] = useState(1);
+  const [quantity, setQuantityOnly] = useState(1);
+  // Sizes tapped in the quantity step (the team list has its own), or "I will tell you later".
+  const [sizeCounts, setSizeCounts] = useState<SizeCounts>({});
+  const [sizesLater, setSizesLater] = useState(false);
+  const setQuantity = (n: number) => {
+    setQuantityOnly(n);
+    setSizeCounts((c) => trimSizes(c, n));
+  };
   const [useRoster, setUseRoster] = useState(false);
   const [roster, setRoster] = useState<RosterRow[]>([]);
   const [neededBy, setNeededBy] = useState("");
@@ -355,6 +364,7 @@ export function CustomJerseyForm() {
   const fabric = config?.fabrics.find((f) => f.id === fabricId) ?? null;
   const activeRoster = useRoster ? roster.filter((r) => r.size) : [];
   const pieces = activeRoster.length || quantity;
+  const sizesDone = activeRoster.length > 0 || sizedPieces(sizeCounts) >= quantity;
 
   const pickTemplate = (tpl: JerseyTemplate) => {
     setTemplateId(tpl.id);
@@ -396,7 +406,7 @@ export function CustomJerseyForm() {
   // Step completion (drives the ticks and the progress bar).
   const designDone = source === "upload" ? files.length > 0 || notes.trim().length > 0 : Boolean(template);
   const contactDone = name.trim().length >= 2 && Boolean(normalizeBdPhone(phone)) && (pickup || address.trim().length >= 5);
-  const required = [designDone, Boolean(fabric), contactDone];
+  const required = [designDone, Boolean(fabric), sizesDone || sizesLater, contactDone];
   useEffect(() => {
     if (!contactDone || told.current.contact || atCounter()) return;
     told.current.contact = true;
@@ -478,6 +488,7 @@ export function CustomJerseyForm() {
     if (source === "upload" && files.length === 0 && !notes.trim()) return need("cj-design", "customJersey.errors.needDesign");
     if (source === "template" && !template) return need("cj-design", "customJersey.errors.needTemplate");
     if (!fabric) return need("cj-fabric", "customJersey.errors.needFabric");
+    if (!sizesDone && !sizesLater) return need("cj-quantity", "customJersey.errors.needSize");
     if (result?.tooSoon) return fail("cj-date", t("customJersey.date.tooSoon", { days: config.pricing.rush.min_days }));
     if (name.trim().length < 2) return need("cj-contact", "customJersey.errors.needName");
     if (!normalizeBdPhone(phone)) return need("cj-contact", "customJersey.errors.needPhone");
@@ -504,7 +515,7 @@ export function CustomJerseyForm() {
           sport,
           // A template order sends only the extra pictures the customer added.
           files,
-          notes,
+          notes: sizesDone ? notes : [notes.trim(), t("customJersey.sizes.laterNote", { sizes: sizeText(sizeCounts) || "-" })].filter(Boolean).join("\n"),
           template_id: source === "template" ? template?.id : null,
           design: source === "template" ? { colors, team_name: teamName, name: sampleName, number: sampleNumber, logo_path: logo?.path ?? null, preview_path: previewPath } : {},
           fabric_id: fabric.id,
@@ -516,7 +527,8 @@ export function CustomJerseyForm() {
           with_logo: Boolean(logoType),
           logo_type: logoType,
           quantity,
-          roster: activeRoster,
+          // Sizes go as list rows only when every piece has one: the server counts the pieces from the rows.
+          roster: activeRoster.length ? activeRoster : sizesDone ? sizeRows(sizeCounts, sleeve) : [],
           needed_by: neededBy || null,
           customer_name: name,
           customer_phone: phone,
@@ -1001,13 +1013,13 @@ export function CustomJerseyForm() {
         </Step>
 
         {/* 4. Quantity and team list */}
-        <Step id="cj-quantity" n={4} title={t("home.cj.sections.quantity")} sub={t("home.cj.sections.quantitySub")} done={pieces > 0}>
+        <Step id="cj-quantity" n={4} title={t("home.cj.sections.quantity")} sub={t("home.cj.sections.quantitySub")} done={sizesDone || sizesLater} error={sizesDone || sizesLater ? null : errorAt("cj-quantity")}>
           {useRoster && activeRoster.length > 0 ? (
             <p className="text-sm font-semibold text-on-surface bg-surface-subtle rounded-xl px-4 py-3">{t("customJersey.quantity.fromRoster", { count: num(activeRoster.length) })}</p>
           ) : (
             <div className="flex flex-wrap items-center gap-3">
               <div className="sp-stepper gap-1">
-                <button type="button" className="sp-ico sp-plate sp-lg" onClick={() => setQuantity((q) => Math.max(1, q - 1))} disabled={quantity <= 1} aria-label="-">
+                <button type="button" className="sp-ico sp-plate sp-lg" onClick={() => setQuantity(Math.max(1, quantity - 1))} disabled={quantity <= 1} aria-label="-">
                   <Minus className="w-4 h-4" />
                 </button>
                 <input
@@ -1019,12 +1031,29 @@ export function CustomJerseyForm() {
                   onChange={(e) => setQuantity(Math.max(1, Math.min(2000, Math.floor(Number(e.target.value)) || 1)))}
                   aria-label={t("customJersey.quantity.label")}
                 />
-                <button type="button" className="sp-ico sp-plate sp-lg" onClick={() => setQuantity((q) => Math.min(2000, q + 1))} aria-label="+">
+                <button type="button" className="sp-ico sp-plate sp-lg" onClick={() => setQuantity(Math.min(2000, quantity + 1))} aria-label="+">
                   <Plus className="w-4 h-4" />
                 </button>
               </div>
               <span className="text-sm text-text-muted">{t("customJersey.quantity.pieces")}</span>
             </div>
+          )}
+          {activeRoster.length === 0 && (
+            <SizePicker
+              counts={sizeCounts}
+              pieces={quantity}
+              later={sizesLater}
+              onChange={(counts, n) => {
+                setSizeCounts(counts);
+                setQuantityOnly(Math.min(2000, n));
+              }}
+              onLater={setSizesLater}
+              // Own measurements are typed in the team list: the tapped sizes come along.
+              onOwnSize={() => {
+                setRoster(sizeRows(sizeCounts, sleeve, Math.max(1, Math.min(MAX_ROSTER, quantity) - sizedPieces(sizeCounts))));
+                setUseRoster(true);
+              }}
+            />
           )}
           {ladder.length > 0 && result && (
             <PriceLadder steps={ladder} now={{ pieces: result.quantity, perPiece: result.perPiece, total: result.total }} onPick={activeRoster.length ? undefined : setQuantity} />
@@ -1033,7 +1062,13 @@ export function CustomJerseyForm() {
             <SizeChartButton />
             <p className="min-w-0 flex-1 basis-56 text-sm text-on-surface-variant">{t("customJersey.sizeChart.hint")}</p>
           </div>
-          <CheckLine checked={useRoster} onChange={setUseRoster}>
+          <CheckLine
+            checked={useRoster}
+            onChange={(on) => {
+              if (on && roster.length === 0) setRoster(sizeRows(sizeCounts, sleeve));
+              setUseRoster(on);
+            }}
+          >
             {t("customJersey.quantity.useRoster")}
           </CheckLine>
           {useRoster && <RosterEditor rows={roster} onChange={setRoster} defaultSleeve={sleeve} boysSizes={BOYS_CHART_SIZES} />}

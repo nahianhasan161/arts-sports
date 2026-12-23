@@ -71,10 +71,10 @@ export function ProductCard({ product, aspectRatio = "portrait", eager = false }
     e.preventDefault();
     e.stopPropagation();
     const defaultColor = product.colors[0]?.name || "Default";
-    addItem(product, size, defaultColor, 1);
+    addItem(product, size, defaultColor, 1, { price: displayPrice, original_price: basePrice });
     trackEvent("AddToCart", {
-      value: product.price,
-      items: [{ id: product.id, name: product.title, price: product.price, quantity: 1, variant: `${size} / ${defaultColor}`, category: product.category }],
+      value: displayPrice,
+      items: [{ id: product.id, name: product.title, price: displayPrice, quantity: 1, variant: `${size} / ${defaultColor}`, category: product.category }],
     });
   };
 

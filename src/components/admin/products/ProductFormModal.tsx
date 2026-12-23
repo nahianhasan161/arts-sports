@@ -1088,10 +1088,12 @@ export function ProductFormModal({
               : "none",
       discount_type: (p.discount_type ?? "percentage") as DiscountType,
       discount_value: Number(p.discount_value ?? 0),
-      // The new price of comparison mode is the stored sale price, so
+      // Worked out from the discount, not read from `price`: that column is the
+      // website price, which also has the website discount taken off.
+      // The new price of comparison mode is the shop sale price, so
       // comparison mode round-trips a product saved through it instead of
       // coming back with an empty second field.
-      comparison_price: Number(p.price ?? p.regular_price ?? 0),
+      comparison_price: salePrice(Number(p.regular_price ?? 0), (p.discount_type ?? "percentage") as DiscountType, Number(p.discount_value ?? 0)),
       cost_price: p.cost_price === null || p.cost_price === undefined ? "" : String(Number(p.cost_price)),
       stock: Number(p.stock ?? 0),
       is_featured: p.is_featured ?? false,

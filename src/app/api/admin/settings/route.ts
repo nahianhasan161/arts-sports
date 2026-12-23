@@ -2,13 +2,14 @@ import { NextResponse } from "next/server";
 import { handleAdminError } from "@/lib/admin/auth";
 import { requirePermission } from "@/lib/auth/permissions";
 import { revalidatePath } from "next/cache";
+import { salePrice } from "@/lib/pricing";
 import { DHAKA_CITY_THANAS } from "@/lib/bd-geo";
 import { CONTACT_DEFAULTS, localBdPhone } from "@/lib/store-contact";
 
 /**
  * GET /api/admin/settings   PUT /api/admin/settings { key: value, ... }
  *
- * Shop settings staff can change: delivery charges, free delivery, the
+ * Shop settings staff can change: the website discount, delivery charges, free delivery, the
  * advance rule, risk bands, courier rules, the inside-Dhaka thana list and
  * the shop contact details (phone, email, address, map link: lib/store-contact.ts).
  * Only these keys; anything else in app_settings is left alone.
@@ -22,6 +23,8 @@ type Rule =
 const RULES: Record<string, Rule> = {
   delivery_fee_dhaka: { kind: "number", min: 0, max: 1000 },
   delivery_fee_outside: { kind: "number", min: 0, max: 2000 },
+  // % off the shop price on the website only (SQL 20261224120000). 0 = off.
+  online_discount_percent: { kind: "number", min: 0, max: 90 },
   free_delivery_over: { kind: "number", min: 0, max: 1_000_000 },
   cod_min_advance: { kind: "number", min: 0, max: 5000 },
   cod_high_value: { kind: "number", min: 0, max: 1_000_000 },
@@ -52,7 +55,18 @@ export async function GET() {
     const { supabase } = await requirePermission("settings.manage");
     const { data, error } = await supabase.from("app_settings").select("key, value").in("key", Object.keys(RULES));
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    // Per product, the website discount (%) at which it sells for what it cost us.
+    const { data: products } = await supabase
+      .from("products")
+      .select("regular_price, discount_type, discount_value, cost_price")
+      .neq("status", "archived")
+      .gt("cost_price", 0);
+    const costLimits = (products ?? []).flatMap((p) => {
+      const shop = salePrice(Number(p.regular_price ?? 0), p.discount_type === "flat" ? "flat" : "percentage", Number(p.discount_value ?? 0));
+      return shop > 0 ? [Math.max(0, Math.round((1 - Number(p.cost_price) / shop) * 1000) / 10)] : [];
+    });
     return NextResponse.json({
+      cost_limits: costLimits,
       settings: Object.fromEntries((data ?? []).map((r) => [r.key, r.value])),
       contact_defaults: CONTACT_DEFAULTS,
       default_dhaka_thanas: DHAKA_CITY_THANAS,

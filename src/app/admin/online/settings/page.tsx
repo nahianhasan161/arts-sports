@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AlertCircle, Check, Loader2 } from "lucide-react";
+import { OnlineDiscount } from "@/components/admin/OnlineDiscount";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const NUMBER_FIELDS: { key: string; label: string; help: string }[] = [
@@ -95,6 +96,8 @@ export default function SettingsPage() {
         <h1 className="font-display text-2xl font-bold text-primary">Shop Settings</h1>
         <p className="text-xs text-text-muted mt-1">Shop contact, delivery charges, fake-order rules and couriers. Changes apply to the next order.</p>
       </div>
+
+      <OnlineDiscount />
 
       {error && (
         <div className="flex items-center gap-2 rounded-lg border border-badge-discount/40 bg-badge-discount/5 px-3 py-2.5 text-xs text-badge-discount">

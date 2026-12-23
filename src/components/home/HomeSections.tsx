@@ -26,6 +26,7 @@ import { FootballScene, Stadium } from "@/components/football/FootballScene";
 import { TeamScene } from "@/components/football/TeamScene";
 import { BatCard } from "@/components/home/BatCard";
 import { CategoryTile, type CategoryObject } from "@/components/home/CategoryTile";
+import { FabricCopy } from "@/components/home/FabricCopy";
 import { FabricGoal } from "@/components/home/FabricGoal";
 import { StepsPitch } from "@/components/home/StepsPitch";
 import { BadmintonArt, BasketballArt, UmpireOutArt, UmpireSixArt } from "@/components/home/PerkArt";
@@ -39,7 +40,7 @@ export function whatsappHref(): string | null {
   return `https://wa.me/${intl}`;
 }
 
-export function SectionHeading({ eyebrow, title, text, align = "left", action }: { eyebrow: string; title: string; text?: string; align?: "left" | "center"; action?: React.ReactNode }) {
+export function SectionHeading({ eyebrow, eyebrowAction, title, text, align = "left", action }: { eyebrow: string; eyebrowAction?: React.ReactNode; title: string; text?: string; align?: "left" | "center"; action?: React.ReactNode }) {
   const center = align === "center";
   return (
     <div className={`flex flex-col gap-3 mb-6 sm:mb-8 ${center ? "items-center text-center" : "sm:flex-row sm:items-end sm:justify-between"}`}>
@@ -47,6 +48,7 @@ export function SectionHeading({ eyebrow, title, text, align = "left", action }:
         <span className="inline-flex items-center gap-2 text-gold-ink font-display text-xs uppercase tracking-[0.2em] font-bold">
           <Ball className="w-4 h-4" />
           {eyebrow}
+          {eyebrowAction}
         </span>
         <h2 className="font-display uppercase font-bold text-on-surface text-3xl sm:text-4xl leading-[1.05] tracking-tight">{title}</h2>
         {text && <p className="text-sm sm:text-base text-on-surface-variant">{text}</p>}
@@ -282,6 +284,7 @@ export function FabricQuality({ fabrics }: { fabrics: Fabric[] }) {
     <section className="max-w-container-max mx-auto px-4 sm:px-6 pt-16 sm:pt-24 w-full">
       <SectionHeading
         eyebrow={t("home.fabric.eyebrow")}
+        eyebrowAction={<FabricCopy />}
         title={t("home.fabric.title")}
         text={t("home.fabric.text")}
       />

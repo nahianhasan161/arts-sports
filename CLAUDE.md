@@ -157,6 +157,7 @@ After meaningful work, update `context/progress-tracker.md` (and the other conte
   shared). Label number's last 7 digits = "1"+lot no / "2"+piece no (`labelRef` in `lib/pos/label-code.ts`). Trace page `/admin/{online,offline}/trace`
   (`components/admin/inventory/Trace.tsx`, `lib/pos/trace.ts`, API `api/admin/stock/{trace,lots}`), purchase label sheet `/admin/offline/pos/purchase-labels/[id]`,
   toggle `api/admin/products/[productId]/track-units`. SQL `20261129100000_stock_lots_units.sql` (applied live 2026-11-29). Plain products (no colour/size) and online orders are not lot-tracked.
+- Shop price vs website price (SQL `20261224120000`): register = `get_effective_prices()`, website = `get_online_prices()` (less `online_discount_percent`); `products.price` is the WEBSITE price, so never use it for the shop.
 - Supplier stock on the website (2026-12-10, SQL `20261210100000_supplier_stock_online.sql`, applied live 2026-12-10): `stock` = ours, `online_stock`/`online_sizes` = ours
   free + suppliers' (triggers). Storefront reads must use `lib/services/online-stock.ts`; admin shows the two apart (`lib/pos/supplier-stock.ts`). Order lines that
   wait for a supplier = `order_supply` (website orders, and the register's pre-orders via `pos_sale_id`, SQL `20261224100000`), handled in Stock → "To bring" (`components/admin/inventory/ToBring.tsx`, API `api/admin/stock/to-bring`).

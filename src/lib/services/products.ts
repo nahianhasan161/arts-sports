@@ -256,7 +256,7 @@ export interface VariantCombo {
   /**
    * Set when the variation has its own price: its regular price and what it
    * sells for after the product's discount / live promotion
-   * (`get_effective_variant_prices()`, the same source checkout charges from).
+   * (`get_online_variant_prices()`, the same source checkout charges from).
    */
   price?: { regular: number; final: number };
 }
@@ -293,7 +293,7 @@ export async function variantCombosFrom(
     const priced = new Map<string, { regular: number; final: number }>();
     const own = rows.filter((r) => r.regular_price_override != null).map((r) => r.id);
     if (own.length > 0) {
-      const { data: prices } = await supabase.rpc("get_effective_variant_prices", { p_variant_ids: own });
+      const { data: prices } = await supabase.rpc("get_online_variant_prices", { p_variant_ids: own });
       for (const p of (prices ?? []) as { variant_id: string; regular_price: number | string; final_price: number | string }[]) {
         const regular = Number(p.regular_price);
         const final = Number(p.final_price);

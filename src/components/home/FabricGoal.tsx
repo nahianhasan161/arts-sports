@@ -182,7 +182,7 @@ export function FabricGoal({ fabrics }: { fabrics: Fabric[] }) {
   }, []);
   const layout = { "--cols": cols, "--rows": Math.ceil(fabrics.length / cols), "--rows-sm": Math.ceil(fabrics.length / 2) } as CSSProperties;
   return (
-    <div className="as-fg" ref={box}>
+    <div className="as-fg" id="fabric-goal" ref={box}>
       <ul style={layout}>
         {fabrics.map((f, i) => {
           const row = f as unknown as Record<string, unknown>;

@@ -68,6 +68,7 @@ export const homeEn = {
     unit: "for 1 piece",
     unitQty: "{price} each on {n}+",
     cta: "Choose a fabric and order",
+    copy: { idle: "Copy picture", busy: "Making the picture…", copied: "Copied! Paste it in a chat", saved: "Picture saved", failed: "Could not make the picture" },
   },
   reviews: {
     eyebrow: "From customers",
@@ -145,7 +146,7 @@ export const homeEn = {
       style: "Style & print",
       styleSub: "Sleeve, collar and what goes on every shirt.",
       quantity: "How many?",
-      quantitySub: "Type a number, or add the team list with names, numbers and sizes.",
+      quantitySub: "Set the number and the sizes. For names and numbers, add the team list.",
       date: "When do you need it?",
       dateSub: "Leave it empty if there is no rush.",
       contact: "Your details",

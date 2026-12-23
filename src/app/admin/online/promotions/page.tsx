@@ -1,5 +1,6 @@
 "use client";
 
+import { OnlineDiscount } from "@/components/admin/OnlineDiscount";
 import { useCallback, useEffect, useState } from "react";
 import { Plus, Edit, Trash2, X, Percent, Tag, Calendar, Search, Check } from "lucide-react";
 import type {
@@ -135,6 +136,8 @@ export default function AdminPromotions() {
           New Promotion
         </button>
       </div>
+
+      <OnlineDiscount />
 
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative w-72">

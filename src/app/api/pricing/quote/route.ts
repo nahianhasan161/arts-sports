@@ -5,7 +5,7 @@ import type { PricingQuote, PricingQuoteLine } from "@/types";
 /**
  * Server-authoritative cart pricing.
  *
- * All money is computed in Postgres by get_effective_prices() so the
+ * All money is computed in Postgres by get_online_prices() (shop price less the website discount) so the
  * browser can never assert its own price or discount. The client sends
  * only product ids and quantities.
  *
@@ -50,7 +50,7 @@ export async function POST(request: NextRequest) {
       quantities.set(id, (quantities.get(id) ?? 0) + qty);
     }
 
-    const { data, error } = await supabase.rpc("get_effective_prices", {
+    const { data, error } = await supabase.rpc("get_online_prices", {
       p_product_ids: productIds,
     });
 
