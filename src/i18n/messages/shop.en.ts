@@ -788,11 +788,11 @@ export const shopEn = {
   },
   supplierSheet: {
     title: "Supplier's Google Sheet",
-    hint: "One row per jersey, one column per size. Paste the link once and add the products; after that the stock updates by itself every 6 hours. Press \"Update stock\" to do it right away. Customers never see the supplier.",
+    hint: "One row per jersey, one column per size. Paste the link once and add the products; after that the stock updates by itself within 5 minutes of a change in the sheet. Press \"Update stock\" to do it right away. Customers never see the supplier.",
     read: "Read the sheet",
     reading: "Reading the sheet…",
     last: "Stock last updated: {at}",
-    autoLast: "Checked by itself every 6 hours. Last check: {at}.",
+    autoLast: "Checked by itself every 5 minutes. Last check: {at}.",
     autoError: "It failed, so the old stock was kept: {error}",
     autoMissing: "{n} linked jerseys are no longer in the sheet (removed or renamed), so their supplier stock is 0. Read the sheet to link them again.",
     found: "{rows} jerseys, {pieces} pieces. {linked} already in the shop, {fresh} new.",

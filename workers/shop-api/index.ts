@@ -36,7 +36,7 @@ export default {
 
   /**
    * Timers (wrangler.jsonc "triggers"), each its own run (Workers Free: 10 ms CPU per run):
-   *   every 6 h (minute 0 of hours 0, 6, 12, 18 UTC): suppliers' Google Sheets → their stock here;
+   *   every 5 minutes: suppliers' Google Sheets → their stock here (only changed numbers are written);
    *   hourly at minute 15 (EXPIRE_CRON): unpaid "pay online first" orders → stock back on sale.
    */
   async scheduled(event: { cron?: string }): Promise<void> {

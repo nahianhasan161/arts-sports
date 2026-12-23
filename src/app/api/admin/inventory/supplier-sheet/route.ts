@@ -10,7 +10,7 @@ import { bad, failed } from "@/lib/pos/http";
  * (`suppliers.stock_sheet`, SQL 20261210100000). The browser reads the sheet
  * (components/admin/inventory/SupplierSheet.tsx); this keeps the links and the stock.
  *
- * Between visits the shop API Worker does the same every 6 hours (lib/pos/supplier-sheet-sync.ts).
+ * Between visits the shop API Worker does the same every 5 minutes (lib/pos/supplier-sheet-sync.ts).
  *
  * GET  ?supplier_id=   { sheet: { url, links: { rowKey: { product_id, cost } }, synced_at }, auto, products }
  * POST { supplier_id, url, links, stock?: [{ variant_id, quantity, unit_cost? }] }

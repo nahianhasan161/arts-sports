@@ -8,7 +8,7 @@ import { stockOf, type SheetLink, type SheetProduct } from "./supplier-sheet-sto
 
 /**
  * Reads every active supplier's Google Sheet and saves what changed. Runs on
- * the shop API Worker's 6-hour cron (workers/shop-api/index.ts).
+ * the shop API Worker's 5-minute cron (workers/shop-api/index.ts).
  *
  * Only rows staff linked to a product count; new jerseys still wait for
  * staff. When the sheet cannot be read, or looks broken, the old stock stays

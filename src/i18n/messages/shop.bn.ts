@@ -789,11 +789,11 @@ export const shopBn: Widen<typeof shopEn> = {
   },
   supplierSheet: {
     title: "Supplier-এর Google Sheet",
-    hint: "প্রতি লাইনে একটা জার্সি, প্রতি সাইজে একটা ঘর। Link একবার দিয়ে product যোগ করুন; এরপর প্রতি ৬ ঘণ্টায় stock নিজে থেকেই আপডেট হবে। সঙ্গে সঙ্গে চাইলে \"Stock আপডেট\" চাপুন। Customer কখনো supplier-এর কথা দেখবে না।",
+    hint: "প্রতি লাইনে একটা জার্সি, প্রতি সাইজে একটা ঘর। Link একবার দিয়ে product যোগ করুন; এরপর প্রতি ৫ মিনিটে stock নিজে থেকেই আপডেট হবে। সঙ্গে সঙ্গে চাইলে \"Stock আপডেট\" চাপুন। Customer কখনো supplier-এর কথা দেখবে না।",
     read: "Sheet পড়ুন",
     reading: "Sheet পড়া হচ্ছে…",
     last: "শেষ stock আপডেট: {at}",
-    autoLast: "প্রতি ৬ ঘণ্টায় নিজে থেকেই দেখা হয়। শেষ দেখা: {at}।",
+    autoLast: "প্রতি ৫ মিনিটে নিজে থেকেই দেখা হয়। শেষ দেখা: {at}।",
     autoError: "এবার হয়নি, তাই আগের stock-ই রাখা হয়েছে: {error}",
     autoMissing: "{n}টা জার্সি sheet-এ আর নেই (মুছে গেছে বা নাম বদলেছে), তাই এগুলোর supplier stock ০। আবার link করতে sheet পড়ুন।",
     found: "{rows}টা জার্সি, {pieces} পিস। {linked}টা আগে থেকেই দোকানে আছে, {fresh}টা নতুন।",
