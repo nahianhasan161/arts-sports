@@ -3,7 +3,7 @@
 #
 # 1. pg_dump of the shop's data, the customer logins (auth) and the migration ledger.
 # 2. Restores it into an empty throw-away Postgres on this machine. Only a dump
-#    that restores without one error goes on.
+#    whose tables and rows all go in goes on.
 # 3. Copies it to the output file; with BACKUP_PASSPHRASE set, encrypted
 #    (openssl, AES-256) and checked that it opens again.
 #
@@ -67,8 +67,16 @@ CREATE EXTENSION pg_trgm SCHEMA public;
 SQL
 docker exec -i backup-test sh -c 'cat >/tmp/shop.dump' <"$work/shop.dump"
 docker exec backup-test sh -c "pg_restore -l /tmp/shop.dump | grep -v ' SCHEMA - public ' >/tmp/list"
-docker exec backup-test pg_restore --exit-on-error -L /tmp/list -U postgres -d postgres /tmp/shop.dump 2>"$work/restore.log" ||
-  fail "The dump could not be restored: $(safe "$work/restore.log")"
+restore() { docker exec backup-test pg_restore "$@" -L /tmp/list -U postgres -d postgres /tmp/shop.dump 2>"$work/restore.log"; }
+restore --exit-on-error --section=pre-data --section=data || fail "The dump could not be restored: $(safe "$work/restore.log")"
+# Indexes, links and triggers. A link the live rows themselves break (a profile
+# whose login is gone) is no fault of the dump: named as a warning, all else fails.
+if ! restore --section=post-data; then
+  errors=$(grep -c '^pg_restore: error:' "$work/restore.log" || true)
+  links=$(grep -cE '^pg_restore: error: .*violates foreign key constraint' "$work/restore.log" || true)
+  [ "$errors" -gt 0 ] && [ "$errors" = "$links" ] || fail "The dump could not be restored: $(grep -v 'violates foreign key' "$work/restore.log" >"$work/other.log"; safe "$work/other.log")"
+  echo "::warning::Rows in the live database point to rows that are gone: $(grep -oE 'violates foreign key constraint "[a-z0-9_]+"' "$work/restore.log" | cut -d'"' -f2 | sort -u | tr '\n' ' ')"
+fi
 [ "$(sql -c "SELECT (SELECT count(*) > 0 FROM products) AND (SELECT count(*) > 0 FROM auth.users) AND (SELECT count(*) > 0 FROM pos_sales)")" = t ] ||
   fail "The restored copy has no products, logins or sales"
 echo "Restore test passed"
