@@ -312,7 +312,9 @@ export function CustomJerseyForm() {
         if (!r.ok) throw new Error(json.error);
         setConfig(json);
         // Start with the first fabric so the price shows straight away; the customer can change it.
-        setFabricId((id) => id ?? json.fabrics[0]?.id ?? null);
+        // "Order in this fabric" on the home page brings ?fabric=<slug>.
+        const asked = new URLSearchParams(window.location.search).get("fabric");
+        setFabricId((id) => id ?? (json.fabrics as Fabric[]).find((f) => f.slug === asked)?.id ?? json.fabrics[0]?.id ?? null);
         // /custom-jersey?sport=cricket (from a sport page) starts with that sport picked.
         const wanted = SPORTS.find((s) => s === new URLSearchParams(window.location.search).get("sport"));
         if (wanted) setSport(wanted);

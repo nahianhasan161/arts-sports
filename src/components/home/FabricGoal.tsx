@@ -1,20 +1,24 @@
 "use client";
 
+/* eslint-disable @next/next/no-img-element */
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { Dialog } from "@base-ui/react/dialog";
+import { X } from "lucide-react";
 import { Ball } from "@/components/football/Ball";
 import { formatMoney, localized } from "@/i18n";
 import { useT } from "@/i18n/client";
 import { fabricPicture } from "@/lib/custom-jersey/fabric-pictures";
 import { lowestPrice } from "@/lib/custom-jersey/pricing";
-import type { Fabric } from "@/lib/custom-jersey/types";
+import { FABRIC_CATEGORIES, type Fabric } from "@/lib/custom-jersey/types";
 import "./fabric-goal.css";
 
 /**
- * Every fabric of the order form as a jersey hung on the crossbar of a goal: each
- * shirt has the weave of its fabric (or the shop's photo of it), with the name and
- * the price where a player's name and number go, and the price group with a short
- * description on the label below. The close-ups load when the goal comes near the
- * screen; until then a simple drawn weave stands in. Looks and motion: fabric-goal.css.
+ * The fabrics of the order form as three jerseys on the crossbar of a goal, one per price
+ * group (every fabric as its own shirt confused people): the group's name and price where a
+ * player's name and number go, the names of its fabrics on the label. Tapping a jersey opens
+ * the group: picture, description and prices of each fabric, and a button to order in it.
+ * The close-up of the weave loads when the goal comes near the screen; until then a simple
+ * drawn weave stands in. Looks and motion: fabric-goal.css.
  */
 
 const SHIRT = "M70 8L40 18Q24 23 17 40L2 88Q1 92 5 94L33 104Q37 105 38 101L43 84V204Q43 210 49 210.500Q100 216 151 210.500Q157 210 157 204V84L162 101Q163 105 167 104L195 94Q199 92 198 88L183 40Q176 23 160 18L130 8Q100 22 70 8Z";
@@ -162,16 +166,68 @@ function Gear() {
   );
 }
 
-/** Shirts in a row from 768 px up; two on phones. */
-function columns(count: number) {
-  if (count <= 4) return count;
-  return count === 5 || count === 6 || count === 9 ? 3 : 4;
+type Group = { key: string; name: string; text: string; fabrics: Fabric[] };
+
+/** Every fabric of one price group: what it looks like, what it is, what it costs. */
+function GroupDetails({ group, onClose }: { group: Group | null; onClose: () => void }) {
+  const { t, locale } = useT();
+  const num = (n: number) => new Intl.NumberFormat(locale === "bn" ? "bn-BD" : "en-IN").format(n);
+  return (
+    <Dialog.Root open={!!group} onOpenChange={(open) => !open && onClose()}>
+      {group && (
+        <Dialog.Portal>
+          <Dialog.Backdrop className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-sm" />
+          <Dialog.Popup className="fixed z-[100] inset-x-0 bottom-0 sm:inset-auto sm:top-1/2 sm:left-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 w-full sm:w-[calc(100%-3rem)] sm:max-w-3xl max-h-[88dvh] overflow-y-auto overscroll-contain bg-surface-card text-on-surface rounded-t-2xl sm:rounded-2xl shadow-2xl outline-none">
+            <div className="sticky top-0 z-10 flex items-start justify-between gap-3 bg-surface-card border-b border-border-light p-4 sm:px-6">
+              <div className="min-w-0">
+                <Dialog.Title className="font-display text-xl font-bold leading-tight">{group.name}</Dialog.Title>
+                {group.text && <p className="text-sm text-on-surface-variant">{group.text}</p>}
+              </div>
+              <Dialog.Close aria-label={t("home.gallery.close")} className="sp-ico sp-red shrink-0"><X className="w-5 h-5" /></Dialog.Close>
+            </div>
+            <ul className="grid sm:grid-cols-2 gap-3 p-4 sm:p-6">
+              {group.fabrics.map((f) => {
+                const row = f as unknown as Record<string, unknown>;
+                const name = localized(row, "name", locale);
+                const own = localized(row, "description", locale);
+                const picture = fabricPicture(f);
+                const low = lowestPrice(f);
+                return (
+                  <li key={f.id} className="flex gap-3 rounded-xl border border-border-light p-3">
+                    {picture && <img src={picture.thumb} alt={t("customJersey.fabric.pictureOf", { name })} width={112} height={112} className="w-28 h-28 shrink-0 rounded-lg object-cover bg-surface-subtle" />}
+                    <div className="min-w-0 flex-1 flex flex-col gap-1">
+                      <h4 className="font-bold leading-tight">{name}</h4>
+                      {own && <p className="text-xs text-on-surface-variant">{own}</p>}
+                      <p className="text-sm tabular-nums">
+                        {t("home.fabric.unit")} <b>{formatMoney(f.price_per_piece, locale)}</b>
+                        {low.from > 1 && <span className="block">{t("home.fabric.unitQty", { n: num(low.from), price: formatMoney(low.price, locale) })}</span>}
+                      </p>
+                      <a href={`/custom-jersey?fabric=${encodeURIComponent(f.slug)}#order`} className="sp-btn sp-jersey mt-auto min-h-11 px-3 text-xs font-bold inline-flex items-center justify-center text-center">{t("home.fabric.order")}</a>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            {group.fabrics.some((f) => fabricPicture(f)?.drawn) && <p className="px-4 sm:px-6 pb-5 text-xs text-on-surface-variant">{t("customJersey.fabric.drawn")}</p>}
+          </Dialog.Popup>
+        </Dialog.Portal>
+      )}
+    </Dialog.Root>
+  );
 }
 
 export function FabricGoal({ fabrics }: { fabrics: Fabric[] }) {
   const { t, locale } = useT();
   const num = (n: number) => new Intl.NumberFormat(locale === "bn" ? "bn-BD" : "en-IN").format(n);
-  const cols = columns(fabrics.length);
+  const groups: Group[] = [...FABRIC_CATEGORIES, null]
+    .map((c) => ({
+      key: c ?? "other",
+      name: t(c ? `customJersey.fabric.cat.${c}.name` : "home.fabric.others"),
+      text: c ? t(`customJersey.fabric.cat.${c}.text`) : "",
+      fabrics: fabrics.filter((f) => (FABRIC_CATEGORIES.find((x) => x === f.category) ?? null) === c),
+    }))
+    .filter((g) => g.fabrics.length > 0);
+  const [open, setOpen] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
   useEffect(() => {
@@ -180,39 +236,47 @@ export function FabricGoal({ fabrics }: { fabrics: Fabric[] }) {
     seen.observe(box.current);
     return () => seen.disconnect();
   }, []);
-  const layout = { "--cols": cols, "--rows": Math.ceil(fabrics.length / cols), "--rows-sm": Math.ceil(fabrics.length / 2) } as CSSProperties;
+  /** One price, or "from" the lowest when the fabrics of a group differ. */
+  const priceOf = (prices: number[]) => {
+    const price = formatMoney(Math.min(...prices), locale);
+    return Math.max(...prices) > Math.min(...prices) ? t("home.fabric.from", { price }) : price;
+  };
   return (
-    <div className="as-fg" id="fabric-goal" ref={box}>
-      <ul style={layout}>
-        {fabrics.map((f, i) => {
-          const row = f as unknown as Record<string, unknown>;
-          const name = localized(row, "name", locale);
-          const own = localized(row, "description", locale);
-          const low = lowestPrice(f);
-          const price = formatMoney(f.price_per_piece, locale);
-          return (
-            <li key={f.id}>
-              <div className="as-fg-kit">
-                <Hanger />
-                <Shirt fabric={f} id={`fg${i}`} colour={COLOURS[i % COLOURS.length]} near={near} />
-                <div className="as-fg-back">
-                  <h3 data-long={name.length > 15 || undefined}>{name}</h3>
-                  <p data-long={price.length > 5 || undefined}>{price}</p>
-                  <small>{t("home.fabric.unit")}</small>
-                  {low.from > 1 && <small>{t("home.fabric.unitQty", { n: num(low.from), price: formatMoney(low.price, locale) })}</small>}
+    <>
+      <div className="as-fg" id="fabric-goal" ref={box}>
+        <ul style={{ "--cols": groups.length } as CSSProperties}>
+          {groups.map((g, i) => {
+            const price = priceOf(g.fabrics.map((f) => f.price_per_piece));
+            const lows = g.fabrics.map(lowestPrice);
+            const from = Math.max(...lows.map((l) => l.from));
+            return (
+              <li key={g.key}>
+                <div className="as-fg-kit">
+                  <Hanger />
+                  <Shirt fabric={g.fabrics[0]} id={`fg${i}`} colour={COLOURS[i % COLOURS.length]} near={near} />
+                  <div className="as-fg-back">
+                    <h3 data-long={g.name.length > 15 || undefined}>{g.name}</h3>
+                    <p data-long={price.length > 5 || undefined}>{price}</p>
+                    <small>{t("home.fabric.unit")}</small>
+                    {from > 1 && <small>{t("home.fabric.unitQty", { n: num(from), price: priceOf(lows.map((l) => l.price)) })}</small>}
+                  </div>
                 </div>
-              </div>
-              {(own || f.category) && (
-                <p className="as-fg-label">
-                  {f.category && <b>{t(`customJersey.fabric.cat.${f.category}.name`)}</b>}
-                  <span>{own || (f.category && t(`customJersey.fabric.cat.${f.category}.text`))}</span>
-                </p>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      <Gear />
-    </div>
+                <div className="as-fg-label">
+                  <b>{t("home.fabric.kinds", { n: num(g.fabrics.length) })}</b>
+                  <ul>
+                    {g.fabrics.map((f) => <li key={f.id}>{localized(f as unknown as Record<string, unknown>, "name", locale)}</li>)}
+                  </ul>
+                  <span aria-hidden>{t("home.fabric.details")}</span>
+                </div>
+                {/* The whole jersey and its label are the button. */}
+                <button type="button" onClick={() => setOpen(g.key)} aria-haspopup="dialog" aria-label={`${g.name}: ${t("home.fabric.details")}`} />
+              </li>
+            );
+          })}
+        </ul>
+        <Gear />
+      </div>
+      <GroupDetails group={groups.find((g) => g.key === open) ?? null} onClose={() => setOpen(null)} />
+    </>
   );
 }

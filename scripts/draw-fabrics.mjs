@@ -174,6 +174,16 @@ const FABRICS = {
       return jacquard(x, y, m, { ribs: 7, gx: 18, gy: 14 });
     },
   },
+  diamond: {
+    tone: [226, 226, 230], relief: 3, fold: 0.06,
+    at(x, y) {
+      // Upright diamonds side by side: a raised frame with a smaller solid one inside.
+      const u = x / 92, v = y / 132, a = Math.abs(mod(u + v, 1) - 0.5), b = Math.abs(mod(u - v, 1) - 0.5);
+      const d = 1 - Math.max(a, b) * 2; // 0 on the edge, 1 in the middle
+      const m = Math.max(smooth(0.1, 0.15, d) * (1 - smooth(0.3, 0.36, d)), smooth(0.54, 0.6, d));
+      return jacquard(x, y, m, { ribs: 8, gx: 14, gy: 12 });
+    },
+  },
   "honeycomb-jacquard": {
     tone: [226, 226, 230], relief: 3, fold: 0.06,
     at(x, y) {

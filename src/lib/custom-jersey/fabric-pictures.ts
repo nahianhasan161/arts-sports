@@ -22,6 +22,7 @@ const FILES: [RegExp, string][] = [
   [/leaf/, "leaf"],
   [/tiger/, "tiger"],
   [/brush/, "brush"],
+  [/diamond/, "diamond"],
   [/honey.?comb/, "honey-comb"],
   [/thai.?mesh/, "thai-mesh"],
   [/mesh/, "mesh"],
