@@ -15,7 +15,7 @@
 }
 /* Posts; a crossbar over every jersey. On phones the label hangs beside the jersey. */
 .as-fg > ul { display: grid; padding: 0; border: solid #f4f7f9; border-width: 0 var(--post); }
-.as-fg > ul > li { position: relative; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: center; gap: 6px; min-width: 0; padding: 32px 8px 16px 4px; background: linear-gradient(#fff 0, #f4f7f9 6px, #aebac3 12px, rgb(0 0 0 / 0.35) 12px, transparent 18px); }
+.as-fg > ul > li { position: relative; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; gap: 6px; min-width: 0; padding: 32px 8px 16px 4px; background: linear-gradient(#fff 0, #f4f7f9 6px, #aebac3 12px, rgb(0 0 0 / 0.35) 12px, transparent 18px); }
 .as-fg > ul > li > button { position: absolute; inset: 12px 0 0; cursor: pointer; }
 .as-fg > ul > li > button:focus-visible { outline: 3px solid #ffd65c; outline-offset: -5px; border-radius: 12px; }
 .as-fg-kit { position: relative; container-type: inline-size; width: 100%; max-width: 250px; margin: 0 auto; transform-origin: 50% -22px; }
@@ -31,27 +31,52 @@
 .as-fg-back p[data-long] { font-size: 14cqw; }
 .as-fg-back small { font-size: max(12px, 5.6cqw); line-height: 1.2; font-weight: 600; }
 
-/* The sewn-in label: the fabrics of the group. */
-.as-fg-label { position: relative; width: 100%; padding: 16px 10px 10px; border-radius: 3px; background: #fbf8ef; color: #2b2a24; box-shadow: 0 5px 10px -4px rgb(0 0 0 / 0.5); font-size: 0.875rem; line-height: 1.4; overflow-wrap: anywhere; }
-.as-fg-label::before { content: ""; position: absolute; inset: 6px 8px auto; border-top: 2px dashed #b5162b; }
-.as-fg-label b { color: #a01327; }
-.as-fg-label li { padding: 3px 0; border-bottom: 1px solid rgb(0 0 0 / 0.1); }
-.as-fg-label span { display: block; margin-top: 8px; padding: 6px 4px; border-radius: 6px; background: #0d4a2e; color: #fff; font-weight: 700; font-size: 0.8125rem; text-align: center; }
+/* The fabrics of the group: small jerseys on ropes that branch out of the jersey.
+   Phones: the trunk stands beside the jersey. Wide screens: they hang below it in a half circle, each on its own rope. */
+.as-fg-tree { position: relative; width: 100%; padding-left: 4px; font-size: 0.875rem; font-weight: 600; line-height: 1.25; text-shadow: 0 1px 3px rgb(0 0 0 / 0.8); }
+/* 84px: where the sleeve of the jersey ends. */
+.as-fg-tree ul { position: relative; display: grid; align-content: center; min-height: 168px; }
+.as-fg-tree li { position: relative; padding: 2px 0 2px 16px; }
+/* Above the button that covers the whole jersey. */
+.as-fg-tree li button { position: relative; z-index: 2; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 54px; font: inherit; text-align: left; text-shadow: inherit; overflow-wrap: anywhere; cursor: zoom-in; }
+.as-fg-tree li button:focus-visible { outline: 3px solid #ffd65c; border-radius: 8px; }
+.as-fg-mini { position: relative; flex: none; width: 50px; height: 52px; filter: drop-shadow(0 3px 4px rgb(0 0 0 / 0.45)); transform: rotate(-3deg); }
+.as-fg-tree li:nth-child(even) .as-fg-mini { transform: rotate(3deg); }
+.as-fg-mini > svg:first-child { display: block; width: 100%; height: 100%; }
+.as-fg-mini .as-fg-weave { filter: contrast(1.7); }
+.as-fg-mini > svg:last-child { position: absolute; right: -3px; bottom: -1px; width: 19px; height: 19px; padding: 3px; border-radius: 50%; background: #0b1118; color: #fff; }
+/* The threads: twisted, drawn in FabricGoal.tsx (`Thread`). A row must stay 58px high, the threads count on it. */
+.as-fg-tree .as-fg-ropes { position: absolute; inset: 0; padding: 0; pointer-events: none; }
+.as-fg-ropes svg { display: block; overflow: visible; filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.4)); }
+.as-fg-ropes .as-fg-fan { display: none; }
+.as-fg-tree > .sp-btn { display: flex; align-items: center; justify-content: center; height: 44px; margin-top: 10px; font-weight: 700; font-size: 0.8125rem; white-space: nowrap; }
 
 /* Goal line and grass, with the training gear on it. */
 .as-fg-gear { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; height: 64px; padding: 0 28px 18px; overflow: hidden; background: linear-gradient(#fff, #fff) 0 22px / 100% 4px no-repeat, repeating-linear-gradient(90deg, #17783f 0 48px, #136a36 48px 96px); }
 .as-fg-gear svg { flex: none; max-height: 44px; filter: drop-shadow(0 3px 2px rgb(0 0 0 / 0.4)); }
 .as-fg-ball { width: 38px; height: 38px; transition: transform 0.8s cubic-bezier(0.3, 0.7, 0.3, 1); }
 
-@media (min-width: 768px) {
+@media (min-width: 640px) and (max-width: 1023px) {
+  .as-fg > ul > li { grid-template-columns: 250px 260px; justify-content: center; gap: 12px; }
+  /* The sleeve of the larger jersey ends lower. */
+  .as-fg-tree { padding-top: 34px; }
+}
+@media (min-width: 1024px) {
   .as-fg { --post: 14px; }
   .as-fg > ul { grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); }
-  .as-fg > ul > li { display: flex; flex-direction: column; gap: 14px; padding: 38px 16px 26px; }
+  .as-fg > ul > li { display: flex; flex-direction: column; gap: 14px; padding: 38px 6px 24px; }
   .as-fg-hanger { top: -38px; width: 96px; height: 52px; margin-left: -48px; }
-  .as-fg-label { flex: 1; display: flex; flex-direction: column; max-width: 320px; padding: 18px 16px 14px; }
-  .as-fg-label ul { columns: 2; column-gap: 16px; margin-bottom: 4px; }
-  .as-fg-label li { break-inside: avoid; }
-  .as-fg-label span { margin-top: auto; }
+  .as-fg-kit { max-width: 230px; }
+  /* The half circle: every jersey at its own spot, its name below it. */
+  .as-fg-tree { flex: 1; display: flex; flex-direction: column; max-width: 400px; margin: 0 auto; padding: 0; container-type: inline-size; }
+  .as-fg-tree ul { display: block; min-height: 0; aspect-ratio: var(--fan); }
+  .as-fg-tree li { position: absolute; left: var(--x); top: var(--y); width: 23cqw; margin-left: -11.5cqw; padding: 0; }
+  .as-fg-tree li button { flex-direction: column; gap: 2px; min-height: 0; margin-top: -7.5cqw; font-size: max(12px, 3.6cqw); line-height: 1.15; text-align: center; }
+  .as-fg-mini { width: 15cqw; height: 15.6cqw; }
+  .as-fg-tree .as-fg-ropes { width: 100%; margin: 0; }
+  .as-fg-ropes .as-fg-fan { display: block; width: 100%; height: 100%; }
+  .as-fg-ropes .as-fg-side { display: none; }
+  .as-fg-tree > .sp-btn { width: max-content; min-width: 60%; margin: auto auto 0; font-size: 0.9375rem; }
   .as-fg-gear { padding-inline: 48px; }
 }
 @media (max-width: 639px) {

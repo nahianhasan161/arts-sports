@@ -71,6 +71,7 @@ export const homeEn = {
     kinds: "{n} fabrics",
     others: "Others",
     details: "See details",
+    zoom: "{name}: zoom into the pattern",
     order: "Order in this fabric",
     cta: "Choose a fabric and order",
     copy: { idle: "Copy picture", busy: "Making the picture…", copied: "Copied! Paste it in a chat", saved: "Picture saved", failed: "Could not make the picture" },

@@ -3,7 +3,8 @@
 /* eslint-disable @next/next/no-img-element */
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Dialog } from "@base-ui/react/dialog";
-import { X } from "lucide-react";
+import dynamic from "next/dynamic";
+import { X, ZoomIn } from "lucide-react";
 import { Ball } from "@/components/football/Ball";
 import { formatMoney, localized } from "@/i18n";
 import { useT } from "@/i18n/client";
@@ -12,10 +13,12 @@ import { lowestPrice } from "@/lib/custom-jersey/pricing";
 import { FABRIC_CATEGORIES, type Fabric } from "@/lib/custom-jersey/types";
 import "./fabric-goal.css";
 
+const FabricViewer = dynamic(() => import("@/components/custom-jersey/FabricViewer").then((m) => m.FabricViewer), { ssr: false });
+
 /**
  * The fabrics of the order form as three jerseys on the crossbar of a goal, one per price
  * group (every fabric as its own shirt confused people): the group's name and price where a
- * player's name and number go, the names of its fabrics on the label. Tapping a jersey opens
+ * player's name and number go, and its fabrics as small jerseys on ropes that branch out of the jersey like a tree. Tapping a small jersey zooms into its weave; tapping the big one opens
  * the group: picture, description and prices of each fabric, and a button to order in it.
  * The close-up of the weave loads when the goal comes near the screen; until then a simple
  * drawn weave stands in. Looks and motion: fabric-goal.css.
@@ -24,6 +27,8 @@ import "./fabric-goal.css";
 const SHIRT = "M70 8L40 18Q24 23 17 40L2 88Q1 92 5 94L33 104Q37 105 38 101L43 84V204Q43 210 49 210.500Q100 216 151 210.500Q157 210 157 204V84L162 101Q163 105 167 104L195 94Q199 92 198 88L183 40Q176 23 160 18L130 8Q100 22 70 8Z";
 /* Dark enough for white letters. */
 const COLOURS = ["#b5162b", "#1d4aa8", "#6a2490", "#0b6470", "#a3400a", "#26323f"];
+/* The small jerseys: bright, so the weave shows; every fabric of a group gets its own. */
+const MINI = ["#ffc928", "#4db8ff", "#ff8b3d", "#5bd67a", "#ff7bac", "#35d3c5", "#b9a0ff", "#ff6b5e"];
 
 type Weave = "mesh" | "interlock" | "pique" | "jacquard" | "hex" | "twill";
 
@@ -120,6 +125,93 @@ function Shirt({ fabric, id, colour, near }: { fabric: Fabric; id: string; colou
   );
 }
 
+/** A small jersey in one fabric: the weave close up, multiplied onto its own colour. */
+function MiniShirt({ id, cloth, colour }: { id: string; cloth?: string; colour: string }) {
+  return (
+    <svg viewBox="-6 0 212 220" aria-hidden focusable="false">
+      <clipPath id={id}>
+        <path d={SHIRT} />
+      </clipPath>
+      <g clipPath={`url(#${id})`}>
+        <path d={SHIRT} fill={colour} />
+        {cloth && <image href={cloth} x="-90" y="-82" width="380" height="380" preserveAspectRatio="xMidYMid slice" className="as-fg-weave" />}
+        <path d="M43 84Q42 48 58 13M157 84q1-36-15-71" fill="none" stroke="rgb(0 0 0 / 0.35)" strokeWidth="4" />
+        <path d="M0 87l39 13.500M200 87l-39 13.500M40 205q60 9 120 0" fill="none" stroke="#fff" strokeWidth="14" />
+      </g>
+      <path d={SHIRT} fill="none" stroke="#fff" strokeWidth="5" strokeLinejoin="round" />
+      <path d="M70 8Q100 36 130 8" fill="none" stroke="#fff" strokeWidth="12" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/* Wide screens: the small jerseys hang in a half circle below the big one. Units of a box 360 wide,
+   whose top middle is just under the hem. */
+const FAN = { w: 360, rx: 146 };
+/** How deep the half circle of a group is: room for a jersey and its name for every fabric. */
+const fanDepth = (count: number) => Math.max(170, 120 + count * 23);
+/** Where `count` jerseys hang, left to right, equally far apart along the curve. */
+function fan(count: number, depth: number) {
+  const half = Math.min(84, (count - 1) * 25);
+  const at = (deg: number) => {
+    const a = ((90 + half - deg) * Math.PI) / 180;
+    return { x: FAN.w / 2 + FAN.rx * Math.cos(a), y: depth * Math.sin(a) };
+  };
+  const steps = 120;
+  const points = Array.from({ length: steps + 1 }, (_, i) => at((2 * half * i) / steps));
+  const far = [0];
+  for (let i = 1; i <= steps; i++) far.push(far[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y));
+  return Array.from({ length: count }, (_, n) => {
+    const want = count > 1 ? (far[steps] * n) / (count - 1) : 0;
+    const p = points[far.findIndex((d) => d >= want - 1e-6)];
+    return { x: Math.round(p.x), y: Math.round(p.y) };
+  });
+}
+
+/** Phones and tablets: a fabric's row in px, and where the thread leaves the sleeve. */
+const ROW = 58;
+const SLEEVE = { x: -16, y: 84 };
+
+type Point = [number, number];
+/** A twisted thread along a curve, a little wavy: its line, and the slanted marks of the twist. */
+function twist([a, b, c, d]: [Point, Point, Point, Point], wave: number) {
+  const n = (v: number) => Math.round(v * 10) / 10;
+  const steps = 80;
+  const line = Array.from({ length: steps + 1 }, (_, i): Point => {
+    const t = i / steps, u = 1 - t;
+    const on = (k: 0 | 1) => u * u * u * a[k] + 3 * u * u * t * b[k] + 3 * u * t * t * c[k] + t * t * t * d[k];
+    const to = (k: 0 | 1) => 3 * u * u * (b[k] - a[k]) + 6 * u * t * (c[k] - b[k]) + 3 * t * t * (d[k] - c[k]);
+    const size = Math.hypot(to(0), to(1)) || 1;
+    const off = wave * Math.sin(Math.PI * t) * Math.sin(Math.PI * 5 * t);
+    return [on(0) - (to(1) / size) * off, on(1) + (to(0) / size) * off];
+  });
+  let marks = "";
+  let next = 3;
+  let far = 0;
+  for (let i = 1; i <= steps; i++) {
+    const [x, y] = line[i - 1];
+    const dx = line[i][0] - x, dy = line[i][1] - y;
+    const len = Math.hypot(dx, dy) || 1;
+    const tx = dx / len, ty = dy / len;
+    for (; next <= far + len; next += 5) {
+      const px = x + tx * (next - far), py = y + ty * (next - far);
+      marks += `M${n(px - tx * 1.8 + ty * 2.3)} ${n(py - ty * 1.8 - tx * 2.3)}L${n(px + tx * 1.8 - ty * 2.3)} ${n(py + ty * 1.8 + tx * 2.3)}`;
+    }
+    far += len;
+  }
+  return { line: `M${line.filter((_, i) => i % 2 === 0).map(([x, y]) => `${n(x)} ${n(y)}`).join("L")}`, marks };
+}
+function Thread({ curve, wave }: { curve: [Point, Point, Point, Point]; wave: number }) {
+  const { line, marks } = twist(curve, wave);
+  return (
+    <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+      <path d={line} stroke="#5d3f0c" strokeWidth="6.4" />
+      <path d={line} stroke="#e9bd4f" strokeWidth="4.8" />
+      <path d={line} stroke="#ffedb5" strokeWidth="1.6" />
+      <path d={marks} stroke="#8a5f14" strokeWidth="1.2" />
+    </g>
+  );
+}
+
 /** Hook over the crossbar and the shoulders of the hanger. */
 function Hanger() {
   return (
@@ -166,18 +258,21 @@ function Gear() {
   );
 }
 
+const orderUrl = (f: Fabric) => `/custom-jersey?fabric=${encodeURIComponent(f.slug)}#order`;
+
 type Group = { key: string; name: string; text: string; fabrics: Fabric[] };
 
 /** Every fabric of one price group: what it looks like, what it is, what it costs. */
-function GroupDetails({ group, onClose }: { group: Group | null; onClose: () => void }) {
+function GroupDetails({ group, onLook, onClose }: { group: Group | null; onLook: (fabricId: string) => void; onClose: () => void }) {
   const { t, locale } = useT();
   const num = (n: number) => new Intl.NumberFormat(locale === "bn" ? "bn-BD" : "en-IN").format(n);
   return (
     <Dialog.Root open={!!group} onOpenChange={(open) => !open && onClose()}>
       {group && (
         <Dialog.Portal>
-          <Dialog.Backdrop className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-sm" />
-          <Dialog.Popup className="fixed z-[100] inset-x-0 bottom-0 sm:inset-auto sm:top-1/2 sm:left-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 w-full sm:w-[calc(100%-3rem)] sm:max-w-3xl max-h-[88dvh] overflow-y-auto overscroll-contain bg-surface-card text-on-surface rounded-t-2xl sm:rounded-2xl shadow-2xl outline-none">
+          {/* Above the chat bubble (2147483000), which covered the last order button on phones. */}
+          <Dialog.Backdrop className="fixed inset-0 z-[2147483100] bg-black/75 backdrop-blur-sm" />
+          <Dialog.Popup className="fixed z-[2147483100] inset-x-0 bottom-0 sm:inset-auto sm:top-1/2 sm:left-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 w-full sm:w-[calc(100%-3rem)] sm:max-w-3xl max-h-[88dvh] overflow-y-auto overscroll-contain bg-surface-card text-on-surface rounded-t-2xl sm:rounded-2xl shadow-2xl outline-none">
             <div className="sticky top-0 z-10 flex items-start justify-between gap-3 bg-surface-card border-b border-border-light p-4 sm:px-6">
               <div className="min-w-0">
                 <Dialog.Title className="font-display text-xl font-bold leading-tight">{group.name}</Dialog.Title>
@@ -194,7 +289,12 @@ function GroupDetails({ group, onClose }: { group: Group | null; onClose: () => 
                 const low = lowestPrice(f);
                 return (
                   <li key={f.id} className="flex gap-3 rounded-xl border border-border-light p-3">
-                    {picture && <img src={picture.thumb} alt={t("customJersey.fabric.pictureOf", { name })} width={112} height={112} className="w-28 h-28 shrink-0 rounded-lg object-cover bg-surface-subtle" />}
+                    {picture && (
+                      <button type="button" onClick={() => onLook(f.id)} aria-label={t("home.fabric.zoom", { name })} className="relative w-28 h-28 shrink-0 rounded-lg overflow-hidden bg-surface-subtle cursor-zoom-in">
+                        <img src={picture.thumb} alt={t("customJersey.fabric.pictureOf", { name })} width={112} height={112} className="w-full h-full object-cover" />
+                        <span className="absolute right-1.5 bottom-1.5 w-7 h-7 rounded-full bg-black/65 text-white flex items-center justify-center"><ZoomIn className="w-4 h-4" /></span>
+                      </button>
+                    )}
                     <div className="min-w-0 flex-1 flex flex-col gap-1">
                       <h4 className="font-bold leading-tight">{name}</h4>
                       {own && <p className="text-xs text-on-surface-variant">{own}</p>}
@@ -202,7 +302,7 @@ function GroupDetails({ group, onClose }: { group: Group | null; onClose: () => 
                         {t("home.fabric.unit")} <b>{formatMoney(f.price_per_piece, locale)}</b>
                         {low.from > 1 && <span className="block">{t("home.fabric.unitQty", { n: num(low.from), price: formatMoney(low.price, locale) })}</span>}
                       </p>
-                      <a href={`/custom-jersey?fabric=${encodeURIComponent(f.slug)}#order`} className="sp-btn sp-jersey mt-auto min-h-11 px-3 text-xs font-bold inline-flex items-center justify-center text-center">{t("home.fabric.order")}</a>
+                      <a href={orderUrl(f)} className="sp-btn sp-jersey mt-auto min-h-11 px-3 text-xs font-bold inline-flex items-center justify-center text-center">{t("home.fabric.order")}</a>
                     </div>
                   </li>
                 );
@@ -228,6 +328,9 @@ export function FabricGoal({ fabrics }: { fabrics: Fabric[] }) {
     }))
     .filter((g) => g.fabrics.length > 0);
   const [open, setOpen] = useState<string | null>(null);
+  /** The fabric in the zoom view, and whether closing it goes back to the group's window. */
+  const [look, setLook] = useState<{ id: string; back: string | null } | null>(null);
+  const lookGroup = groups.find((g) => g.fabrics.some((f) => f.id === look?.id));
   const box = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
   useEffect(() => {
@@ -236,11 +339,16 @@ export function FabricGoal({ fabrics }: { fabrics: Fabric[] }) {
     seen.observe(box.current);
     return () => seen.disconnect();
   }, []);
+  /** Height of the half circles' box: the deepest one, and the name under it. */
+  const fanBox = fanDepth(Math.max(0, ...groups.map((g) => g.fabrics.length))) + 68;
   /** One price, or "from" the lowest when the fabrics of a group differ. */
   const priceOf = (prices: number[]) => {
     const price = formatMoney(Math.min(...prices), locale);
     return Math.max(...prices) > Math.min(...prices) ? t("home.fabric.from", { price }) : price;
   };
+  const nameOf = (f: Fabric) => localized(f as unknown as Record<string, unknown>, "name", locale);
+  /** Fabrics in the groups above, so the colours go on from group to group. */
+  const before = (i: number) => groups.slice(0, i).reduce((sum, g) => sum + g.fabrics.length, 0);
   return (
     <>
       <div className="as-fg" id="fabric-goal" ref={box}>
@@ -249,6 +357,7 @@ export function FabricGoal({ fabrics }: { fabrics: Fabric[] }) {
             const price = priceOf(g.fabrics.map((f) => f.price_per_piece));
             const lows = g.fabrics.map(lowestPrice);
             const from = Math.max(...lows.map((l) => l.from));
+            const spots = fan(g.fabrics.length, fanDepth(g.fabrics.length));
             return (
               <li key={g.key}>
                 <div className="as-fg-kit">
@@ -261,14 +370,35 @@ export function FabricGoal({ fabrics }: { fabrics: Fabric[] }) {
                     {from > 1 && <small>{t("home.fabric.unitQty", { n: num(from), price: priceOf(lows.map((l) => l.price)) })}</small>}
                   </div>
                 </div>
-                <div className="as-fg-label">
-                  <b>{t("home.fabric.kinds", { n: num(g.fabrics.length) })}</b>
-                  <ul>
-                    {g.fabrics.map((f) => <li key={f.id}>{localized(f as unknown as Record<string, unknown>, "name", locale)}</li>)}
+                <div className="as-fg-tree">
+                  <ul style={{ "--fan": `${FAN.w} / ${fanBox}` } as CSSProperties}>
+                    {g.fabrics.map((f, n) => (
+                      <li key={f.id} style={{ "--x": `${(spots[n].x / FAN.w) * 100}%`, "--y": `${(spots[n].y / fanBox) * 100}%` } as CSSProperties}>
+                        {/* Tapping a small jersey zooms into its weave; without a picture it opens the group. */}
+                        <button type="button" onClick={() => (fabricPicture(f) ? setLook({ id: f.id, back: null }) : setOpen(g.key))} aria-haspopup="dialog" aria-label={t("home.fabric.zoom", { name: nameOf(f) })}>
+                          <span className="as-fg-mini">
+                            <MiniShirt id={`fgm${i}-${n}`} cloth={near ? fabricPicture(f)?.thumb : undefined} colour={MINI[(before(i) + n) % MINI.length]} />
+                            <ZoomIn aria-hidden />
+                          </span>
+                          {nameOf(f)}
+                        </button>
+                      </li>
+                    ))}
+                    <li className="as-fg-ropes" aria-hidden>
+                      <svg className="as-fg-fan" viewBox={`0 0 ${FAN.w} ${fanBox}`} focusable="false">
+                        {spots.map((p) => <Thread key={`${p.x}-${p.y}`} wave={2.5} curve={[[180, -20], [180 + (p.x - 180) * 0.13, p.y * 0.5], [180 + (p.x - 180) * 0.47, p.y * 0.9], [p.x, p.y]]} />)}
+                      </svg>
+                      <svg className="as-fg-side" width="1" height="1" focusable="false">
+                        {g.fabrics.map((f, n) => {
+                          const y = (Math.max(SLEEVE.y * 2, g.fabrics.length * ROW) - g.fabrics.length * ROW) / 2 + (n + 0.5) * ROW;
+                          return <Thread key={f.id} wave={1.2} curve={[[SLEEVE.x, SLEEVE.y], [10, SLEEVE.y], [-14, y], [24, y]]} />;
+                        })}
+                      </svg>
+                    </li>
                   </ul>
-                  <span aria-hidden>{t("home.fabric.details")}</span>
+                  <span aria-hidden className="sp-btn sp-board">{t("home.fabric.details")}</span>
                 </div>
-                {/* The whole jersey and its label are the button. */}
+                {/* The whole jersey and its tree are the button. */}
                 <button type="button" onClick={() => setOpen(g.key)} aria-haspopup="dialog" aria-label={`${g.name}: ${t("home.fabric.details")}`} />
               </li>
             );
@@ -276,7 +406,26 @@ export function FabricGoal({ fabrics }: { fabrics: Fabric[] }) {
         </ul>
         <Gear />
       </div>
-      <GroupDetails group={groups.find((g) => g.key === open) ?? null} onClose={() => setOpen(null)} />
+      <GroupDetails group={groups.find((g) => g.key === open) ?? null} onLook={(id) => { setLook({ id, back: open }); setOpen(null); }} onClose={() => setOpen(null)} />
+      {look && lookGroup && (
+        <FabricViewer
+          fabrics={lookGroup.fabrics.flatMap((f) => {
+            const picture = fabricPicture(f);
+            const text = localized(f as unknown as Record<string, unknown>, "description", locale) || lookGroup.text;
+            return picture ? [{ id: f.id, name: nameOf(f), text, price: t("customJersey.fabric.perPiece", { price: formatMoney(f.price_per_piece, locale) }), picture }] : [];
+          })}
+          openId={look.id}
+          chosenId={null}
+          chooseLabel={t("home.fabric.order")}
+          zoom={2.5}
+          onOpen={(id) => setLook({ ...look, id })}
+          onChoose={(id) => {
+            const f = lookGroup.fabrics.find((x) => x.id === id);
+            if (f) window.location.assign(orderUrl(f));
+          }}
+          onClose={() => { setOpen(look.back); setLook(null); }}
+        />
+      )}
     </>
   );
 }

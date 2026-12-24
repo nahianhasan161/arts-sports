@@ -26,10 +26,10 @@ type View = { s: number; x: number; y: number };
 const WHOLE: View = { s: 1, x: 0, y: 0 };
 
 /** The picture fills the frame; x and y are the shift of its middle in pixels. */
-function ZoomPane({ src, thumb, alt }: { src: string; thumb: string; alt: string }) {
+function ZoomPane({ src, thumb, alt, zoom = 1 }: { src: string; thumb: string; alt: string; zoom?: number }) {
   const { t } = useT();
   const pane = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState<View>(WHOLE);
+  const [view, setView] = useState<View>({ ...WHOLE, s: zoom });
   const [held, setHeld] = useState(false);
   const fingers = useRef(new Map<number, { x: number; y: number }>());
   const lastTap = useRef({ at: 0, x: 0, y: 0 });
@@ -120,7 +120,7 @@ function ZoomPane({ src, thumb, alt }: { src: string; thumb: string; alt: string
   );
 }
 
-export function FabricViewer({ fabrics, openId, chosenId, onOpen, onChoose, onClose }: {
+export function FabricViewer({ fabrics, openId, chosenId, onOpen, onChoose, onClose, chooseLabel, zoom }: {
   fabrics: FabricView[];
   /** The fabric shown; null = closed. */
   openId: string | null;
@@ -128,6 +128,10 @@ export function FabricViewer({ fabrics, openId, chosenId, onOpen, onChoose, onCl
   onOpen: (id: string) => void;
   onChoose: (id: string) => void;
   onClose: () => void;
+  /** The button's text where choosing leads somewhere else (home page: to the order form). */
+  chooseLabel?: string;
+  /** How far in a fabric opens; 1 = the whole picture. */
+  zoom?: number;
 }) {
   const { t } = useT();
   const index = fabrics.findIndex((f) => f.id === openId);
@@ -137,18 +141,19 @@ export function FabricViewer({ fabrics, openId, chosenId, onOpen, onChoose, onCl
     <Dialog.Root open={Boolean(f)} onOpenChange={(open) => !open && onClose()}>
       {f && (
         <Dialog.Portal>
-          <Dialog.Backdrop className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-sm" />
+          {/* Above the chat bubble (2147483000), which covered the zoom buttons. */}
+          <Dialog.Backdrop className="fixed inset-0 z-[2147483100] bg-black/75 backdrop-blur-sm" />
           <Dialog.Popup
             onKeyDown={(e) => {
               if (fabrics.length < 2) return;
               if (e.key === "ArrowRight") go(1);
               if (e.key === "ArrowLeft") go(-1);
             }}
-            className="fixed z-[100] inset-x-0 bottom-0 sm:inset-auto sm:top-1/2 sm:left-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 w-full sm:w-[calc(100%-3rem)] sm:max-w-4xl max-h-[94dvh] overflow-y-auto bg-surface-card text-on-surface rounded-t-2xl sm:rounded-2xl shadow-2xl grid md:grid-cols-[1.5fr_1fr] outline-none"
+            className="fixed z-[2147483100] inset-x-0 bottom-0 sm:inset-auto sm:top-1/2 sm:left-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 w-full sm:w-[calc(100%-3rem)] sm:max-w-4xl max-h-[94dvh] overflow-y-auto bg-surface-card text-on-surface rounded-t-2xl sm:rounded-2xl shadow-2xl grid md:grid-cols-[1.5fr_1fr] outline-none"
           >
             <div className="relative h-[58dvh] md:h-[min(80dvh,36rem)] bg-surface-subtle">
-              {/* A new fabric starts at the whole picture again. */}
-              <ZoomPane key={f.id} src={f.picture.src} thumb={f.picture.thumb} alt={t("customJersey.fabric.pictureOf", { name: f.name })} />
+              {/* A new fabric starts at the first zoom again. */}
+              <ZoomPane key={f.id} zoom={zoom} src={f.picture.src} thumb={f.picture.thumb} alt={t("customJersey.fabric.pictureOf", { name: f.name })} />
               {fabrics.length > 1 && (
                 <>
                   <button type="button" onClick={() => go(-1)} aria-label={t("home.gallery.prev")} className="sp-ico sp-football sp-lg absolute left-2 top-1/2 -translate-y-1/2"><ChevronLeft className="w-5 h-5" /></button>
@@ -174,7 +179,7 @@ export function FabricViewer({ fabrics, openId, chosenId, onOpen, onChoose, onCl
               )}
               <button type="button" onClick={() => onChoose(f.id)} className="sp-btn sp-jersey mt-auto h-12 text-sm font-bold inline-flex items-center justify-center gap-2">
                 {f.id === chosenId && <Check className="w-4 h-4" />}
-                {t(f.id === chosenId ? "customJersey.fabric.chosen" : "customJersey.fabric.choose")}
+                {f.id === chosenId ? t("customJersey.fabric.chosen") : (chooseLabel ?? t("customJersey.fabric.choose"))}
               </button>
             </div>
           </Dialog.Popup>
