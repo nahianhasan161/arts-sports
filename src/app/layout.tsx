@@ -101,7 +101,8 @@ export const metadata: Metadata = {
       [
         ["msvalidate.01", process.env.BING_VERIFICATION_TOKEN],
         ["naver-site-verification", process.env.NAVER_VERIFICATION_TOKEN],
-        ["p:domain_verify", process.env.PINTEREST_DOMAIN_VERIFY],
+        // Public, like the Yandex one: the Pinterest account "Arts Sports".
+        ["p:domain_verify", process.env.PINTEREST_DOMAIN_VERIFY || "d89d5efe55f848b1e5f1c2184e09be9c"],
         ["facebook-domain-verification", process.env.FACEBOOK_DOMAIN_VERIFICATION],
       ].filter((e): e is [string, string] => Boolean(e[1]?.trim()))
     ),
