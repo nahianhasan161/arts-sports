@@ -26,7 +26,7 @@ import { FootballScene, Stadium } from "@/components/football/FootballScene";
 import { TeamScene } from "@/components/football/TeamScene";
 import { BatCard } from "@/components/home/BatCard";
 import { CategoryTile, type CategoryObject } from "@/components/home/CategoryTile";
-import { FabricCopy } from "@/components/home/FabricCopy";
+import { CopyPicture } from "@/components/shared/CopyPicture";
 import { FabricGoal } from "@/components/home/FabricGoal";
 import { StepsPitch } from "@/components/home/StepsPitch";
 import { BadmintonArt, BasketballArt, UmpireOutArt, UmpireSixArt } from "@/components/home/PerkArt";
@@ -284,7 +284,7 @@ export function FabricQuality({ fabrics }: { fabrics: Fabric[] }) {
     <section className="max-w-container-max mx-auto px-4 sm:px-6 pt-16 sm:pt-24 w-full">
       <SectionHeading
         eyebrow={t("home.fabric.eyebrow")}
-        eyebrowAction={<FabricCopy />}
+        eyebrowAction={<CopyPicture targetId="fabric-goal" title={t("home.fabric.title")} fileName="arts-sports-fabrics.png" />}
         title={t("home.fabric.title")}
         text={t("home.fabric.text")}
       />

@@ -82,7 +82,7 @@ BEGIN
          'Plain white jersey, ready for your club badge.', 'সাদা প্লেইন জার্সি, ক্লাবের লোগো বসানোর জন্য তৈরি।',
          '<p>A clean white jersey that takes any club badge, sponsor or number. Popular with local clubs and school teams.</p><ul><li>Bulk prices from 10 pieces</li><li>Badge, name and number printing on request</li></ul>',
          '<p>পরিষ্কার সাদা জার্সি, যেকোনো ক্লাব লোগো, স্পনসর বা নম্বর বসানো যায়। পাড়ার ক্লাব আর স্কুল দলের পছন্দ।</p><ul><li>১০ পিস থেকে পাইকারি দাম</li><li>লোগো, নাম ও নম্বর প্রিন্ট করা যায়</li></ul>',
-         ARRAY['club', 'football', 'jersey', 'team'], '{"কাপড়": "ইন্টারলক পলিয়েস্টার", "ফিট": "রেগুলার"}'),
+         ARRAY['club', 'football', 'jersey', 'team'], '{"কাপড়": "পিপি", "ফিট": "রেগুলার"}'),
         ('demo-prod-5', 'premium-polo-shirt-navy', 'Premium Polo Shirt (Navy)', 'প্রিমিয়াম পোলো শার্ট (নেভি)', 950, 10, 63,
          'Cotton-feel pique polo for office and outings.', 'অফিস ও বাইরে যাওয়ার জন্য কটনের মতো আরামের পোলো।',
          '<p>Navy pique polo with a soft cotton feel and a collar that keeps its shape after many washes.</p><ul><li>Two-button placket</li><li>Side vents for easy movement</li></ul>',

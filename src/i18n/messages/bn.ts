@@ -9,6 +9,7 @@ import { authBn } from "./auth.bn";
 /** বাংলা লেখা। en.ts-এর সব key এখানে থাকতে হবে। */
 export const bn: SiteMessages = {
   common: {
+    copyPicture: { idle: "ছবি কপি করুন", busy: "ছবি তৈরি হচ্ছে…", copied: "কপি হয়েছে! চ্যাটে পেস্ট করুন", saved: "ছবি ডাউনলোড হয়েছে", failed: "ছবি তৈরি করা যায়নি" },
     currency: "৳{amount}",
     orderNumber: "অর্ডার #{id}",
     language: "ভাষা",

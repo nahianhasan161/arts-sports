@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Ruler, Scissors } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { CopyPicture } from "@/components/shared/CopyPicture";
 import { useT } from "@/i18n/client";
 import { BOYS_CHART, MEN_CHART, type ChartSize } from "@/lib/custom-jersey/size-chart";
 
@@ -15,10 +16,10 @@ const MEASURES = [
 ] as const;
 
 /** The size chart: boys, men, how to measure, and that any other size can be made. */
-export function SizeChart() {
+export function SizeChart({ id }: { id: string }) {
   const { t } = useT();
   return (
-    <div className="flex flex-col gap-4">
+    <div id={id} className="flex flex-col gap-4">
       <div className="flex items-start gap-3 rounded-2xl border border-accent-gold bg-accent-gold-soft p-4">
         <Scissors className="w-5 h-5 shrink-0 mt-0.5 text-gold-ink" aria-hidden />
         <div className="min-w-0">
@@ -56,13 +57,15 @@ export function SizeChart() {
 function ChartTable({ title, sub, sizes }: { title: string; sub: string; sizes: readonly ChartSize[] }) {
   const { t } = useT();
   const unit = t("customJersey.sizeChart.inch");
+  const heading = useId();
   return (
     <div className="rounded-2xl border border-border-light bg-surface-card overflow-hidden">
-      <table className="w-full text-center text-sm text-on-surface">
-        <caption className="px-4 py-3 text-left">
-          <span className="block text-base font-bold text-on-surface">{title}</span>
-          <span className="block text-xs text-text-muted">{sub}</span>
-        </caption>
+      {/* Not a <caption>: in the copied picture its height is added to the rows and the last one is cut off. */}
+      <div id={heading} className="px-4 py-3">
+        <span className="block text-base font-bold text-on-surface">{title}</span>
+        <span className="block text-xs text-text-muted">{sub}</span>
+      </div>
+      <table aria-labelledby={heading} className="w-full text-center text-sm text-on-surface">
         <thead className="bg-primary-container text-white">
           <tr>
             <th scope="col" className="w-1/3 py-2.5 font-semibold">{t("customJersey.sizeChart.size")}</th>
@@ -87,19 +90,27 @@ function ChartTable({ title, sub, sizes }: { title: string; sub: string; sizes: 
   );
 }
 
+/** Copies the chart as one picture, for pasting into a chat. */
+function ChartCopy({ id }: { id: string }) {
+  const { t } = useT();
+  return <CopyPicture targetId={id} title={t("customJersey.sizeChart.title")} fileName="arts-sports-size-chart.png" />;
+}
+
 /** The chart as a section of /custom-jersey, at the end of the page. */
 export function SizeChartSection() {
   const { t } = useT();
+  const id = useId();
   return (
     <section id="size-chart" className="scroll-mt-20 max-w-container-max mx-auto px-4 sm:px-6 pt-14 sm:pt-20 w-full">
       <div className="flex flex-col gap-1.5 mb-5 max-w-2xl">
         <span className="inline-flex items-center gap-2 text-gold-ink font-display text-xs uppercase tracking-[0.2em] font-bold">
           <span className="w-6 h-0.5 bg-accent-gold" />
           {t("customJersey.sizeChart.eyebrow")}
+          <ChartCopy id={id} />
         </span>
         <h2 className="font-display uppercase font-bold text-on-surface text-2xl sm:text-3xl leading-tight">{t("customJersey.sizeChart.title")}</h2>
       </div>
-      <SizeChart />
+      <SizeChart id={id} />
     </section>
   );
 }
@@ -108,6 +119,7 @@ export function SizeChartSection() {
 export function SizeChartButton() {
   const { t } = useT();
   const [open, setOpen] = useState(false);
+  const id = useId();
   // Focus starts on the title: the first button is at the end, and focusing it would scroll past the chart.
   const title = useRef<HTMLHeadingElement>(null);
   return (
@@ -118,7 +130,8 @@ export function SizeChartButton() {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent initialFocus={title} className="sm:max-w-3xl max-h-[88dvh] overflow-y-auto">
           <DialogTitle ref={title} tabIndex={-1} className="outline-none font-display uppercase font-bold text-lg text-on-surface pr-8">{t("customJersey.sizeChart.title")}</DialogTitle>
-          <SizeChart />
+          <div className="flex items-center text-xs font-bold text-gold-ink pl-2 -my-2"><ChartCopy id={id} /></div>
+          <SizeChart id={id} />
           <button type="button" onClick={() => setOpen(false)} className="sp-btn sp-bat h-11 font-display uppercase tracking-wider text-sm font-bold">
             {t("customJersey.sizeChart.ok")}
           </button>

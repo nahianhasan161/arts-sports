@@ -25,7 +25,7 @@
 | ভাষা | বাংলা + English switch |
 | WhatsApp Business | আছে, order confirm আর যোগাযোগে ব্যবহার হবে |
 | Custom jersey | ১টা থেকে order, ৫–৭ দিনে তৈরি, ৩০% অগ্রিম, mockup নিজেদের designer বানাবে, design confirm হলে আর ফেরত নেই |
-| কাপড় | Mesh, Interlock/PP, Polo pique, Jacquard/premium; admin নতুন কাপড় যোগ করতে পারবে |
+| কাপড় | Mesh, PP, Polo pique, Jacquard/premium; admin নতুন কাপড় যোগ করতে পারবে |
 | দোকান ও stock | এখন ১টা দোকান (পরে আরো), নিজেদের primary stock, আর supplier-এর secondary stock |
 | Hardware | A4 printer আছে, barcode scanner কেনা হবে |
 | Staff | ১–৩ জন |
@@ -280,7 +280,7 @@ Phase 1-এর code সব তৈরি। নিচেরগুলো করত
 **পথ A — নিজের design upload:**
 1. খেলা বাছাই (Football, Cricket, Badminton…)।
 2. Design upload: ছবি, PDF বা AI file, সাথে reference ছবি আর কী চায় তা লেখা।
-3. কাপড় (fabric) বাছাই: প্রতিটার ছবি, বর্ণনা আর প্রতি পিসের দাম। শুরুতে Mesh, Interlock/PP, Polo pique আর Jacquard/premium; admin নতুন কাপড় যোগ, বন্ধ বা দাম বদল করতে পারবে।
+3. কাপড় (fabric) বাছাই: প্রতিটার ছবি, বর্ণনা আর প্রতি পিসের দাম। শুরুতে Mesh, PP, Polo pique আর Jacquard/premium; admin নতুন কাপড় যোগ, বন্ধ বা দাম বদল করতে পারবে।
 4. হাতা, collar, শর্টস লাগবে কিনা, নাম ও নম্বর লাগবে কিনা।
 5. পরিমাণ দিলে **সাথে সাথে আনুমানিক দাম** দেখাবে।
 6. কবে লাগবে (তাড়াতাড়ি লাগলে অতিরিক্ত চার্জ)।

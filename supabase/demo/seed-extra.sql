@@ -97,7 +97,7 @@ BEGIN
     -- is_active = false: staff stock screens show them, customers do not see them.
     INSERT INTO public.custom_fabrics (id, slug, name_en, name_bn, price_per_piece, display_order, is_active, kg_per_piece, low_stock_kg, price_tiers) VALUES
         ('demo-fabric-1', 'demo-mesh',      'Demo Mesh',      'ডেমো মেশ',      450, 90, false, 0.220, 20, '[{"min":10,"price":420},{"min":30,"price":390}]'),
-        ('demo-fabric-2', 'demo-interlock', 'Demo Interlock', 'ডেমো ইন্টারলক', 520, 91, false, 0.250, 20, '[]');
+        ('demo-fabric-2', 'demo-interlock', 'Demo PP', 'ডেমো পিপি', 520, 91, false, 0.250, 20, '[]');
     INSERT INTO public.fabric_moves (id, fabric_id, kind, reason, kg, cost_per_kg, total_cost, supplier_id, note, created_by, created_at, move_date) VALUES
         ('demo-fm-1', 'demo-fabric-1', 'purchase', NULL,      60, 420, 25400, 'demo-supplier-2', 'DEMO', v_admin, now() - interval '25 days', v_today - 25),
         ('demo-fm-2', 'demo-fabric-2', 'purchase', NULL,      25, 480, 12000, 'demo-supplier-2', 'DEMO', v_admin, now() - interval '15 days', v_today - 15),
@@ -156,8 +156,8 @@ BEGIN
                                       fabric_id, fabric_name, with_shorts, with_names, with_numbers, delivery_method, estimated_price, final_price, advance_amount, status, approved_at, due_date, files, items, estimate_breakdown)
     VALUES ('demo-custom-16', 'CJ-DEMO-16', 'demo-cust-6', 'মিরপুর টাইগার্স ক্লাব (ডেমো)', '01900000006', 'bn', 'shop', 'upload', 'other', 10, 'দুই ডিজাইন, একটিতে প্যান্ট (ডেমো)',
             'demo-fabric-1', 'Demo Mesh', true, true, true, 'pickup', 6250, 6250, 1875, 'queued', now(), v_today + 7, '[]',
-            '[{"id":"d1","title":"Home (demo)","jersey":true,"fabric_id":"demo-fabric-1","fabric_name":"Demo Mesh","jersey_type":"round","choice":{"sleeve":"short","collar":"round","extras":["names","numbers"],"logo":"print"},"pant":{"option":"short-pant","fabric_id":"demo-fabric-2","fabric_name":"Demo Interlock"},"notes":"DEMO","files":[]},
-              {"id":"d2","title":"Goalkeeper (demo)","jersey":true,"fabric_id":"demo-fabric-2","fabric_name":"Demo Interlock","jersey_type":"polo","choice":{"sleeve":"full","collar":"polo","extras":["names","numbers"],"logo":"print"},"pant":null,"notes":"DEMO","files":[]}]',
+            '[{"id":"d1","title":"Home (demo)","jersey":true,"fabric_id":"demo-fabric-1","fabric_name":"Demo Mesh","jersey_type":"round","choice":{"sleeve":"short","collar":"round","extras":["names","numbers"],"logo":"print"},"pant":{"option":"short-pant","fabric_id":"demo-fabric-2","fabric_name":"Demo PP"},"notes":"DEMO","files":[]},
+              {"id":"d2","title":"Goalkeeper (demo)","jersey":true,"fabric_id":"demo-fabric-2","fabric_name":"Demo PP","jersey_type":"polo","choice":{"sleeve":"full","collar":"polo","extras":["names","numbers"],"logo":"print"},"pant":null,"notes":"DEMO","files":[]}]',
             '{"designs":true,"quantity":10,"subtotal":6250,"discountPercent":0,"discountAmount":0,"isRush":false,"rushAmount":0,"total":6250,"perPiece":625,"items":[{"id":"d1","title":"Home (demo)","pieces":5,"pants":5,"fullSleeves":0,"lines":[],"subtotal":3350,"choices":null,"pant":null},{"id":"d2","title":"Goalkeeper (demo)","pieces":5,"pants":0,"fullSleeves":5,"lines":[],"subtotal":2900,"choices":null,"pant":null}]}');
 
     -- The player list of every demo order, as long as its quantity.

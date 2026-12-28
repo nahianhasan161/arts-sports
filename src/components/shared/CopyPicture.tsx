@@ -5,28 +5,26 @@ import { Check, Copy, Download, Loader2 } from "lucide-react";
 import { useT } from "@/i18n/client";
 import { useStoreContact } from "@/components/contact/StoreContact";
 
-const GOAL_ID = "fabric-goal";
-
 /**
- * Small copy icon beside the words above the fabrics title: the goal with every fabric, its price
- * and the shop's name as one PNG on the clipboard, ready to paste into a chat.
+ * Small copy icon beside a section's eyebrow: the element `targetId` with a title and the shop's
+ * name above it as one PNG on the clipboard, ready to paste into a chat.
  * Where a browser cannot copy pictures the PNG is saved instead.
  */
-export function FabricCopy() {
+export function CopyPicture({ targetId, title, fileName }: { targetId: string; title: string; fileName: string }) {
   const { t } = useT();
   const contact = useStoreContact();
   const [state, setState] = useState<"idle" | "busy" | "copied" | "saved" | "failed">("idle");
 
   const draw = async (): Promise<Blob> => {
-    const goal = document.getElementById(GOAL_ID);
-    if (!goal) throw new Error("no goal");
+    const target = document.getElementById(targetId);
+    if (!target) throw new Error("nothing to copy");
     // The library loads on the first click only.
     const { domToCanvas } = await import("modern-screenshot");
     // Phones: 1080 px wide. Desktop: 1.5 times what is on screen.
-    const scale = Math.max(1.5, 1080 / goal.offsetWidth);
-    const shot = await domToCanvas(goal, { scale });
+    const scale = Math.max(1.5, 1080 / target.offsetWidth);
+    const shot = await domToCanvas(target, { scale });
     const pad = Math.round(shot.width * 0.025);
-    const big = Math.round(shot.width * (goal.offsetWidth < 640 ? 0.062 : 0.036));
+    const big = Math.round(shot.width * (target.offsetWidth < 640 ? 0.062 : 0.036));
     const small = Math.round(big * 0.52);
     const head = pad + big * 1.35 + small * 1.6 + pad * 0.6;
     const canvas = document.createElement("canvas");
@@ -41,7 +39,7 @@ export function FabricCopy() {
     c.textBaseline = "middle";
     c.fillStyle = "#0a3b26";
     c.font = `700 ${big}px ${font}`;
-    c.fillText(t("home.fabric.title"), canvas.width / 2, pad + big * 0.65);
+    c.fillText(title, canvas.width / 2, pad + big * 0.65);
     c.fillStyle = "#4b5563";
     c.font = `600 ${small}px ${font}`;
     c.fillText(`Arts Sports · artssportsbd.com · ${contact.phoneShown}`, canvas.width / 2, pad + big * 1.35 + small * 0.8);
@@ -62,7 +60,7 @@ export function FabricCopy() {
     } catch {
       try {
         const url = URL.createObjectURL(await picture);
-        const a = Object.assign(document.createElement("a"), { href: url, download: "arts-sports-fabrics.png" });
+        const a = Object.assign(document.createElement("a"), { href: url, download: fileName });
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
         result = "saved";
@@ -75,7 +73,7 @@ export function FabricCopy() {
   };
 
   const Icon = state === "busy" ? Loader2 : state === "copied" ? Check : state === "saved" ? Download : Copy;
-  const label = t(`home.fabric.copy.${state}`);
+  const label = t(`common.copyPicture.${state}`);
   // Small and quiet on purpose (owner): mostly for the shop. The padding keeps it easy to tap.
   return (
     <span className="inline-flex items-center normal-case tracking-normal">

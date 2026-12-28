@@ -15,6 +15,7 @@ import type { adminEn } from "./admin.en";
  */
 export const en = {
   common: {
+    copyPicture: { idle: "Copy picture", busy: "Making the picture…", copied: "Copied! Paste it in a chat", saved: "Picture saved", failed: "Could not make the picture" },
     currency: "৳{amount}",
     orderNumber: "Order #{id}",
     language: "Language",
