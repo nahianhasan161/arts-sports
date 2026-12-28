@@ -18,7 +18,7 @@ const FabricViewer = dynamic(() => import("@/components/custom-jersey/FabricView
 /**
  * The fabrics of the order form as three jerseys on the crossbar of a goal, one per price
  * group (every fabric as its own shirt confused people): the group's name and price where a
- * player's name and number go, and its fabrics as small jerseys on ropes that branch out of the jersey like a tree. Tapping a small jersey zooms into its weave; tapping the big one opens
+ * player's name and number go, and its fabrics as small jerseys on a rope that hangs in a half moon under it. Tapping a small jersey zooms into its weave; tapping the big one opens
  * the group: picture, description and prices of each fabric, and a button to order in it.
  * The close-up of the weave loads when the goal comes near the screen; until then a simple
  * drawn weave stands in. Looks and motion: fabric-goal.css.
@@ -105,7 +105,7 @@ function Shirt({ fabric, id, colour, near }: { fabric: Fabric; id: string; colou
         {fabric.image_url ? (
           <>
             <image href={fabric.image_url} width="200" height="216" preserveAspectRatio="xMidYMid slice" />
-            <path d="M43 50h114v96H43z" fill="rgb(8 14 20 / 0.82)" />
+            <path d="M43 34h114v166H43z" fill="rgb(8 14 20 / 0.82)" />
           </>
         ) : picture ? (
           // White cloth, multiplied onto the shirt's colour.
@@ -144,50 +144,42 @@ function MiniShirt({ id, cloth, colour }: { id: string; cloth?: string; colour: 
   );
 }
 
-/* Wide screens: the small jerseys hang in a half circle below the big one. Units of a box 360 wide,
-   whose top middle is just under the hem. */
-const FAN = { w: 360, rx: 146 };
-/** How deep the half circle of a group is: room for a jersey and its name for every fabric. */
-const fanDepth = (count: number) => Math.max(170, 120 + count * 23);
-/** Where `count` jerseys hang, left to right, equally far apart along the curve. */
-function fan(count: number, depth: number) {
-  const half = Math.min(84, (count - 1) * 25);
-  const at = (deg: number) => {
-    const a = ((90 + half - deg) * Math.PI) / 180;
-    return { x: FAN.w / 2 + FAN.rx * Math.cos(a), y: depth * Math.sin(a) };
-  };
-  const steps = 120;
-  const points = Array.from({ length: steps + 1 }, (_, i) => at((2 * half * i) / steps));
-  const far = [0];
-  for (let i = 1; i <= steps; i++) far.push(far[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y));
-  return Array.from({ length: count }, (_, n) => {
-    const want = count > 1 ? (far[steps] * n) / (count - 1) : 0;
-    const p = points[far.findIndex((d) => d >= want - 1e-6)];
-    return { x: Math.round(p.x), y: Math.round(p.y) };
+/* One rope hangs from sleeve to sleeve under the big jersey, a half moon, with the group's fabrics on it.
+   Units of a box 400 wide; the big jersey is 320 of them wide (`.as-fg-kit`), so the ends of the rope hang beside its body. */
+const MOON = { w: 400, rx: 151, top: 166 };
+/** How deep the half moon hangs: just under the hem for a few fabrics, deeper when the names need the room. */
+const moonDepth = (count: number) => (count < 6 ? 206 : 248 + Math.max(0, count - 7) * 46);
+/** The rope from its left end to its right end, and where `count` jerseys hang on it, equally far apart. */
+function moon(count: number, depth: number) {
+  const steps = 180;
+  // A little squarer than an ellipse, to go around the hem.
+  const bend = (v: number) => Math.sign(v) * Math.abs(v) ** (2 / (count < 6 ? 2.6 : 3.2));
+  const line = Array.from({ length: steps + 1 }, (_, i): Point => {
+    const a = Math.PI * (1 - i / steps);
+    return [MOON.w / 2 + MOON.rx * bend(Math.cos(a)), MOON.top + depth * bend(Math.sin(a))];
   });
+  const far = [0];
+  for (let i = 1; i <= steps; i++) far.push(far[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
+  const total = far[steps];
+  const gap = count > 1 ? Math.min(total / 3, total / (count - 1)) : 0;
+  // Few fabrics stay under the jersey, many go up to the sleeves.
+  const step = count > 1 && count < 7 ? Math.min(gap, total / (count + 0.4)) : gap;
+  const spots = Array.from({ length: count }, (_, n) => {
+    const want = total / 2 + (n - (count - 1) / 2) * step;
+    return line[Math.max(0, far.findIndex((d) => d >= want - 1e-6))];
+  });
+  // The ends of the rope are tied to the sleeves.
+  return { line: [[62, 150], ...line, [MOON.w - 62, 150]] as Point[], spots };
 }
 
-/** Phones and tablets: a fabric's row in px, and where the thread leaves the sleeve. */
-const ROW = 58;
-const SLEEVE = { x: -16, y: 84 };
-
 type Point = [number, number];
-/** A twisted thread along a curve, a little wavy: its line, and the slanted marks of the twist. */
-function twist([a, b, c, d]: [Point, Point, Point, Point], wave: number) {
+/** A twisted rope along a line of points: the line, and the slanted marks of the twist. */
+function twist(line: Point[]) {
   const n = (v: number) => Math.round(v * 10) / 10;
-  const steps = 80;
-  const line = Array.from({ length: steps + 1 }, (_, i): Point => {
-    const t = i / steps, u = 1 - t;
-    const on = (k: 0 | 1) => u * u * u * a[k] + 3 * u * u * t * b[k] + 3 * u * t * t * c[k] + t * t * t * d[k];
-    const to = (k: 0 | 1) => 3 * u * u * (b[k] - a[k]) + 6 * u * t * (c[k] - b[k]) + 3 * t * t * (d[k] - c[k]);
-    const size = Math.hypot(to(0), to(1)) || 1;
-    const off = wave * Math.sin(Math.PI * t) * Math.sin(Math.PI * 5 * t);
-    return [on(0) - (to(1) / size) * off, on(1) + (to(0) / size) * off];
-  });
   let marks = "";
   let next = 3;
   let far = 0;
-  for (let i = 1; i <= steps; i++) {
+  for (let i = 1; i < line.length; i++) {
     const [x, y] = line[i - 1];
     const dx = line[i][0] - x, dy = line[i][1] - y;
     const len = Math.hypot(dx, dy) || 1;
@@ -198,10 +190,10 @@ function twist([a, b, c, d]: [Point, Point, Point, Point], wave: number) {
     }
     far += len;
   }
-  return { line: `M${line.filter((_, i) => i % 2 === 0).map(([x, y]) => `${n(x)} ${n(y)}`).join("L")}`, marks };
+  return { line: `M${line.filter((_, i) => i % 3 === 0 || i === line.length - 1).map(([x, y]) => `${n(x)} ${n(y)}`).join("L")}`, marks };
 }
-function Thread({ curve, wave }: { curve: [Point, Point, Point, Point]; wave: number }) {
-  const { line, marks } = twist(curve, wave);
+function Rope({ points }: { points: Point[] }) {
+  const { line, marks } = twist(points);
   return (
     <g fill="none" strokeLinecap="round" strokeLinejoin="round">
       <path d={line} stroke="#5d3f0c" strokeWidth="6.4" />
@@ -339,14 +331,23 @@ export function FabricGoal({ fabrics }: { fabrics: Fabric[] }) {
     seen.observe(box.current);
     return () => seen.disconnect();
   }, []);
-  /** Height of the half circles' box: the deepest one, and the name under it. */
-  const fanBox = fanDepth(Math.max(0, ...groups.map((g) => g.fabrics.length))) + 68;
   /** One price, or "from" the lowest when the fabrics of a group differ. */
   const priceOf = (prices: number[]) => {
     const price = formatMoney(Math.min(...prices), locale);
     return Math.max(...prices) > Math.min(...prices) ? t("home.fabric.from", { price }) : price;
   };
   const nameOf = (f: Fabric) => localized(f as unknown as Record<string, unknown>, "name", locale);
+  /** The price for many pieces: what most fabrics of the group cost, and the one that costs less or more by name.
+      More than one exception: lowest–highest. */
+  const manyOf = (list: Fabric[]) => {
+    const prices = list.map((f) => lowestPrice(f).price);
+    const usual = [...prices].sort((a, b) => prices.filter((p) => p === b).length - prices.filter((p) => p === a).length)[0];
+    const others = list.filter((_, i) => prices[i] !== usual);
+    if (others.length > 1 || (others.length === 1 && list.length < 3)) {
+      return { price: `${formatMoney(Math.min(...prices), locale)}–${num(Math.max(...prices))}`, other: null };
+    }
+    return { price: formatMoney(usual, locale), other: others[0] ? `${nameOf(others[0])} ${formatMoney(lowestPrice(others[0]).price, locale)}` : null };
+  };
   /** Fabrics in the groups above, so the colours go on from group to group. */
   const before = (i: number) => groups.slice(0, i).reduce((sum, g) => sum + g.fabrics.length, 0);
   return (
@@ -355,25 +356,42 @@ export function FabricGoal({ fabrics }: { fabrics: Fabric[] }) {
         <ul style={{ "--cols": groups.length } as CSSProperties}>
           {groups.map((g, i) => {
             const price = priceOf(g.fabrics.map((f) => f.price_per_piece));
-            const lows = g.fabrics.map(lowestPrice);
-            const from = Math.max(...lows.map((l) => l.from));
-            const spots = fan(g.fabrics.length, fanDepth(g.fabrics.length));
+            const from = Math.max(...g.fabrics.map((f) => lowestPrice(f).from));
+            const many = manyOf(g.fabrics);
+            const depth = moonDepth(g.fabrics.length);
+            const { line, spots } = moon(g.fabrics.length, depth);
+            /** Room for a jersey with two lines of name on the lowest point of the rope. */
+            const boxH = MOON.top + depth + 98;
             return (
               <li key={g.key}>
-                <div className="as-fg-kit">
-                  <Hanger />
-                  <Shirt fabric={g.fabrics[0]} id={`fg${i}`} colour={COLOURS[i % COLOURS.length]} near={near} />
-                  <div className="as-fg-back">
-                    <h3 data-long={g.name.length > 15 || undefined}>{g.name}</h3>
-                    <p data-long={price.length > 5 || undefined}>{price}</p>
-                    <small>{t("home.fabric.unit")}</small>
-                    {from > 1 && <small>{t("home.fabric.unitQty", { n: num(from), price: priceOf(lows.map((l) => l.price)) })}</small>}
+                <div className="as-fg-set" style={{ "--box": `${MOON.w} / ${boxH}` } as CSSProperties}>
+                  <svg className="as-fg-rope" viewBox={`0 0 ${MOON.w} ${boxH}`} aria-hidden focusable="false">
+                    <Rope points={line} />
+                  </svg>
+                  <div className="as-fg-kit">
+                    <Hanger />
+                    <Shirt fabric={g.fabrics[0]} id={`fg${i}`} colour={COLOURS[i % COLOURS.length]} near={near} />
+                    <div className="as-fg-back">
+                      <h3 data-long={g.name.length > 15 || undefined}>{g.name}</h3>
+                      {/* How many pieces and what one costs: the two things shoppers look for (owner). */}
+                      <dl>
+                        <div>
+                          <dt>{t("home.fabric.onePiece")}</dt>
+                          <dd data-long={price.length > 5 || undefined}>{price}</dd>
+                        </div>
+                        {from > 1 && (
+                          <div>
+                            <dt>{t("home.fabric.manyPieces", { n: num(from) })}</dt>
+                            <dd data-long={many.price.length > 5 || undefined}>{many.price}</dd>
+                          </div>
+                        )}
+                      </dl>
+                      {from > 1 && many.other && <small>{many.other}</small>}
+                    </div>
                   </div>
-                </div>
-                <div className="as-fg-tree">
-                  <ul style={{ "--fan": `${FAN.w} / ${fanBox}` } as CSSProperties}>
+                  <ul>
                     {g.fabrics.map((f, n) => (
-                      <li key={f.id} style={{ "--x": `${(spots[n].x / FAN.w) * 100}%`, "--y": `${(spots[n].y / fanBox) * 100}%` } as CSSProperties}>
+                      <li key={f.id} style={{ "--x": `${(spots[n][0] / MOON.w) * 100}%`, "--y": `${(spots[n][1] / boxH) * 100}%` } as CSSProperties}>
                         {/* Tapping a small jersey zooms into its weave; without a picture it opens the group. */}
                         <button type="button" onClick={() => (fabricPicture(f) ? setLook({ id: f.id, back: null }) : setOpen(g.key))} aria-haspopup="dialog" aria-label={t("home.fabric.zoom", { name: nameOf(f) })}>
                           <span className="as-fg-mini">
@@ -384,21 +402,10 @@ export function FabricGoal({ fabrics }: { fabrics: Fabric[] }) {
                         </button>
                       </li>
                     ))}
-                    <li className="as-fg-ropes" aria-hidden>
-                      <svg className="as-fg-fan" viewBox={`0 0 ${FAN.w} ${fanBox}`} focusable="false">
-                        {spots.map((p) => <Thread key={`${p.x}-${p.y}`} wave={2.5} curve={[[180, -20], [180 + (p.x - 180) * 0.13, p.y * 0.5], [180 + (p.x - 180) * 0.47, p.y * 0.9], [p.x, p.y]]} />)}
-                      </svg>
-                      <svg className="as-fg-side" width="1" height="1" focusable="false">
-                        {g.fabrics.map((f, n) => {
-                          const y = (Math.max(SLEEVE.y * 2, g.fabrics.length * ROW) - g.fabrics.length * ROW) / 2 + (n + 0.5) * ROW;
-                          return <Thread key={f.id} wave={1.2} curve={[[SLEEVE.x, SLEEVE.y], [10, SLEEVE.y], [-14, y], [24, y]]} />;
-                        })}
-                      </svg>
-                    </li>
                   </ul>
-                  <span aria-hidden className="sp-btn sp-board">{t("home.fabric.details")}</span>
                 </div>
-                {/* The whole jersey and its tree are the button. */}
+                <span aria-hidden className="sp-btn sp-board">{t("home.fabric.details")}</span>
+                {/* The whole jersey is the button. */}
                 <button type="button" onClick={() => setOpen(g.key)} aria-haspopup="dialog" aria-label={`${g.name}: ${t("home.fabric.details")}`} />
               </li>
             );

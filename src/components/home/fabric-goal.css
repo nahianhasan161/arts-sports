@@ -13,70 +13,53 @@
     linear-gradient(#0a3b26, #0d4a2e);
   box-shadow: 0 14px 30px -18px rgb(0 0 0 / 0.6);
 }
-/* Posts; a crossbar over every jersey. On phones the label hangs beside the jersey. */
+/* Posts; a crossbar over every jersey. */
 .as-fg > ul { display: grid; padding: 0; border: solid #f4f7f9; border-width: 0 var(--post); }
-.as-fg > ul > li { position: relative; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; gap: 6px; min-width: 0; padding: 32px 8px 16px 4px; background: linear-gradient(#fff 0, #f4f7f9 6px, #aebac3 12px, rgb(0 0 0 / 0.35) 12px, transparent 18px); }
+.as-fg > ul > li { position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 36px 4px 18px; background: linear-gradient(#fff 0, #f4f7f9 6px, #aebac3 12px, rgb(0 0 0 / 0.35) 12px, transparent 18px); }
 .as-fg > ul > li > button { position: absolute; inset: 12px 0 0; cursor: pointer; }
 .as-fg > ul > li > button:focus-visible { outline: 3px solid #ffd65c; outline-offset: -5px; border-radius: 12px; }
-.as-fg-kit { position: relative; container-type: inline-size; width: 100%; max-width: 250px; margin: 0 auto; transform-origin: 50% -22px; }
+/* One group: the big jersey, and the rope with its fabrics. 100cqw = the 400 units of `MOON` in FabricGoal.tsx. */
+.as-fg-set { position: relative; container-type: inline-size; width: 100%; max-width: 420px; aspect-ratio: var(--box); }
+.as-fg-kit { position: relative; container-type: inline-size; width: 80%; margin: 0 auto; transform-origin: 50% -22px; }
 .as-fg-shirt { display: block; width: 100%; aspect-ratio: 200 / 216; overflow: visible; filter: drop-shadow(0 8px 7px rgb(0 0 0 / 0.4)); }
 .as-fg-weave { mix-blend-mode: multiply; }
-.as-fg-hanger { position: absolute; left: 50%; top: -35px; width: 84px; height: 46px; margin-left: -42px; overflow: visible; }
+.as-fg-hanger { position: absolute; left: 50%; top: -38px; width: 96px; height: 52px; margin-left: -48px; overflow: visible; }
 
-/* Name and number on the back of the shirt. */
-.as-fg-back { position: absolute; left: 23%; right: 23%; top: 23%; height: 45%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; text-shadow: 0 1px 3px rgb(0 0 0 / 0.65); }
-.as-fg-back h3 { font: 700 max(12px, 9.5cqw) / 1.1 var(--font-oswald), sans-serif; text-transform: uppercase; text-wrap: balance; overflow-wrap: anywhere; }
-.as-fg-back h3[data-long] { font-size: max(12px, 7.5cqw); }
-.as-fg-back p { font: 700 19cqw / 1.15 var(--font-oswald), sans-serif; white-space: nowrap; }
-.as-fg-back p[data-long] { font-size: 14cqw; }
-.as-fg-back small { font-size: max(12px, 5.6cqw); line-height: 1.2; font-weight: 600; }
+/* On the shirt: the group's name, then the number of pieces and the price of one, both large. */
+.as-fg-back { position: absolute; left: 22%; right: 22%; top: 14%; bottom: 7%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5cqw; text-align: center; text-shadow: 0 1px 3px rgb(0 0 0 / 0.65); }
+.as-fg-back h3 { font: 700 max(12px, 9cqw) / 1.1 var(--font-oswald), sans-serif; text-transform: uppercase; white-space: nowrap; }
+/* Only a long name may take two lines, broken between words. */
+.as-fg-back h3[data-long] { font-size: max(12px, 7cqw); white-space: normal; text-wrap: balance; }
+.as-fg-back dl { display: grid; gap: 1.5cqw; }
+.as-fg-back dt { width: max-content; margin: 0 auto; padding: 0.4cqw 3.4cqw; border-radius: 99px; background: #fff; color: #0b1118; font-size: 7.6cqw; line-height: 1.25; font-weight: 800; text-shadow: none; }
+.as-fg-back dd { font: 700 18.5cqw / 1.12 var(--font-oswald), sans-serif; white-space: nowrap; }
+.as-fg-back dd[data-long] { font-size: 12cqw; }
+.as-fg-back dl > div:nth-child(2) dt { background: #ffd65c; }
+.as-fg-back dl > div:nth-child(2) dd { color: #ffd65c; }
+.as-fg-back small { font-size: max(11px, 5.4cqw); line-height: 1.15; font-weight: 700; text-wrap: balance; }
 
-/* The fabrics of the group: small jerseys on ropes that branch out of the jersey.
-   Phones: the trunk stands beside the jersey. Wide screens: they hang below it in a half circle, each on its own rope. */
-.as-fg-tree { position: relative; width: 100%; padding-left: 4px; font-size: 0.875rem; font-weight: 600; line-height: 1.25; text-shadow: 0 1px 3px rgb(0 0 0 / 0.8); }
-/* 84px: where the sleeve of the jersey ends. */
-.as-fg-tree ul { position: relative; display: grid; align-content: center; min-height: 168px; }
-.as-fg-tree li { position: relative; padding: 2px 0 2px 16px; }
+/* The fabrics of the group: small jerseys on the rope (`moon` in FabricGoal.tsx), each with its name below. */
+.as-fg-rope { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.4)); }
+.as-fg-set > ul { position: absolute; inset: 0; pointer-events: none; }
+.as-fg-set li { position: absolute; left: var(--x); top: var(--y); width: 24cqw; margin-left: -12cqw; }
 /* Above the button that covers the whole jersey. */
-.as-fg-tree li button { position: relative; z-index: 2; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 54px; font: inherit; text-align: left; text-shadow: inherit; overflow-wrap: anywhere; cursor: zoom-in; }
-.as-fg-tree li button:focus-visible { outline: 3px solid #ffd65c; border-radius: 8px; }
-.as-fg-mini { position: relative; flex: none; width: 50px; height: 52px; filter: drop-shadow(0 3px 4px rgb(0 0 0 / 0.45)); transform: rotate(-3deg); }
-.as-fg-tree li:nth-child(even) .as-fg-mini { transform: rotate(3deg); }
+.as-fg-set li button { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 2px; width: 100%; margin-top: -2cqw; font-size: max(13px, 4cqw); font-weight: 700; line-height: 1.12; text-align: center; text-shadow: 0 1px 3px rgb(0 0 0 / 0.9), 0 0 2px rgb(0 0 0 / 0.8); pointer-events: auto; cursor: zoom-in; }
+.as-fg-set li button:focus-visible { outline: 3px solid #ffd65c; border-radius: 8px; }
+.as-fg-mini { position: relative; flex: none; width: 15cqw; height: 15.6cqw; filter: drop-shadow(0 3px 4px rgb(0 0 0 / 0.45)); transform: rotate(-3deg); }
+.as-fg-set li:nth-child(even) .as-fg-mini { transform: rotate(3deg); }
 .as-fg-mini > svg:first-child { display: block; width: 100%; height: 100%; }
 .as-fg-mini .as-fg-weave { filter: contrast(1.7); }
 .as-fg-mini > svg:last-child { position: absolute; right: -3px; bottom: -1px; width: 19px; height: 19px; padding: 3px; border-radius: 50%; background: #0b1118; color: #fff; }
-/* The threads: twisted, drawn in FabricGoal.tsx (`Thread`). A row must stay 58px high, the threads count on it. */
-.as-fg-tree .as-fg-ropes { position: absolute; inset: 0; padding: 0; pointer-events: none; }
-.as-fg-ropes svg { display: block; overflow: visible; filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.4)); }
-.as-fg-ropes .as-fg-fan { display: none; }
-.as-fg-tree > .sp-btn { display: flex; align-items: center; justify-content: center; height: 44px; margin-top: 10px; font-weight: 700; font-size: 0.8125rem; white-space: nowrap; }
+.as-fg > ul > li > .sp-btn { display: flex; align-items: center; justify-content: center; width: max-content; min-width: 60%; height: 44px; margin-top: auto; font-weight: 700; font-size: 0.9375rem; white-space: nowrap; }
 
 /* Goal line and grass, with the training gear on it. */
 .as-fg-gear { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; height: 64px; padding: 0 28px 18px; overflow: hidden; background: linear-gradient(#fff, #fff) 0 22px / 100% 4px no-repeat, repeating-linear-gradient(90deg, #17783f 0 48px, #136a36 48px 96px); }
 .as-fg-gear svg { flex: none; max-height: 44px; filter: drop-shadow(0 3px 2px rgb(0 0 0 / 0.4)); }
 .as-fg-ball { width: 38px; height: 38px; transition: transform 0.8s cubic-bezier(0.3, 0.7, 0.3, 1); }
 
-@media (min-width: 640px) and (max-width: 1023px) {
-  .as-fg > ul > li { grid-template-columns: 250px 260px; justify-content: center; gap: 12px; }
-  /* The sleeve of the larger jersey ends lower. */
-  .as-fg-tree { padding-top: 34px; }
-}
 @media (min-width: 1024px) {
   .as-fg { --post: 14px; }
   .as-fg > ul { grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); }
-  .as-fg > ul > li { display: flex; flex-direction: column; gap: 14px; padding: 38px 6px 24px; }
-  .as-fg-hanger { top: -38px; width: 96px; height: 52px; margin-left: -48px; }
-  .as-fg-kit { max-width: 230px; }
-  /* The half circle: every jersey at its own spot, its name below it. */
-  .as-fg-tree { flex: 1; display: flex; flex-direction: column; max-width: 400px; margin: 0 auto; padding: 0; container-type: inline-size; }
-  .as-fg-tree ul { display: block; min-height: 0; aspect-ratio: var(--fan); }
-  .as-fg-tree li { position: absolute; left: var(--x); top: var(--y); width: 23cqw; margin-left: -11.5cqw; padding: 0; }
-  .as-fg-tree li button { flex-direction: column; gap: 2px; min-height: 0; margin-top: -7.5cqw; font-size: max(12px, 3.6cqw); line-height: 1.15; text-align: center; }
-  .as-fg-mini { width: 15cqw; height: 15.6cqw; }
-  .as-fg-tree .as-fg-ropes { width: 100%; margin: 0; }
-  .as-fg-ropes .as-fg-fan { display: block; width: 100%; height: 100%; }
-  .as-fg-ropes .as-fg-side { display: none; }
-  .as-fg-tree > .sp-btn { width: max-content; min-width: 60%; margin: auto auto 0; font-size: 0.9375rem; }
   .as-fg-gear { padding-inline: 48px; }
 }
 @media (max-width: 639px) {

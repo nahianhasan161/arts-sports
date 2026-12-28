@@ -66,6 +66,8 @@ export const homeEn = {
     title: "Which fabric for your jersey?",
     text: "Choose from these on the order form. We make even 1 piece, and each jersey costs less when you order more. Prices are before extras.",
     unit: "for 1 piece",
+    onePiece: "1 piece",
+    manyPieces: "{n}+ pieces",
     unitQty: "{price} each on {n}+",
     from: "From {price}",
     kinds: "{n} fabrics",
